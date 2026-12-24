@@ -51,13 +51,17 @@ def sistema():
     return True, f"{platform.platform()} · Python {sys.version.split()[0]} · ALPHA {VERSION}"
 
 
+SIN_TARJETA = "este PC no tiene tarjeta NVIDIA: el oido usa el procesador y la voz es la de Windows"
+
+
 def tarjeta():
     """Cuanta memoria queda en la grafica, despues de cerrar lo que quedo abierto de antes."""
     cerrados = limpia.huerfanos()
     antes = f"cerrados {cerrados} motores viejos · " if cerrados else ""
     hay = limpia.grafica()
     if hay is None:
-        return False, antes + "no encuentro una tarjeta NVIDIA (nvidia-smi no responde)"
+        # No es un fallo: ALPHA funciona sin ella, con el procesador y la voz de Windows.
+        return True, antes + SIN_TARJETA
     texto = antes + f"{hay['libre']} MB libres de {hay['total']} (en uso {hay['usada']})"
     # La voz pide unos 3,5 GB y el oido mediano 1,5.
     if hay["libre"] < 5200:
@@ -164,6 +168,8 @@ def oido_va():
 def voz_puesta():
     from sentidos import voice
     if not voice.speak_ready():
+        if limpia.grafica() is None:
+            return True, "no instalada, y sin tarjeta NVIDIA no hace falta: habla con la voz de Windows"
         return False, "No esta instalada. Ejecuta ACTIVAR_VOZ_NATURAL.cmd."
     return True, "instalada"
 
@@ -171,6 +177,8 @@ def voz_puesta():
 def voz_va():
     from pathlib import Path
     from sentidos import voice
+    if not voice.speak_ready() and limpia.grafica() is None:
+        return True, "no se prueba: sin la voz natural, habla la ventana con la voz de Windows"
     try:
         hecho = voice.say("Hola. Soy ALPHA y ya puedo hablar.")
         if not hecho:

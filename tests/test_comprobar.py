@@ -63,8 +63,26 @@ class NoSeParaTests(unittest.TestCase):
         with mock.patch.object(limpia, "huerfanos", return_value=0), \
                 mock.patch.object(limpia, "grafica", return_value={"usada": 900, "total": 12288, "libre": 11388}):
             self.assertEqual(comprobar.tarjeta(), (True, "11388 MB libres de 12288 (en uso 900)"))
-        with mock.patch.object(limpia, "huerfanos", return_value=0), mock.patch.object(limpia, "grafica", return_value=None):
-            self.assertFalse(comprobar.tarjeta()[0])
+
+    def test_a_pc_without_a_graphics_card_is_not_a_failure(self):
+        # ALPHA funciona ahí con el procesador y la voz de Windows: nada de eso es «MAL».
+        from nucleo import limpia
+        from sentidos import voice
+        with mock.patch.object(limpia, "huerfanos", return_value=0), mock.patch.object(limpia, "grafica", return_value=None), \
+                mock.patch.object(voice, "speak_ready", return_value=False), \
+                mock.patch.object(voice, "say", side_effect=AssertionError("no hay voz que probar")):
+            self.assertEqual(comprobar.tarjeta(), (True, comprobar.SIN_TARJETA))
+            self.assertTrue(comprobar.voz_puesta()[0])
+            self.assertTrue(comprobar.voz_va()[0])
+
+    def test_with_a_card_a_missing_natural_voice_is_still_reported(self):
+        from nucleo import limpia
+        from sentidos import voice
+        with mock.patch.object(limpia, "grafica", return_value={"usada": 900, "total": 12288, "libre": 11388}), \
+                mock.patch.object(voice, "speak_ready", return_value=False):
+            bien, detalle = comprobar.voz_puesta()
+        self.assertFalse(bien)
+        self.assertIn("ACTIVAR_VOZ_NATURAL.cmd", detalle)
 
 
 class ContraClaudeTests(unittest.TestCase):
