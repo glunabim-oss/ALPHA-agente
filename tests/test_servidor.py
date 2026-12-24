@@ -10,7 +10,7 @@ from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 
-from nucleo import agente, avisos, diario, encargos, lugar, nube, pc, rutinas, servidor, tablero, tiempo
+from nucleo import agente, avisos, correo, diario, encargos, lugar, nube, pc, rutinas, servidor, tablero, tiempo
 from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
 from tests.test_tiempo import REAL
@@ -561,6 +561,59 @@ class PanelesTests(Caso):
         for guardado in lugar.AGENTE.rglob("*"):
             if guardado.is_file():
                 self.assertNotIn("Nóminas", guardado.read_text(encoding="utf-8", errors="replace"), guardado.name)
+
+
+class CorreoTests(Caso):
+    """La cuenta de correo se pone por la puerta de la ventana, y la contraseña no vuelve a salir."""
+    CLAVE = "abcd efgh ijkl mnop"
+
+    def setUp(self):
+        super().setUp()
+        from tests import buzon
+        self.s = buzon.Servidores(self, buzon.Buzon("ana@gmail.com", "abcdefghijklmnop"),
+                                  buzon.Salida("ana@gmail.com", "abcdefghijklmnop"))
+        for nombre, valor in (("_abre_imap", self.s.abre_imap), ("_abre_smtp", self.s.abre_smtp)):
+            parche = mock.patch.object(correo, nombre, valor)
+            parche.start()
+            self.addCleanup(parche.stop)
+        self.abre()
+
+    def test_the_account_is_checked_saved_and_shown_without_its_password(self):
+        codigo, _, crudo = self.pide("/api/estado")
+        self.assertEqual(json.loads(crudo)["correo"], {"puesta": False, "direccion": "", "proveedor": ""})
+        codigo, _, crudo = self.pide("/api/correo_pon", {"direccion": "ana@gmail.com", "clave": self.CLAVE, "nombre": "Ana Ruiz"})
+        self.assertEqual(codigo, 200, crudo)
+        self.assertEqual(json.loads(crudo)["correo"], {"puesta": True, "direccion": "ana@gmail.com", "proveedor": "Gmail"})
+        self.assertEqual(self.s.salida.entradas, [("ana@gmail.com", "abcdefghijklmnop")], "se entró de verdad a enviar")
+        for respuesta_ in (crudo, self.pide("/api/estado")[2]):
+            for secreto in (self.CLAVE, "abcdefghijklmnop", "secreto"):
+                self.assertNotIn(secreto, respuesta_.decode())
+        # Ni en lo que ALPHA apunta de si misma: la caja negra, los ajustes, el diario.
+        for archivo in lugar.AGENTE.rglob("*"):
+            if archivo.is_file() and archivo != lugar.CORREO:
+                self.assertNotIn("abcdefghijklmnop", archivo.read_text(encoding="utf-8", errors="replace"), archivo.name)
+        codigo, _, crudo = self.pide("/api/correo_quita")
+        self.assertEqual(json.loads(crudo)["correo"]["puesta"], False)
+        self.assertFalse(lugar.CORREO.exists())
+
+    def test_an_account_that_does_not_get_in_is_refused_with_the_reason_and_nothing_is_saved(self):
+        codigo, _, crudo = self.pide("/api/correo_pon", {"direccion": "ana@gmail.com", "clave": "la de siempre"})
+        dato = json.loads(crudo)
+        self.assertEqual((codigo, dato["codigo"]), (401, "CORREO_CLAVE"))
+        self.assertIn("contraseña de aplicación", dato["error"])
+        self.assertNotIn("la de siempre", crudo.decode())
+        self.assertFalse(lugar.CORREO.exists())
+        codigo, _, crudo = self.pide("/api/correo_pon", {"direccion": "ana@hotmail.com", "clave": "x"})
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (422, "CORREO_MICROSOFT"))
+        codigo, _, crudo = self.pide("/api/correo_pon", {})
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (422, "CORREO_DIRECCION"))
+
+    def test_the_door_is_only_for_the_window(self):
+        codigo, _, _ = self.pide("/api/correo_pon", {"direccion": "ana@gmail.com", "clave": self.CLAVE}, llave=False)
+        self.assertEqual(codigo, 403)
+        codigo, _, _ = self.pide("/api/correo_quita", llave=False)
+        self.assertEqual(codigo, 403)
+        self.assertEqual(self.s.buzon.entradas, [])
 
 
 class TiemposTests(Caso):

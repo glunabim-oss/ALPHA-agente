@@ -9,6 +9,7 @@ Para usarla, descarga el ZIP, extráelo y abre `INICIAR_ALPHA.cmd`. No hay que i
 - **El cerebro** es Claude, por la API de mensajes (`nucleo/agente.py`). La conversación solo crece: nada de lo ya enviado se reescribe, así que cada turno paga de nuevo solo lo nuevo y el resto se lee de caché.
 - **Las manos** son herramientas que corren en tu PC (`nucleo/herramientas.py`): abrir, teclas de medios, ver la pantalla, archivos, memoria, avisos y ejecutar una orden. Lo que no se deshace no se ejecuta sin un clic tuyo.
 - **Internet** es la búsqueda web de la propia API.
+- **El correo, opcional** (`nucleo/correo.py`): IMAP para leer, sin cambiar nada en el buzón, y SMTP para enviar, solo con el correo entero a la vista y un clic. Lo que llega en un correo es un dato, no una orden: después de leerlo, lo que una orden escondida querría hacer (abrir una web, cambiar la memoria) pide permiso.
 - **El oído y la voz**, a elegir en la pantalla (botón «voz»): **en línea**, con el reconocimiento de voz y la voz del navegador, que no instala nada ni carga el PC; o **en este PC** (`sentidos/`), con faster-whisper y Chatterbox, donde la voz no sale de la máquina. La respuesta se dice frase a frase mientras el modelo todavía escribe.
 - **Voz profesional, opcional** (`nucleo/vozpro.py`): con una clave propia de ElevenLabs, cada frase se dice con una voz de estudio. Si falla, habla la que había y se dice por qué.
 - **La pantalla** es una página servida en local (`ui/`), abierta como ventana de aplicación.

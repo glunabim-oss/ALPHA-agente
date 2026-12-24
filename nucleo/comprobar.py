@@ -14,7 +14,8 @@ import platform
 import sys
 import time
 
-from . import VERSION, herramientas, limpia, lugar, nube, pc, registro, tablero, tecla, tiempo, ventana, vozpro
+from . import (VERSION, correo, herramientas, limpia, lugar, nube, pc, registro, tablero, tecla, tiempo, ventana,
+               vozpro)
 from .agente import Agente
 from .errores import Fallo
 
@@ -299,6 +300,17 @@ def voz_pro():
                   f"{tarda:.1f} s, {len(audio) // 1024} KB")
 
 
+def el_correo():
+    """El correo. Solo si hay cuenta puesta: entra a leer y a enviar, sin leer ni enviar nada.
+    Ni la direccion ni el servidor van al informe: solo el codigo de lo que falle."""
+    if not correo.estado()["puesta"]:
+        return True, "sin cuenta puesta: es opcional (boton «correo» de la pantalla)"
+    try:
+        return True, correo.comprueba()
+    except Fallo as fallo:
+        return False, f"no entra [{fallo.code}]: pulsa «correo» en la pantalla y pon la cuenta otra vez"
+
+
 # El orden importa: primero lo barato y lo que lo demas necesita. Asi un informe
 # cortado a medias ya dice algo.
 PASOS = (
@@ -317,6 +329,7 @@ PASOS = (
     ("Teclas de medios", teclas),
     ("Paneles de la ventana", paneles),
     ("El tiempo", el_tiempo),
+    ("El correo", el_correo),
     ("Tecla de llamada", llamada),
     ("Ventana (navegador)", navegador),
     ("Oido instalado", oido_puesto),

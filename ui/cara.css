@@ -400,6 +400,8 @@ body.suena canvas{cursor:pointer}
   flex:1 1 100%;margin:0;padding:10px 12px;white-space:pre-wrap;word-break:break-word;
   font-family:var(--mono);font-size:12px;letter-spacing:.02em;text-transform:none;line-height:1.6;
   color:var(--texto);background:rgba(255,179,71,.06);border-left:1px solid rgba(255,179,71,.5);
+  /* Un correo largo se recorre dentro de su caja: los botones siguen a la vista. */
+  max-height:44vh;overflow:auto;
 }
 .llave{
   border:1px solid rgba(77,216,255,.22);padding:22px 24px;display:flex;flex-wrap:wrap;gap:14px;
@@ -412,6 +414,7 @@ body.suena canvas{cursor:pointer}
   color:var(--texto);font-family:var(--mono);font-size:12px;padding:11px 14px;outline:none;
 }
 .llave input:focus{border-color:rgba(77,216,255,.5)}
+.llave input[hidden]{display:none}
 .llave input[type=range]{padding:0;border:0;background:none;accent-color:var(--luz);cursor:pointer;min-height:38px}
 .llave select{
   flex:1 1 320px;background:#03121b;border:1px solid rgba(77,216,255,.2);

@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from nucleo import encargos, lugar, rutinas, tiempo
+from nucleo import correo, encargos, fluida, lugar, rutinas, tiempo
 
 
 def _http():
@@ -32,6 +32,7 @@ def casa_de_prueba(caso):
                           ("MEMORIA", raiz / "memoria.json"), ("AVISOS", raiz / "avisos.json"),
                           ("AJUSTES", raiz / "ajustes.json"), ("GASTO", raiz / "gasto.json"), ("TURNOS", raiz / "turnos.jsonl"),
                           ("DIARIO", raiz / "diario.jsonl"), ("RUTINAS", raiz / "rutinas.json"),
+                          ("CORREO", raiz / "correo.json"),
                           ("PERSONALIDAD", raiz / "personalidad.txt"), ("HABILIDADES", raiz / "habilidades"),
                           ("MCP", raiz / "mcp.json"),
                           ("CAPTURAS", raiz / "capturas"), ("VENTANA", raiz / "ventana"),
@@ -55,6 +56,13 @@ def casa_de_prueba(caso):
     for nombre, valor in (("ESTADO", tiempo._Estado()), ("_pide", mock.Mock(side_effect=AssertionError(
             "una prueba ha intentado salir a internet a por el tiempo")))):
         parche = mock.patch.object(tiempo, nombre, valor)
+        parche.start()
+        caso.addCleanup(parche.stop)
+    # El correo: ninguna prueba sale a un servidor de verdad por descuido, y lo bajado es de otra prueba.
+    no_sale = mock.Mock(side_effect=AssertionError("una prueba ha intentado salir a internet a por el correo"))
+    for donde, nombre, valor in ((correo, "_abre_imap", no_sale), (correo, "_abre_smtp", no_sale),
+                                 (correo, "_ULTIMO", {}), (fluida, "_AJENO", [False])):
+        parche = mock.patch.object(donde, nombre, valor)
         parche.start()
         caso.addCleanup(parche.stop)
     return raiz

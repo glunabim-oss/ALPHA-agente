@@ -386,6 +386,80 @@ function pideLlave(motivo=''){
   document.body.classList.add('hablando');
 }
 
+// ───── El correo ───────────────────────────────────────────────────
+// La cuenta se pone aquí, nunca hablando: la contraseña no pasa por Claude ni por
+// el micrófono. Va de esta ventana a ALPHA, que entra de verdad antes de guardarla.
+const CORREOS_SABIDOS=/@(gmail\.com|googlemail\.com|yahoo\.[a-z.]+|ymail\.com|rocketmail\.com|icloud\.com|me\.com|mac\.com)$/i;
+function pideCorreo(){
+  const vieja=$('buzon');
+  if(vieja)vieja.remove();
+  const puesto=estado.correo&&estado.correo.puesta;
+  const caja=document.createElement('form');
+  caja.className='llave';caja.id='buzon';
+  const texto=document.createElement('p');
+  const fuerte=document.createElement('b');
+  const cierra=()=>{caja.remove();if(!$('hablado').childElementCount)document.body.classList.remove('hablando')};
+  const deja=document.createElement('button');
+  deja.type='button';deja.textContent='cerrar';deja.onclick=cierra;
+  if(puesto){
+    fuerte.textContent='Correo puesto: '+estado.correo.direccion+'.';
+    texto.append(fuerte,' ALPHA puede mirarlo, leerlo y prepararte respuestas. Enviar un correo espera siempre tu clic, '
+      +'con el correo entero en la pantalla. Leer un correo es mandárselo a Claude.');
+    const quita=document.createElement('button');
+    quita.type='button';quita.textContent='quitar la cuenta';
+    quita.onclick=async()=>{
+      quita.disabled=true;
+      try{estado=await dame('correo_quita');cierra();pintaEstado();di('Cuenta de correo quitada de este PC.','hace')}
+      catch(err){fallo(err)}
+      finally{quita.disabled=false}
+    };
+    caja.append(texto,quita,deja);
+    $('hablado').append(caja);
+    document.body.classList.add('hablando');
+    return;
+  }
+  fuerte.textContent='Pon tu correo.';
+  texto.append(fuerte,' ALPHA lo leerá y te preparará respuestas; ningún correo sale sin tu clic. No vale la contraseña '
+    +'de siempre: hace falta una «contraseña de aplicación». En Gmail se crea en myaccount.google.com/apppasswords, '
+    +'con la verificación en dos pasos activada. Se guarda cifrada en este PC y solo viaja a tu servidor de correo. '
+    +'Funciona con Gmail, Yahoo, iCloud y correos de empresa con IMAP; con Outlook y Hotmail todavía no.');
+  const campo=(tipo,pista,nombre)=>{
+    const c=document.createElement('input');
+    c.type=tipo;c.placeholder=pista;c.autocomplete='off';c.spellcheck=false;c.setAttribute('aria-label',nombre);
+    return c;
+  };
+  const direccion=campo('email','tu dirección de correo','Dirección de correo');
+  const clave=campo('password','contraseña de aplicación','Contraseña de aplicación');
+  const nombre=campo('text','tu nombre, para firmar','Tu nombre');
+  const entra=campo('text','servidor de entrada (IMAP), p. ej. imap.tuempresa.com','Servidor de entrada');
+  const sale=campo('text','servidor de salida (SMTP), p. ej. smtp.tuempresa.com','Servidor de salida');
+  // Los dos servidores solo hacen falta si el correo no es de los que ALPHA ya conoce.
+  const servidores=()=>{
+    const propio=direccion.value.includes('@')&&!CORREOS_SABIDOS.test(direccion.value.trim());
+    entra.hidden=sale.hidden=!propio;
+  };
+  direccion.oninput=servidores;servidores();
+  const boton=document.createElement('button');
+  boton.type='submit';boton.textContent='entrar y guardar';
+  caja.append(texto,direccion,clave,nombre,entra,sale,boton,deja);
+  caja.onsubmit=async e=>{
+    e.preventDefault();
+    boton.disabled=true;boton.textContent='entrando…';
+    try{
+      // ALPHA entra a leer y a enviar antes de guardar. Si no entra, el motivo sale aquí y no se guarda nada.
+      estado=await dame('correo_pon',{direccion:direccion.value,clave:clave.value,nombre:nombre.value,
+        imap:entra.hidden?'':entra.value,smtp:sale.hidden?'':sale.value});
+      clave.value='';
+      cierra();aviso();pintaEstado();
+      di('Correo puesto: he entrado a leer y a enviar. Ya puedes preguntarme qué correo tienes.','hace');
+    }catch(err){fallo(err)}
+    finally{boton.disabled=false;boton.textContent='entrar y guardar'}
+  };
+  $('hablado').append(caja);
+  document.body.classList.add('hablando');
+  direccion.focus();
+}
+
 // ───── Cómo oye y habla: en línea o en este PC ─────────────────────
 // Se pregunta la primera vez, y el botón «voz» deja cambiarlo. No se elige por
 // la persona: en línea su voz pasa por un servicio de fuera, y eso lo decide ella.
@@ -1346,6 +1420,7 @@ $('nueva').onclick=async()=>{
   catch(e){fallo(e)}
 };
 $('clave').onclick=()=>{if(estado)pideLlave('Cambiar la clave de Claude.')};
+$('correo').onclick=()=>{if(estado)pideCorreo()};
 $('voz').onclick=()=>{if(estado)pideModo()};
 $('salir').onclick=async()=>{
   if(cerrada)return;

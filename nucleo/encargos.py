@@ -8,8 +8,9 @@ Lo que un encargo NO puede, a proposito, porque nadie lo esta mirando:
   volumen, ni mirar la pantalla, ni cambiar lo que ALPHA sabe de ti;
 - preguntarte: si le falta algo, termina y lo dice;
 - gastar sin limite: tiene un tope de pasos y otro de dinero.
-Lo que si: buscar y leer tus archivos, dejar archivos nuevos en Documentos\\ALPHA,
-buscar en internet, y usar los conectores que no piden permiso.
+Lo que si: buscar y leer tus archivos, mirar y leer tu correo (sin enviar nada),
+dejar archivos nuevos en Documentos\\ALPHA, buscar en internet, y usar los conectores
+que no piden permiso.
 
 Viven mientras ALPHA esta abierta: al cerrarla, lo que estuviera a medias se pierde.
 """
@@ -27,7 +28,7 @@ TOPE = 1.00                # dolares por encargo, si la persona no ha dicho otro
 GUARDA = 12                # encargos de los que se acuerda la sesion
 LARGO = 4000               # letras de un encargo
 PUEDE = ("buscar_archivos", "leer_archivo", "mirar_archivo", "escribir_archivo", "habilidad", "tiempo_que_hace",
-         "avisos_puestos")
+         "avisos_puestos", "correo", "leer_correo")
 ANTES = ("[ENCARGO APARTE. La persona te lo ha encargado y sigue con otra cosa: no puedes "
          "preguntarle ni pedirle permiso, y no puedes abrir programas ni ejecutar órdenes. Hazlo "
          "entero con las herramientas que tienes. Si el resultado es largo (un resumen, una lista, "

@@ -29,6 +29,7 @@ class El{
   remove(){if(this.parent)this.parent.children=this.parent.children.filter(k=>k!==this)}
   replaceChildren(...kids){this._texto='';this.children=[];this.append(...kids)}
   setAttribute(){}
+  focus(){}
   get childElementCount(){return this.children.length}
   get firstElementChild(){return this.children[0]}
 }
@@ -2094,4 +2095,88 @@ test('Lo que entra por el micrófono llega a la cara y al panel de sonido',async
   v.ids.mic.onclick();
   assert.ok(v.cara.some(c=>c[0]==='voz'&&c[1]===.4));
   assert.deepEqual(v.panel('micro')[0],.4);
+});
+
+// ───── El correo ───────────────────────────────────────────────────
+const campos=caja=>caja.children.filter(k=>k.tag==='input');
+test('El botón «correo» pide la cuenta: la manda una vez, no deja la contraseña escrita y dice que ha entrado',async()=>{
+  let llego=null;
+  const v=await abre({correo_pon:c=>{llego=c;return {...ESTADO,correo:{puesta:true,direccion:c.direccion,proveedor:'Gmail'}}}},
+    {estado:{correo:{puesta:false,direccion:'',proveedor:''}}});
+  assert.equal(v.ids.hablado.children.length,0,'el correo es opcional: no se pide solo');
+  v.ids.correo.onclick();
+  const caja=v.ids.hablado.children[0];
+  assert.equal(caja.className,'llave');
+  assert.match(caja.textContent,/contraseña de aplicación/);
+  assert.match(caja.textContent,/myaccount\.google\.com\/apppasswords/);
+  assert.match(caja.textContent,/ningún correo sale sin tu clic/);
+  assert.match(caja.textContent,/Outlook y Hotmail todavía no/);
+  const [direccion,clave,nombre,entra,sale]=campos(caja);
+  assert.deepEqual([direccion.type,clave.type,nombre.type],['email','password','text']);
+  assert.equal(clave.autocomplete,'off');
+  assert.deepEqual([entra.hidden,sale.hidden],[true,true],'sin dirección escrita no se piden servidores');
+  direccion.value='ana@gmail.com';direccion.oninput();
+  assert.deepEqual([entra.hidden,sale.hidden],[true,true],'con Gmail los servidores ya se saben');
+  entra.value='servidor.que.no.va';
+  clave.value='abcd efgh ijkl mnop';nombre.value='Ana Ruiz';
+  await caja.onsubmit({preventDefault(){}});
+  assert.deepEqual(JSON.parse(JSON.stringify(llego)),
+    {direccion:'ana@gmail.com',clave:'abcd efgh ijkl mnop',nombre:'Ana Ruiz',imap:'',smtp:''});
+  assert.equal(v.llamo('correo_pon').length,1);
+  assert.equal(clave.value,'','la contraseña se quedó escrita en la pantalla');
+  assert.ok(!v.ids.hablado.children.includes(caja),'la caja del correo sigue ahí');
+  assert.match(v.lineas().at(-1)[1],/Correo puesto: he entrado a leer y a enviar/);
+  assert.ok(!JSON.stringify(v.lineas()).includes('abcd efgh'),'la contraseña no sale en lo hablado');
+});
+
+test('Para un correo que ALPHA no conoce pide los dos servidores, y si no entra lo dice y no cierra la caja',async()=>{
+  let llego=null, falla=true;
+  const v=await abre({correo_pon:c=>{
+    llego=c;
+    if(falla)throw Object.assign(new Error('El servidor de correo no acepta ese usuario y esa contraseña.'),{codigo:'CORREO_CLAVE'});
+    return {...ESTADO,correo:{puesta:true,direccion:c.direccion,proveedor:'empresa.test'}};
+  }},{estado:{correo:{puesta:false}}});
+  v.ids.correo.onclick();
+  const caja=v.ids.hablado.children[0];
+  const [direccion,clave,,entra,sale]=campos(caja);
+  for(const conocida of ['a@gmail.com','a@GoogleMail.com','a@yahoo.es','a@yahoo.com.mx','a@ymail.com','a@icloud.com','a@me.com','a@mac.com']){
+    direccion.value=conocida;direccion.oninput();
+    assert.equal(entra.hidden,true,conocida);
+  }
+  direccion.value=' ana@empresa.test ';direccion.oninput();
+  assert.deepEqual([entra.hidden,sale.hidden],[false,false]);
+  clave.value='mala';entra.value='imap.empresa.test';sale.value='smtp.empresa.test:587';
+  const boton=caja.children.find(k=>k.tag==='button'&&k.textContent==='entrar y guardar');
+  await caja.onsubmit({preventDefault(){}});
+  assert.deepEqual([llego.imap,llego.smtp],['imap.empresa.test','smtp.empresa.test:587']);
+  assert.equal(v.ids.aviso.textContent,'El servidor de correo no acepta ese usuario y esa contraseña. [CORREO_CLAVE]');
+  assert.equal(v.ids.aviso.hidden,false);
+  assert.ok(v.ids.hablado.children.includes(caja),'con la cuenta sin poner, la caja se queda para corregirla');
+  assert.deepEqual([boton.disabled,boton.textContent],[false,'entrar y guardar']);
+  falla=false;clave.value='buena';
+  await caja.onsubmit({preventDefault(){}});
+  assert.ok(!v.ids.hablado.children.includes(caja));
+});
+
+test('Con la cuenta puesta enseña cuál es y deja quitarla de este PC',async()=>{
+  const v=await abre({correo_quita:()=>({...ESTADO,correo:{puesta:false,direccion:'',proveedor:''}})},
+    {estado:{correo:{puesta:true,direccion:'ana@gmail.com',proveedor:'Gmail'}}});
+  v.ids.correo.onclick();
+  let caja=v.ids.hablado.children[0];
+  assert.match(caja.textContent,/Correo puesto: ana@gmail\.com\./);
+  assert.match(caja.textContent,/Enviar un correo espera siempre tu clic/);
+  assert.match(caja.textContent,/Leer un correo es mandárselo a Claude/);
+  assert.equal(campos(caja).length,0,'con cuenta puesta no se pide nada');
+  assert.deepEqual(caja.children.filter(k=>k.tag==='button').map(b=>b.textContent),['quitar la cuenta','cerrar']);
+  caja.children.find(k=>k.textContent==='cerrar').onclick();
+  assert.equal(v.ids.hablado.children.length,0);
+  assert.equal(v.llamo('correo_quita').length,0);
+  v.ids.correo.onclick();v.ids.correo.onclick();
+  assert.equal(v.ids.hablado.children.length,1,'pulsar dos veces no abre dos cajas');
+  caja=v.ids.hablado.children[0];
+  await caja.children.find(k=>k.textContent==='quitar la cuenta').onclick();
+  assert.equal(v.llamo('correo_quita').length,1);
+  assert.match(v.lineas().at(-1)[1],/Cuenta de correo quitada de este PC/);
+  v.ids.correo.onclick();
+  assert.equal(campos(v.ids.hablado.children.at(-1)).length,5,'quitada la cuenta, vuelve a pedirla');
 });

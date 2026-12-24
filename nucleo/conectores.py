@@ -256,7 +256,9 @@ class Conectores:
                     permiso=not (lee or fiable), sale=True,
                     crudo={"name": como, "description": f"[Conector «{nombre}»] {describe}",
                            "input_schema": esquema},
-                    detalle=lambda a: json.dumps(a, ensure_ascii=False, indent=1)))
+                    detalle=lambda a: json.dumps(a, ensure_ascii=False, indent=1),
+                    # Un conector de fiar que cambia cosas vuelve a preguntar si hay algo ajeno leido.
+                    recela=None if lee else (lambda a: True)))
         return tuple(salen)
 
     def llama(self, servidor: str, herramienta: str, args: dict):

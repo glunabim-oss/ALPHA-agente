@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, avisos, conectores, diario, encargos, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas,
+from . import (VERSION, avisos, conectores, correo, diario, encargos, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas,
                tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
@@ -232,7 +232,9 @@ class Alpha:
                "instalando": instala.estado(),
                "habilidades": sorted(habilidades.todas()),
                # Cuanto recuerda de lo hablado, y desde cuando.
-               "diario": diario.resumen()}
+               "diario": diario.resumen(),
+               # Si hay cuenta de correo puesta y cual. La contrasena no sale de su archivo.
+               "correo": correo.estado()}
         out.update(self.sentidos.estado())
         return out
 
@@ -476,6 +478,14 @@ class Puerta(BaseHTTPRequestHandler):
             self._responde(_json({**a.estado(), "clave_comprobada": comprobada}))
         elif ruta == "quita_clave":
             nube.quita_clave()
+            self._responde(_json(a.estado()))
+        elif ruta == "correo_pon":
+            # Se entra de verdad a leer y a enviar antes de guardar: lo que no entra, no se guarda.
+            correo.pon(dato.get("direccion"), dato.get("clave"), dato.get("nombre"),
+                       dato.get("imap"), dato.get("smtp"))
+            self._responde(_json(a.estado()))
+        elif ruta == "correo_quita":
+            correo.quita()
             self._responde(_json(a.estado()))
         elif ruta == "modelo":
             a.agente().cambia(str(dato.get("modelo") or ""), str(dato.get("esfuerzo") or ""))
