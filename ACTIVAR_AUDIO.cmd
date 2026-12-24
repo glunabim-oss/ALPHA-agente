@@ -18,10 +18,11 @@ if errorlevel 1 goto fail
 if errorlevel 1 goto fail
 "%VENV%\Scripts\python.exe" -I "sentidos\audio.py" --preparar
 if errorlevel 1 goto fail
-rem El oido mediano entiende mejor, pero sin tarjeta NVIDIA tarda demasiado
-rem por frase: ahi se queda el pequeno, que en el procesador va bien.
-where nvidia-smi >nul 2>&1
-if errorlevel 1 goto sin_grafica
+rem El oido mediano entiende mejor, pero sin una tarjeta NVIDIA que pueda con el
+rem tarda demasiado por frase: ahi se queda el pequeno. Lo decide el plan, que
+rem mira que PC es este.
+if not defined ALPHA_PLAN_OIDO call "%~dp0instalar\plan.cmd"
+if /i not "%ALPHA_PLAN_OIDO%"=="medium" goto sin_grafica
 echo.
 echo Bajando tambien el oido mediano (1,5 GB): entiende el espanol bastante mejor.
 set "ALPHA_OIDO=medium"
@@ -30,8 +31,8 @@ if errorlevel 1 echo No se pudo bajar el oido mediano. ALPHA usara el pequeno, q
 goto listo
 :sin_grafica
 echo.
-echo Este PC no tiene tarjeta grafica NVIDIA: el oido funcionara con el
-echo procesador, con el modelo pequeno. Entiende algo peor, pero responde bien.
+echo A este PC le va el oido pequeno: no tiene una tarjeta NVIDIA que pueda
+echo con el mediano. Entiende algo peor, pero responde a tiempo.
 :listo
 echo Oido listo. Cierra ALPHA y vuelve a abrirla con INICIAR_ALPHA.cmd.
 if not defined ALPHA_SIN_PREGUNTAS pause

@@ -18,10 +18,11 @@ echo   AVISO: este PC no tiene tarjeta grafica NVIDIA. La voz natural
 echo   funcionaria con el procesador y tarda unos 15 segundos por frase:
 echo   no sirve para conversar. Mejor quedate con la voz de Windows.
 echo.
+if defined ALPHA_SIN_PREGUNTAS goto con_grafica
 choice /C SN /M "Instalarla de todas formas"
 if errorlevel 2 exit /b 0
 :con_grafica
-pause
+if not defined ALPHA_SIN_PREGUNTAS pause
 echo.
 
 set "VENV=%LOCALAPPDATA%\GELA\ALPHA\voz"
@@ -31,7 +32,7 @@ set "APUNTE=%TEMP%\alpha-torch.txt"
 set "SALIDA=%TEMP%\alpha-voz-prueba.txt"
 if not exist "%PY%" (
   echo   Falta el motor de voz. Ejecuta antes ACTIVAR_AUDIO.cmd.
-  pause
+  if not defined ALPHA_SIN_PREGUNTAS pause
   exit /b 1
 )
 
@@ -102,11 +103,11 @@ if "%DONDE%"=="el procesador" (
 )
 echo   ------------------------------------------------------------
 echo.
-pause
+if not defined ALPHA_SIN_PREGUNTAS pause
 exit /b 0
 
 :malo
 echo.
 echo   Algo ha fallado. Copia lo de arriba y pegaselo a Claude.
-pause
+if not defined ALPHA_SIN_PREGUNTAS pause
 exit /b 1

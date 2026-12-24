@@ -16,7 +16,8 @@ class LanzadoresTests(unittest.TestCase):
     def test_there_are_launchers(self):
         nombres = {p.name for p in self.CMD}
         self.assertLessEqual({"INICIAR_ALPHA.cmd", "COMPROBAR.cmd", "ACTIVAR_AUDIO.cmd",
-                              "ACTIVAR_VOZ_NATURAL.cmd", "ACTIVAR_GRAFICA.cmd", "python.cmd"}, nombres)
+                              "ACTIVAR_VOZ_NATURAL.cmd", "ACTIVAR_GRAFICA.cmd", "PREPARAR_VOZ.cmd",
+                              "python.cmd", "plan.cmd"}, nombres)
 
     def test_they_are_plain_ascii_with_windows_line_endings(self):
         # cmd.exe lee con la página de códigos del PC: una tilde o un LF suelto lo rompen.
@@ -30,7 +31,7 @@ class LanzadoresTests(unittest.TestCase):
     def test_none_calls_a_bare_python(self):
         # «python» a secas es, en muchos Windows, el acceso a la tienda de Microsoft.
         for ruta in self.CMD:
-            if ruta.name == "python.cmd":
+            if ruta.name in ("python.cmd", "plan.cmd"):
                 continue
             for linea in ruta.read_text(encoding="ascii").splitlines():
                 if linea.strip().lower().startswith(("rem", "echo", "::")):

@@ -102,11 +102,17 @@ jobs:
           if errorlevel 1 exit /b 1
           "%ALPHAPY%" -I -c "import sys; print('repuesto:', sys.version.split()[0])"
           if errorlevel 1 exit /b 1
-      - name: ACTIVAR_AUDIO.cmd instala el oido sin tarjeta grafica
+      - name: PREPARAR_VOZ.cmd reconoce el PC e instala lo que le va (aqui, sin tarjeta grafica)
         shell: cmd
         run: |
-          call ACTIVAR_AUDIO.cmd < nul
+          call PREPARAR_VOZ.cmd < nul
           if errorlevel 1 exit /b 1
+      - name: La segunda vez reconoce que no falta nada
+        shell: cmd
+        run: |
+          call PREPARAR_VOZ.cmd < nul > otra.txt 2>&1
+          type otra.txt
+          findstr /C:"Ya esta todo instalado para este PC" otra.txt || exit /b 1
       - name: Y oye de verdad, con el procesador
         shell: cmd
         run: |

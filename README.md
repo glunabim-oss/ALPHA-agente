@@ -12,6 +12,7 @@ Para usarla, descarga el ZIP, extráelo y abre `INICIAR_ALPHA.cmd`. No hay que i
 - **El oído y la voz** corren en tu PC (`sentidos/`): faster-whisper y Chatterbox. La respuesta se dice frase a frase mientras el modelo todavía escribe.
 - **La pantalla** es una página servida en local (`ui/`), abierta como ventana de aplicación.
 - **Su carácter** es un archivo de texto del usuario; **sus habilidades** son carpetas con un `SKILL.md` (el formato de las Agent Skills); **sus conectores** son servidores MCP declarados en `mcp.json` (`nucleo/personalidad.py`, `habilidades.py`, `conectores.py`).
+- **Reconoce el equipo** (`nucleo/maquina.py`): mira el procesador, la memoria y las tarjetas gráficas, y de ahí decide con qué oído escuchar, si usar la gráfica y si merece la pena la voz natural. `PREPARAR_VOZ.cmd` instala solo lo que ese plan pide.
 - **No pide nada instalado**: si no hay Python 3.12, `instalar/python.cmd` descarga el paquete oficial, comprueba su huella y lo deja en la carpeta de ALPHA.
 
 ## Pruebas

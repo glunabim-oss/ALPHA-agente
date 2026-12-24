@@ -15,19 +15,25 @@ PARA EMPEZAR
    También puedes escribirle.
 
 Con eso ya puedes escribirle y te contesta con la voz de Windows. Para hablarle:
-   ACTIVAR_AUDIO.cmd          el oído (para que te entienda al hablar)
-Y solo si el PC tiene tarjeta gráfica NVIDIA:
-   ACTIVAR_VOZ_NATURAL.cmd    la voz natural (unos 9 GB)
-   ACTIVAR_GRAFICA.cmd        para que el oído use la tarjeta gráfica
-Si ya los tenías instalados de la ALPHA anterior, siguen valiendo.
+   PREPARAR_VOZ.cmd
+ALPHA mira qué PC es este (procesador, memoria y tarjeta gráfica), te dice qué
+le va bien e instala solo eso: el oído, y si la tarjeta puede, que lo use y la
+voz natural. No hay que saber qué tarjeta lleva el PC. Lo que ya estuviera
+instalado no se toca. En la pantalla de ALPHA, junto a la cara, sale el equipo
+que ha reconocido, y avisa si puede con más de lo que tiene instalado.
+(Las piezas sueltas siguen ahí por si quieres una sola: ACTIVAR_AUDIO.cmd,
+ACTIVAR_GRAFICA.cmd y ACTIVAR_VOZ_NATURAL.cmd.)
 
 EN QUÉ PC FUNCIONA
 ------------------
 En cualquier Windows 10 u 11 de 64 bits con Edge o Chrome e internet.
-- Sin tarjeta gráfica NVIDIA funciona entera: el oído usa el procesador (con
-  el modelo pequeño, que entiende algo peor) y habla con la voz de Windows.
-  La voz natural no merece la pena ahí: tarda unos 15 segundos por frase.
-- Con tarjeta NVIDIA de 8 GB o más: oído mediano y voz natural, rápidos.
+ALPHA reconoce el equipo y se ajusta sola:
+- Sin tarjeta NVIDIA (o con una AMD o Intel, que estos motores no saben usar):
+  el oído pequeño con el procesador y la voz de Windows. Funciona entera.
+- NVIDIA de menos de 4 GB: el oído pequeño en la gráfica y la voz de Windows.
+- NVIDIA de 4 a 6 GB: el oído mediano en la gráfica y la voz de Windows.
+- NVIDIA de 8 GB o más: el oído mediano y la voz natural, los dos en la gráfica.
+- Si cambias de tarjeta, lo nota al abrir y vuelve a probarla.
 - La clave de Claude se pega en cada PC: no viaja en el ZIP.
 - Para quitarla de un PC, borra la carpeta del ZIP y %LOCALAPPDATA%\GELA.
 

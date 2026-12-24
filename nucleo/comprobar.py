@@ -54,6 +54,19 @@ def sistema():
 SIN_TARJETA = "este PC no tiene tarjeta NVIDIA: el oido usa el procesador y la voz es la de Windows"
 
 
+def equipo():
+    """Que PC ha reconocido y que le va bien."""
+    from . import maquina
+    visto = maquina.mira()
+    quiere = maquina.plan(visto)
+    falta = maquina.estado()["falta"]
+    detalle = maquina.texto(visto) + " -> " + quiere["frase"]
+    if falta:
+        # Se dice, pero no es un fallo: es lo que PREPARAR_VOZ.cmd instalaria.
+        detalle += " · sin instalar: " + ", ".join(falta) + " (PREPARAR_VOZ.cmd)"
+    return True, detalle
+
+
 def tarjeta():
     """Cuanta memoria queda en la grafica, despues de cerrar lo que quedo abierto de antes."""
     cerrados = limpia.huerfanos()
@@ -193,6 +206,7 @@ def voz_va():
 # cortado a medias ya dice algo.
 PASOS = (
     ("Sistema", sistema),
+    ("Equipo reconocido", equipo),
     ("Memoria de la grafica", tarjeta),
     ("Paquete de Claude", paquete),
     ("Clave de Claude", clave),

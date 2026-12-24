@@ -100,6 +100,7 @@ function lecturas(){
     {t:'voz',v:estado.voz.instalada?'natural'+donde(estado.voz.donde):'de Windows'},
     {t:'internet',v:estado.internet?'sí':'no'},
     ...extras(),
+    ...(estado.equipo?[{t:'equipo',v:estado.equipo.texto}]:[]),
   ]);
 }
 // Lo que se le ha añadido: habilidades y conectores (MCP). Solo si hay.
@@ -139,16 +140,21 @@ function lentitud(){
     return;
   }
   const roto=(estado.conectores||[]).find(c=>c.estado==='fallo');
+  // Lo que este PC podría usar y no está usando. Qué puede lo dice el plan del
+  // equipo: en un PC sin tarjeta NVIDIA, ir con el procesador no es un fallo.
+  const eq=estado.equipo||{plan:{},falta:[]}, puede=eq.plan.donde==='cuda';
   if(roto)
     msg='El conector «'+roto.nombre+'» no ha arrancado ('+roto.porque+'). El error del programa está en la ventana negra de ALPHA. El resto funciona.';
+  else if(eq.falta.length&&estado.oido.listo)
+    msg='Este PC puede con más: '+eq.plan.frase+'. Falta instalar '+lista(eq.falta)+'. Cierra ALPHA y ejecuta PREPARAR_VOZ.cmd: reconoce el equipo e instala solo eso.';
   else if(estado.voz.instalada&&estado.voz.donde==='cpu')
-    msg='La voz natural está funcionando con el procesador y no con la gráfica: cada frase tarda mucho. Cierra ALPHA y ejecuta ACTIVAR_VOZ_NATURAL.cmd.';
-  else if(estado.oido.listo&&estado.oido.donde==='cpu')
-    msg='El oído está funcionando con el procesador y no con la gráfica: tarda en entenderte. Cierra ALPHA y ejecuta ACTIVAR_GRAFICA.cmd.';
-  else if(estado.oido.listo&&estado.oido.cual==='small')
-    msg='Solo tienes el oído pequeño, que entiende el español a medias. Cierra ALPHA y ejecuta ACTIVAR_AUDIO.cmd para bajar el mediano.';
+    msg=puede?'La voz natural está funcionando con el procesador y no con la gráfica: cada frase tarda mucho. Cierra ALPHA y ejecuta ACTIVAR_VOZ_NATURAL.cmd.'
+      :'La voz natural está funcionando con el procesador, porque este PC no tiene una tarjeta NVIDIA: cada frase tarda mucho.';
+  else if(estado.oido.listo&&estado.oido.donde==='cpu'&&puede)
+    msg='El oído no está usando la gráfica de este PC y tarda en entenderte. Cierra ALPHA y ejecuta ACTIVAR_GRAFICA.cmd; si sigue igual, actualiza el controlador de NVIDIA.';
   if(msg&&msg!==avisado){avisado=msg;aviso(msg,true)}
 }
+const lista=cosas=>cosas.length>1?cosas.slice(0,-1).join(', ')+' y '+cosas.at(-1):cosas[0];
 function pintaEstado(){
   const lista=$('modelo');
   if(!lista.childElementCount)for(const m of estado.modelos){
@@ -162,8 +168,7 @@ function pintaEstado(){
   pideLlave();
   // Lo que impide funcionar se dice al abrir, no al primer intento.
   if(!estado.paquete)aviso('Falta el paquete de Claude. Cierra ALPHA y abre INICIAR_ALPHA.cmd con internet: lo instala solo.',true);
-  else if(!estado.oido.listo)aviso('El oído no está instalado: puedes escribirme, pero no oírme. Ejecuta ACTIVAR_AUDIO.cmd.');
-  else if(!estado.voz.instalada)aviso('La voz natural no está instalada: hablo con la voz de Windows. Ejecuta ACTIVAR_VOZ_NATURAL.cmd.');
+  else if(!estado.oido.listo)aviso('Para hablarme falta instalar el oído: de momento puedes escribirme. Cierra ALPHA y ejecuta PREPARAR_VOZ.cmd: reconoce este PC e instala lo que le va bien.');
   lecturas();
 }
 const gasto=usd=>{$('gasto').textContent=(usd||0).toFixed(2).replace('.',',')+' $ este mes'};

@@ -36,7 +36,11 @@ class El{
 const ESTADO={clave:true,paquete:true,modelo:'claude-opus-5-6',esfuerzo:'low',internet:true,ocupada:false,
   modelos:[{id:'claude-opus-5-6',nombre:'Opus'},{id:'claude-sonnet-5-6',nombre:'Sonnet'}],
   gasto:{usd:1.5,mes:'2026-12'},tecla:{puesta:true,dicha:'Ctrl + Alt + Espacio',porque:''},
-  voz:{instalada:true,viva:true,donde:'cuda',porque:''},oido:{listo:true,porque:'',cual:'medium',donde:'cuda'}};
+  voz:{instalada:true,viva:true,donde:'cuda',porque:''},oido:{listo:true,porque:'',cual:'medium',donde:'cuda'},
+  equipo:{texto:'Intel Core i5-12400F · 6 núcleos · 24 GB · NVIDIA GeForce RTX 3060 (12 GB)',falta:[],
+    plan:{oido:'medium',donde:'cuda',voz_natural:true,frase:'oído mediano y voz natural, los dos en la gráfica',porque:''}}};
+const SIN_TARJETA={texto:'Intel Core i3-10100 · 4 núcleos · 8 GB · Intel UHD Graphics 630',falta:[],
+  plan:{oido:'small',donde:'cpu',voz_natural:false,frase:'oído pequeño con el procesador y la voz de Windows',porque:'no tiene tarjeta NVIDIA'}};
 
 // Un cuerpo que se lee a trozos, como el de verdad: aquí, partido a mitad de línea.
 function flujo(eventos){
@@ -348,7 +352,8 @@ test('Enseña con qué oído y dónde corre cada cosa, y avisa si algo la hace l
   const v=await abre({estado:()=>veces++?lenta:ESTADO,turno:()=>[FIN]});
   const filas=v.cara.filter(c=>c[0]==='lecturas').at(-1)[1];
   assert.deepEqual([...filas].map(f=>f.t+': '+f.v),
-    ['cerebro: Opus','oído: mediano · gráfica','voz: natural · gráfica','internet: sí']);
+    ['cerebro: Opus','oído: mediano · gráfica','voz: natural · gráfica','internet: sí',
+     'equipo: Intel Core i5-12400F · 6 núcleos · 24 GB · NVIDIA GeForce RTX 3060 (12 GB)']);
   assert.equal(v.ids.aviso.hidden,true);
   await v.escribe('hola');
   await new Promise(r=>setTimeout(r,10));
@@ -356,12 +361,38 @@ test('Enseña con qué oído y dónde corre cada cosa, y avisa si algo la hace l
   assert.match(v.ids.aviso.textContent,/ACTIVAR_VOZ_NATURAL\.cmd/);
 });
 
-test('Con solo el oído pequeño lo dice',async()=>{
-  const sorda={...ESTADO,oido:{listo:true,porque:'',cual:'small',donde:'cuda'}};
-  // Al abrir, sin esperar a que le hables.
-  const v=await abre({estado:()=>sorda,turno:()=>[FIN]});
+test('Si el PC puede con más de lo instalado, dice qué falta y con qué archivo se pone',async()=>{
+  // Una tarjeta de 12 GB con solo el oído pequeño y sin la voz natural.
+  const corta={...ESTADO,oido:{listo:true,porque:'',cual:'small',donde:'cuda'},voz:{instalada:false,viva:false,donde:'',porque:''},
+    equipo:{...ESTADO.equipo,falta:['el oído mediano','la voz natural']}};
+  const v=await abre({estado:()=>corta,turno:()=>[FIN]});       // al abrir, sin esperar a que le hables
   await new Promise(r=>setTimeout(r,10));
-  assert.match(v.ids.aviso.textContent,/oído pequeño/);
+  assert.match(v.ids.aviso.textContent,/Este PC puede con más: oído mediano y voz natural/);
+  assert.match(v.ids.aviso.textContent,/Falta instalar el oído mediano y la voz natural\. Cierra ALPHA y ejecuta PREPARAR_VOZ\.cmd/);
+});
+
+test('En un PC sin tarjeta NVIDIA, ir con el procesador no es un aviso',async()=>{
+  const modesto={...ESTADO,oido:{listo:true,porque:'',cual:'small',donde:'cpu'},voz:{instalada:false,viva:false,donde:'',porque:''},
+    equipo:SIN_TARJETA};
+  const v=await abre({estado:()=>modesto,turno:()=>[FIN]});
+  await v.escribe('hola');
+  await new Promise(r=>setTimeout(r,10));
+  assert.equal(v.ids.aviso.hidden,true,v.ids.aviso.textContent);
+  const filas=JSON.stringify(v.cara.filter(c=>c[0]==='lecturas').at(-1)[1]);
+  assert.match(filas,/"equipo","v":"Intel Core i3-10100 · 4 núcleos · 8 GB · Intel UHD Graphics 630"/);
+});
+
+test('Con tarjeta NVIDIA y el oído en el procesador, lo dice',async()=>{
+  const lento={...ESTADO,oido:{listo:true,porque:'',cual:'medium',donde:'cpu'}};
+  const v=await abre({estado:()=>lento,turno:()=>[FIN]});
+  await new Promise(r=>setTimeout(r,10));
+  assert.match(v.ids.aviso.textContent,/El oído no está usando la gráfica de este PC/);
+});
+
+test('Sin el oído instalado manda a un solo archivo, que reconoce el PC',async()=>{
+  const muda={...ESTADO,oido:{listo:false,porque:'',cual:'',donde:''},equipo:{...SIN_TARJETA,falta:['el oído']}};
+  const v=await abre({estado:()=>muda});
+  assert.match(v.ids.aviso.textContent,/falta instalar el oído.*PREPARAR_VOZ\.cmd/);
 });
 
 test('Las voces de Windows llegan tarde: las espera en vez de quedarse callada',async()=>{

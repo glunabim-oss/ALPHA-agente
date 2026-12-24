@@ -9,7 +9,6 @@ servidor en una peticion de pagina—, y solo sirve los archivos de una lista.
 """
 from __future__ import annotations
 
-import shutil
 import json
 import queue
 import secrets
@@ -18,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, avisos, conectores, habilidades, lugar, nube, registro, tecla
+from . import VERSION, avisos, conectores, habilidades, lugar, maquina, nube, registro, tecla
 from .agente import Agente
 from .errores import Fallo
 from .habla import Hablador
@@ -58,10 +57,10 @@ class Sentidos:
         bajados = voice.ears_here()
         quiere = lugar.ajustes().get("oido")
         orden = OIDOS
-        donde = voice.chosen_device()
-        if donde == "cpu" or (donde is None and not shutil.which("nvidia-smi")):
-            # Sin grafica, el mediano tarda varios segundos por frase y el grande
-            # mucho mas: para conversar vale el pequeno. Salvo que tu pidas otro.
+        if voice.chosen_device() == "cpu" or maquina.plan(maquina.mira())["oido"] == "small":
+            # Sin una grafica que pueda con el, el mediano tarda varios segundos por
+            # frase y el grande mucho mas: para conversar vale el pequeno. Lo dice
+            # el plan del equipo, o que la grafica ya fallo. Salvo que tu pidas otro.
             orden = tuple(reversed(OIDOS))
         for cual in ([quiere] if quiere in bajados else []) + [o for o in orden if o in bajados]:
             try:
@@ -110,6 +109,10 @@ class Sentidos:
     def calienta(self) -> None:
         """Cargar la voz y el oído al abrir, para que no lo pague la primera frase."""
         from sentidos import voice
+        if maquina.cambio():
+            # Otra tarjeta u otro procesador que la ultima vez: lo que se apunto de
+            # si la grafica servia ya no vale. Se vuelve a probar.
+            voice.forget_device()
         voice.warm_voice()
         if not voice.audio_ready():
             return
@@ -168,6 +171,7 @@ class Alpha:
                "gasto": nube.gasto(), "tecla": tecla.estado(),
                "internet": agente.internet, "ocupada": agente.cerrojo.locked(),
                "conectores": conectores.ACTIVOS.estado(),
+               "equipo": maquina.estado(),
                "habilidades": sorted(habilidades.todas())}
         out.update(self.sentidos.estado())
         return out

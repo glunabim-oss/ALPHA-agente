@@ -1,14 +1,14 @@
 """Lo que se mira en un Windows recién estrenado, sin gráfica y sin nada instalado.
 
 No es una prueba de unittest: la lanza el CI en un Windows de GitHub después de
-INICIAR_ALPHA.cmd y ACTIVAR_AUDIO.cmd, con el Python que ALPHA se trajo sola.
+INICIAR_ALPHA.cmd y PREPARAR_VOZ.cmd, con el Python que ALPHA se trajo sola.
 Oye de verdad: transcribe con el procesador la voz que viene en el ZIP.
 """
 import sys
 import time
 from pathlib import Path
 
-from nucleo import lugar, nube
+from nucleo import lugar, maquina, nube
 from nucleo.servidor import Alpha
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -27,7 +27,17 @@ def main() -> int:
     mira("Corre con el Python que ALPHA se trajo", Path(sys.executable).parent == propio, sys.executable)
     mira("Es Python 3.12 de 64 bits", sys.version_info[:2] == (3, 12) and sys.maxsize > 2 ** 32, sys.version.split()[0])
     mira("El paquete de Claude está en la carpeta de ALPHA", nube.paquete_listo())
+    equipo = maquina.mira()
+    quiere = maquina.plan(equipo)
+    mira("Reconoce el procesador y la memoria", bool(equipo["cpu"]) and equipo["nucleos"] > 0 and equipo["ram_gb"] > 1,
+         maquina.texto(equipo))
+    mira("Ve que no hay tarjeta NVIDIA y planea en consecuencia",
+         (quiere["oido"], quiere["donde"], quiere["voz_natural"]) == ("small", "cpu", False),
+         quiere["frase"] + " (" + quiere["porque"] + ")")
+    mira("Tras PREPARAR_VOZ.cmd no falta nada de lo que este PC puede usar",
+         maquina.estado()["falta"] == [], maquina.estado()["falta"])
     estado = Alpha().estado()
+    mira("La ventana recibe qué equipo es", estado["equipo"]["texto"] == maquina.texto(equipo))
     mira("El oído consta como instalado", estado["oido"]["listo"], estado["oido"])
     mira("Sin gráfica bajó solo el oído pequeño", voice.ears_here() == ["small"], voice.ears_here())
 

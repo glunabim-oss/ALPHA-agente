@@ -310,6 +310,12 @@ class OidoDeVerdadTests(unittest.TestCase):
         self.bajados = ["small", "medium"]
         self.respuestas = {}
         self.donde = "cuda"
+        self.tarjeta = 12288                       # MB de la NVIDIA; None es un PC sin ella
+        from nucleo import maquina
+        parche = mock.patch.object(maquina, "mira", lambda de_nuevo=False: {"graficas": [
+            {"nombre": "NVIDIA X", "nvidia": True, "vram_mb": self.tarjeta}] if self.tarjeta else []})
+        parche.start()
+        self.addCleanup(parche.stop)
         for nombre, falso in (("ears_here", lambda: list(self.bajados)),
                               ("chosen_device", lambda: self.donde),
                               ("ear_size", lambda cual=None: self.elegidos.append(cual) or cual),
@@ -339,13 +345,12 @@ class OidoDeVerdadTests(unittest.TestCase):
         servidor.Sentidos().oye(b"x")
         self.assertEqual(self.elegidos, ["small"])
 
-    def test_before_the_first_try_it_goes_by_whether_there_is_an_nvidia_card(self):
-        self.donde = None
-        with mock.patch.object(servidor.shutil, "which", lambda programa: None):
+    def test_before_the_first_try_it_goes_by_the_card_this_pc_has(self):
+        self.donde = None                           # todavía no se ha probado la gráfica
+        for tarjeta in (None, 2048, 6144, 12288):   # sin tarjeta, pequeña, media, grande
+            self.tarjeta = tarjeta
             servidor.Sentidos().oye(b"x")
-        with mock.patch.object(servidor.shutil, "which", lambda programa: "C:/nvidia-smi.exe"):
-            servidor.Sentidos().oye(b"x")
-        self.assertEqual(self.elegidos, ["small", "medium"])
+        self.assertEqual(self.elegidos, ["small", "small", "medium", "medium"])
 
     def test_without_a_card_your_own_choice_still_wins(self):
         from nucleo import lugar
