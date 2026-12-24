@@ -13,7 +13,7 @@ import base64
 from dataclasses import dataclass
 from typing import Callable
 
-from . import archivos, avisos, encargos, habilidades, memoria, pc, personalidad, tablero, tiempo
+from . import archivos, avisos, diario, encargos, habilidades, memoria, pc, personalidad, tablero, tiempo
 
 
 @dataclass(frozen=True)
@@ -247,6 +247,27 @@ CATALOGO = (
         {"pregunta": {**TEXTO, "description": "La consulta completa, que se entienda sola."}},
         lambda a: encargos.piensa(a.get("pregunta", "")),
         lambda a: "pensar a fondo · " + _corta(a.get("pregunta"), 50), ("pregunta",)),
+    Herramienta(
+        "lo_hablado",
+        "Busca en el diario de lo que la persona y tú habéis hablado otros días (se guarda en "
+        "este PC). Úsala cuando pregunte por algo de una conversación anterior que no tienes "
+        "delante: «¿qué quedamos de…?», «¿qué te dije sobre…?», «¿de qué hablamos ayer?». En "
+        "`busca` pon las palabras clave —nombres, números, el tema—, no la pregunta entera. "
+        "`dia` limita a un día. Sin nada, da lo último que se habló. Lo que devuelve es lo que "
+        "se dijo entonces: puede haber cambiado después.",
+        {"busca": {**TEXTO, "description": "Palabras clave de lo que se busca."},
+         "dia": {**TEXTO, "description": "Solo ese día: AAAA-MM-DD, «hoy» o «ayer»."}},
+        lambda a: diario.busca(a.get("busca", ""), a.get("dia", "")),
+        lambda a: "lo hablado · " + (_corta(a.get("busca"), 40) or str(a.get("dia") or "")[:12] or "lo último"),
+        sale=True),
+    Herramienta(
+        "borrar_lo_hablado",
+        "Borra entero el diario de lo hablado. Solo si la persona lo pide con claridad. No se "
+        "hace al llamarla: ella lo ve en pantalla y tiene que aprobarlo. No se puede deshacer.",
+        {},
+        lambda a: diario.borra(),
+        lambda a: "borrar todo lo hablado", permiso=True,
+        detalle=lambda a: "Borrar de este PC el diario de conversaciones. No se puede deshacer."),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.

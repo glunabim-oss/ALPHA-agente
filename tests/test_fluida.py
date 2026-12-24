@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from nucleo import agente, comprobar, fluida, herramientas as caja, lugar, memoria, registro, tiempo, vozpro
+from nucleo import agente, comprobar, diario, fluida, herramientas as caja, lugar, memoria, registro, tiempo, vozpro
 from nucleo.errores import Fallo
 from tests.apoyo import casa_de_prueba
 from tests.test_servidor import Caso as CasoServidor
@@ -375,6 +375,19 @@ class ManosTests(Caso):
             self.assertIn("encargos", con)
             self.assertIn("encárgalo con `encargar`", fluida.instrucciones())
             self.assertEqual(fluida._config(con["encargar"])["name"], "encargar")
+
+    def test_the_diary_can_be_searched_and_erasing_it_waits_for_a_click(self):
+        con = fluida.manos(agente.Agente())                          # sin la clave de Claude: el diario es del PC
+        self.assertIn("lo_hablado", con)
+        self.assertIn("búscalo con `lo_hablado`", fluida.instrucciones())
+        diario.apunta("la planta 2 va en fibra", "Apuntado.")
+        hecho = fluida.usa(agente.Agente(), "lo_hablado", {"busca": "planta 2"})
+        self.assertEqual((hecho["ok"], hecho["ve"], hecho["sale"]), (True, "lo hablado · planta 2", True))
+        self.assertIn("la planta 2 va en fibra", hecho["dice"])
+        pide = fluida.usa(agente.Agente(), "borrar_lo_hablado", {})
+        self.assertTrue(pide["permiso"])
+        self.assertIn("No se puede deshacer", pide["detalle"])
+        self.assertEqual(len(diario._lineas()), 1, "sin el clic no se borra")
 
     def test_what_needs_slow_thinking_is_asked_to_alphas_own_claude(self):
         de_verdad = agente.Agente(modelo="claude-sonnet-5-6")        # aunque el selector no esté en «Auto»

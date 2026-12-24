@@ -170,6 +170,8 @@ QUÉ SABE HACER
 - Buscar en internet lo que sea actual: el tiempo, noticias, precios.
 - Buscar y leer tus archivos, y dejarte un archivo de texto nuevo.
 - Recordar lo que le digas de ti, de una conversación a otra.
+- Acordarse de lo que hablasteis otros días: «¿en qué quedamos de…?».
+- Hacer aparte un trabajo largo y avisarte cuando acabe.
 - Avisarte a una hora o dentro de un rato.
 - Ejecutar una orden en el PC, solo si la apruebas en la pantalla.
 
@@ -188,6 +190,16 @@ No puede abrir programas, ejecutar órdenes, mirar la pantalla ni cambiar lo
 que ALPHA sabe de ti. Hace dos a la vez como mucho, cada uno con un máximo
 de 30 pasos y de 1 dólar de gasto; al llegar se para y te lo dice.
 Si cierras ALPHA, lo que estuviera a medias se pierde.
+
+LO QUE RECUERDA
+---------------
+Dos cosas distintas. Lo que le pides que recuerde de ti («recuerda que mi
+jefe se llama…») lo lleva siempre presente. Y lo que habláis lo va apuntando
+en un diario en tu PC: al abrir ALPHA sabe de qué hablabais la última vez, y
+si le preguntas por algo de otro día («¿en qué quedamos de la planta 2?»,
+«¿de qué hablamos ayer?») lo busca ahí. Busca por palabras, así que dale un
+nombre, un número o el tema. «Olvida todo lo hablado» borra el diario, tras
+aprobarlo tú en la pantalla.
 
 QUÉ SALE DE TU PC
 -----------------
@@ -209,6 +221,10 @@ gratuito para uso no comercial, sin cuenta ni clave. Sin ciudad puesta, ese
 panel no pide nada a nadie. A Claude el nombre de tu ciudad le llega solo
 cuando le preguntas por el tiempo (sale marcado con la flecha). En el modo
 "fluida" a ElevenLabs le llegan los grados y el pronóstico, no el nombre.
+El diario de lo hablado se guarda en tu PC. A Claude le llegan, al empezar
+una conversación, los cuatro últimos intercambios; y cuando le preguntas por
+algo de otro día, lo que encuentra al buscarlo (sale marcado con la flecha).
+En el modo "fluida", lo que busca en el diario lo lee el modelo de ElevenLabs.
 
 CUÁNTO CUESTA
 -------------
@@ -277,7 +293,10 @@ y vuelve a abrir ALPHA. La primera vez instala el cliente de conectores.
 DÓNDE GUARDA SUS COSAS
 ----------------------
 En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti, los
-avisos, su carácter, tus habilidades y tus conectores. También un registro de los últimos 300 turnos (turnos.jsonl): lo
+avisos, su carácter, tus habilidades y tus conectores. También el diario de
+lo hablado (diario.jsonl): lo que le dijiste y lo que contestó, para
+acordarse otro día; borrar ese archivo lo vacía. Y un registro de los
+últimos 300 turnos (turnos.jsonl): lo
 que entendió, lo que contestó y cuánto tardó cada parte. Sirve para saber
 por qué algo va lento o mal, no sale de tu PC, y COMPROBAR.cmd enseña los
 últimos. Borrar esa carpeta la deja como recién instalada.

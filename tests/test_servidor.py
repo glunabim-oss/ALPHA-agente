@@ -9,7 +9,7 @@ from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 
-from nucleo import agente, avisos, encargos, lugar, nube, pc, servidor, tablero, tiempo
+from nucleo import agente, avisos, diario, encargos, lugar, nube, pc, servidor, tablero, tiempo
 from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
 from tests.test_tiempo import REAL
@@ -396,6 +396,32 @@ class PanelesTests(Caso):
         self.dice("salir")
         self.assertTrue(otro.para.is_set(), "con ALPHA cerrada nada sigue gastando")
         suelta.set()
+
+    def test_what_is_said_is_kept_and_found_another_day(self):
+        self.abre(respuesta([{"type": "text", "text": "Apuntado: la planta 2 va con conducto de fibra."}]),
+                  respuesta([{"type": "tool_use", "id": "toolu_h", "name": "lo_hablado", "input": {"busca": "planta 2"}}], "tool_use"),
+                  respuesta([{"type": "text", "text": "Quedamos en conducto de fibra."}]))
+        self.assertEqual(self.dice("estado")[1]["diario"], {"turnos": 0, "desde": ""})
+        self.turno(dato={"texto": "en la planta 2 quedamos en fibra"})
+        self.assertEqual(self.dice("estado")[1]["diario"]["turnos"], 1)
+        self.dice("nueva")                                            # otra conversación: lo anterior ya no está delante
+        eventos = self.turno(dato={"texto": "¿en qué quedamos de la planta 2?"})
+        paso = [e for e in eventos if e["t"] == "accion"][0]
+        self.assertEqual((paso["ve"], paso["ok"], paso["sale"]), ("lo hablado · planta 2", True, True))
+        vuelta = json.dumps(self.red.pedidos[2]["messages"][-1], ensure_ascii=False)
+        self.assertIn("en la planta 2 quedamos en fibra", vuelta)
+        self.assertIn("LO ÚLTIMO QUE HABLASTEIS", json.dumps(self.red.pedidos[1]["system"], ensure_ascii=False))
+        self.assertEqual(self.dice("estado")[1]["diario"]["turnos"], 2)
+
+    def test_what_is_said_in_the_fluid_conversation_is_kept_too(self):
+        self.abre()
+        codigo, _, crudo = self.pide("/api/fluida_dicho", {"pides": "¿qué hora es?", "dice": "Las nueve."}, llave=False)
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (403, "SIN_LLAVE"))
+        self.assertEqual(self.dice("fluida_dicho", {"pides": "¿qué hora es?", "dice": "Las nueve y cuarto."}), (200, {"apuntado": True}))
+        self.assertEqual(self.dice("fluida_dicho", {"pides": None, "dice": ["raro"]})[0], 200)
+        self.assertEqual(self.dice("fluida_dicho", {})[0], 200)
+        self.assertEqual([(e["p"], e["d"]) for e in diario._lineas()],
+                         [("¿qué hora es?", "Las nueve y cuarto."), ("", "['raro']")])
 
     def test_the_weather_needs_the_key_and_refuses_nonsense(self):
         self.abre()

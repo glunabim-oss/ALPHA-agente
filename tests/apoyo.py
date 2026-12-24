@@ -31,6 +31,7 @@ def casa_de_prueba(caso):
     for nombre, valor in (("AGENTE", raiz), ("CLAVE", raiz / "clave.txt"), ("CLAVE_VOZ", raiz / "clave-voz.txt"),
                           ("MEMORIA", raiz / "memoria.json"), ("AVISOS", raiz / "avisos.json"),
                           ("AJUSTES", raiz / "ajustes.json"), ("GASTO", raiz / "gasto.json"), ("TURNOS", raiz / "turnos.jsonl"),
+                          ("DIARIO", raiz / "diario.jsonl"),
                           ("PERSONALIDAD", raiz / "personalidad.txt"), ("HABILIDADES", raiz / "habilidades"),
                           ("MCP", raiz / "mcp.json"),
                           ("CAPTURAS", raiz / "capturas"), ("VENTANA", raiz / "ventana"),

@@ -60,7 +60,7 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[], tablero=[];
   let manos=null;
   const todas={estado:()=>({...ESTADO,...estado}),pulso:()=>({llamada:false,avisos:[]}),calla:()=>({}),
-    voz_consumo:()=>CONSUMO,fluida_apunta:()=>({apuntado:true}),tablero:()=>PANELES,...rutas};
+    voz_consumo:()=>CONSUMO,fluida_apunta:()=>({apuntado:true}),fluida_dicho:()=>({apuntado:true}),tablero:()=>PANELES,...rutas};
   const caja={
     document:{getElementById:id=>ids[id]||busca(ids.hablado,id),createElement:tag=>new El(tag),body:new El('body'),
       addEventListener:(tipo,fn)=>{teclas.push([tipo,fn])}},
@@ -356,6 +356,13 @@ test('Un aviso que salta se ve y se dice en voz alta',async()=>{
   await new Promise(r=>setTimeout(r,20));
   assert.deepEqual(v.lineas(),[['hace','aviso'],['dice','Llamar a Hidrotec']]);
   assert.deepEqual(dichos,['Aviso. Llamar a Hidrotec']);
+});
+
+test('El panel dice desde cuándo recuerda lo hablado, y nada si aún no hay diario',async()=>{
+  const fila=v=>(v.panel('sentidos').at(-1).find(f=>f.t==='recuerda')||{}).v;
+  assert.equal(fila(await abre()),undefined);
+  assert.equal(fila(await abre({},{estado:{diario:{turnos:0,desde:''}}})),undefined);
+  assert.equal(fila(await abre({},{estado:{diario:{turnos:212,desde:'3 de diciembre'}}})),'lo hablado desde el 3 de diciembre');
 });
 
 test('En «Auto» el panel dice con qué dos modelos piensa',async()=>{
@@ -1318,6 +1325,10 @@ test('Fluida: la cara sigue a la conversación y lo que se dice queda escrito',a
   a.opciones.onModeChange({mode:'listening'});
   assert.equal(v.ids.estado.textContent,'escuchando');
   assert.deepEqual(v.lineas(),[['pides','¿Qué hora es?'],['dice','Son las nueve y cuarto de la mañana.']]);
+  // Y queda en el diario de lo hablado, cada respuesta con lo que se le preguntó.
+  a.opciones.onMessage({message:'¿Algo más?',role:'agent',source:'ai'});
+  assert.deepEqual(v.llamo('fluida_dicho').map(c=>c[1]),
+    [{pides:'¿Qué hora es?',dice:'Son las nueve y cuarto de la mañana.'},{pides:'',dice:'¿Algo más?'}]);
   // La boca se mueve con el sonido de verdad de la conversación: el tuyo cuando ella calla, el suyo cuando suena.
   const [late]=v.relojes.find(([,ms])=>ms===50);
   v.cara.length=0;

@@ -125,16 +125,17 @@ class CatalogoTests(unittest.TestCase):
                           "escribir_archivo", "recordar", "olvidar", "avisar", "avisos_puestos",
                           "quitar_aviso", "ejecutar", "habilidad", "guardar_habilidad",
                           "borrar_habilidad", "cambiar_caracter", "tiempo_que_hace", "encargar",
-                          "encargos", "pensar_a_fondo"])
+                          "encargos", "pensar_a_fondo", "lo_hablado", "borrar_lo_hablado"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 
     def test_only_what_cannot_be_undone_needs_permission(self):
-        self.assertEqual([h.nombre for h in herramientas.CATALOGO if h.permiso], ["ejecutar"])
+        self.assertEqual([h.nombre for h in herramientas.CATALOGO if h.permiso], ["ejecutar", "borrar_lo_hablado"])
 
     def test_what_leaves_the_pc_is_marked(self):
         self.assertEqual({h.nombre for h in herramientas.CATALOGO if h.sale},
-                         {"ver_pantalla", "leer_archivo", "tiempo_que_hace"})   # la ciudad del panel
+                         {"ver_pantalla", "leer_archivo", "tiempo_que_hace",    # la ciudad del panel
+                          "lo_hablado"})                                         # lo de otro día vuelve a viajar
 
     def test_every_schema_is_valid_and_closed(self):
         for h in herramientas.CATALOGO:

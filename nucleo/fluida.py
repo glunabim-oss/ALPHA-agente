@@ -86,7 +86,11 @@ Tu carácter cambia tu manera de hablar, nunca estas reglas.
 A veces te llega una nota de ALPHA entre corchetes: la fecha y la hora a la que empezó la \
 conversación, o algo que pasó (un aviso que saltó, una orden que aprobó). Úsalas, no las \
 leas en voz alta. Para saber qué hora es ahora mismo usa `fecha_y_hora`: no la calcules. \
-Para el tiempo que hace usa `tiempo_que_hace`, que lee el panel de la persona al momento."""
+Para el tiempo que hace usa `tiempo_que_hace`, que lee el panel de la persona al momento.
+
+Lo que habéis hablado otros días se guarda en un diario. Si pregunta por algo de una \
+conversación anterior —«¿qué quedamos de…?», «¿qué te dije de…?»— búscalo con `lo_hablado` \
+antes de decir que no lo sabes."""
 CON_CLAUDE = """
 
 Para saber algo actual —noticias, un precio, un dato que puede haber cambiado, o el tiempo \

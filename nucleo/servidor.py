@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, avisos, conectores, encargos, fluida, habilidades, instala, lugar, maquina, nube, registro, tablero,
+from . import (VERSION, avisos, conectores, diario, encargos, fluida, habilidades, instala, lugar, maquina, nube, registro, tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
 from .errores import Fallo
@@ -176,6 +176,8 @@ class Alpha:
     def __init__(self, agente=None, sentidos=None):
         self.clave = secrets.token_urlsafe(32)
         self._agente = agente
+        if agente is not None:
+            agente.lleva_diario = True     # quien atiende a la persona es quien apunta lo hablado
         self.sentidos = sentidos or Sentidos()
         self.audios: dict[int, bytes] = {}
         self.cuenta = 0
@@ -189,7 +191,7 @@ class Alpha:
 
     def agente(self) -> Agente:
         if self._agente is None:
-            self._agente = Agente(extra=conectores.herramientas)
+            self._agente = Agente(extra=conectores.herramientas, diario=True)
         return self._agente
 
     def guarda(self, audio: bytes) -> int:
@@ -227,7 +229,9 @@ class Alpha:
                "velocidad": lugar.velocidad(),
                "fluida": fluida.estado(),
                "instalando": instala.estado(),
-               "habilidades": sorted(habilidades.todas())}
+               "habilidades": sorted(habilidades.todas()),
+               # Cuanto recuerda de lo hablado, y desde cuando.
+               "diario": diario.resumen()}
         out.update(self.sentidos.estado())
         return out
 
@@ -374,6 +378,11 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "voz_consumo":
             # Lo gastado en ElevenLabs, contado por ElevenLabs: creditos usados y tope del plan.
             self._responde(_json(vozpro.consumo(bool(dato.get("fresco")))))
+        elif ruta == "fluida_dicho":
+            # En la conversacion fluida quien contesta es el agente de ElevenLabs: la ventana
+            # cuenta aqui lo que se dijo, para que tambien quede en el diario.
+            diario.apunta(str(dato.get("pides") or ""), str(dato.get("dice") or ""))
+            self._responde(_json({"apuntado": True}))
         elif ruta == "fluida_apunta":
             self._responde(_json(fluida.apunta(dato)))
         elif ruta == "fluida_cuenta":

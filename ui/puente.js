@@ -145,6 +145,8 @@ function lecturas(){
 function extras(){
   const mas=[], con=estado.conectores||[], listos=con.filter(c=>c.estado==='listo');
   if((estado.habilidades||[]).length)mas.push({t:'habilidades',v:String(estado.habilidades.length)});
+  // Lo hablado otros días, que guarda en este PC y puede buscar.
+  if(estado.diario&&estado.diario.turnos)mas.push({t:'recuerda',v:'lo hablado desde el '+estado.diario.desde});
   if(con.length)mas.push({t:'conectores',v:listos.length+' de '+con.length+' · '
     +listos.reduce((n,c)=>n+c.herramientas,0)+' herramientas'});
   return mas;
@@ -994,7 +996,7 @@ async function conversa(){
 // El oído, los turnos y la interrupción los pone el servicio de ElevenLabs, con su
 // librería oficial. Aquí se le da el pase, se mueve la cara y se le prestan las manos:
 // cuando el agente quiere hacer algo en el PC, se lo pide a esta ventana.
-let sesion=null, abriendo=false, bocaReloj=null, ultimoDicho=null;
+let sesion=null, abriendo=false, bocaReloj=null, ultimoDicho=null, ultimoTuyo='';
 // La conexión directa (WebRTC) es la rápida. Hay redes que no la dejan pasar: ahí se sigue
 // por la otra vía (WebSocket), y ya no se vuelve a intentar la directa mientras dure la ventana.
 let sinDirecta=false;
@@ -1211,6 +1213,9 @@ async function conversaFluida(){
         vuelveVoz();                                    // te entendió, o empieza a decir otra cosa
         const linea=di(texto,suyo?'pides':'dice');
         ultimoDicho=suyo?null:linea;
+        // Al diario de lo hablado, para que otro día se acuerde también de esto.
+        if(suyo)ultimoTuyo=texto;
+        else{dame('fluida_dicho',{pides:ultimoTuyo,dice:texto}).catch(()=>{});ultimoTuyo=''}
       },
       // La cortaste a media frase: se deja escrito solo lo que llegó a decir.
       onAgentResponseCorrection:c=>{
