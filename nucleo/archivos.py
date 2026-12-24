@@ -11,7 +11,7 @@ import re
 import time
 from pathlib import Path
 
-from . import documentos, pc
+from . import documentos, pc, redacta
 from .errores import Fallo
 
 TEXTO = {".txt", ".md", ".csv", ".json", ".log", ".ini", ".xml", ".html", ".htm",
@@ -158,12 +158,21 @@ def mirar(ruta: str, paginas="", al_tocar=None) -> list:
 
 
 def escribir(nombre: str, contenido: str, al_tocar=None) -> str:
-    """Dejarte un archivo de texto nuevo en Documentos\\ALPHA. Nunca pisa uno que exista."""
+    """Dejarte un archivo nuevo en Documentos\\ALPHA: texto, un Word o un Excel, segun la
+    extension del nombre. Nunca pisa uno que exista."""
     limpio = re.sub(r'[\\/:*?"<>|\r\n\t]', " ", str(nombre or "")).strip(" .")[:80]
     if not limpio:
         raise Fallo("Hace falta un nombre para el archivo.", "ESCRIBE_NOMBRE", 400)
-    if Path(limpio).suffix.lower() not in (".txt", ".md", ".csv"):
-        limpio += ".txt"
+    clase = Path(limpio).suffix.lower()
+    if clase not in (".txt", ".md", ".csv", ".docx", ".xlsx"):
+        limpio, clase = limpio + ".txt", ".txt"
+    nota = ""
+    if clase == ".docx":                              # antes de tocar el disco: si no vale, no deja nada
+        datos = redacta.word(contenido)
+    elif clase == ".xlsx":
+        datos, nota = redacta.excel(contenido)
+    else:
+        datos = str(contenido or "").encode("utf-8")
     base = (pc.carpeta("documentos") or casa()) / "ALPHA"
     try:
         base.mkdir(parents=True, exist_ok=True)
@@ -171,10 +180,10 @@ def escribir(nombre: str, contenido: str, al_tocar=None) -> str:
         while destino.exists():
             n += 1
             destino = base / f"{Path(limpio).stem}-{n}{Path(limpio).suffix}"
-        destino.write_text(str(contenido or ""), encoding="utf-8")
+        destino.write_bytes(datos)
     except OSError as exc:
         raise Fallo(f"No se ha podido escribir ({type(exc).__name__}).",
                     "ESCRIBE_FALLO", 502) from exc
     if al_tocar:
         al_tocar(destino, "escrito")
-    return f"Guardado en {destino}."
+    return f"Guardado en {destino}." + (" " + nota if nota else "")

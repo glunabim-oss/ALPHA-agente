@@ -172,7 +172,7 @@ QUÉ SABE HACER
 - Buscar en internet lo que sea actual: el tiempo, noticias, precios.
 - Buscar y leer tus archivos: texto, PDF, Word, Excel y PowerPoint.
 - Mirar una foto, un plano escaneado o las páginas de un PDF.
-- Dejarte un archivo de texto nuevo.
+- Dejarte un archivo nuevo: texto, un Word o un Excel con sus fórmulas.
 - Recordar lo que le digas de ti, de una conversación a otra.
 - Acordarse de lo que hablasteis otros días: «¿en qué quedamos de…?».
 - Hacer aparte un trabajo largo y avisarte cuando acabe.
@@ -196,6 +196,17 @@ ven, hasta 8 por vez. También mira fotos y planos en imagen (PNG, JPG, GIF,
 WebP, BMP, TIFF): «mira la foto de la placa y dime el modelo». Mirar
 cuesta más que leer: cada página son de 3.000 a 4.500 tokens, que con Opus
 es entre uno y dos centavos de dólar por página.
+
+También los escribe. Pídele «hazme un Word con el acta de la reunión» o
+«pásame esa tabla a un Excel con los totales» y deja el archivo en
+Documentos\ALPHA, sin pisar nunca uno que ya exista. No hace falta tener
+Office instalado. El Word lleva títulos, listas, negritas y tablas. El
+Excel lleva números, fechas, porcentajes y fórmulas que Excel calcula al
+abrirlo. Por seguridad, en las fórmulas solo entran operaciones entre
+celdas y las funciones corrientes (SUMA, SI, BUSCARV...): una que abriera
+un programa, leyera otro archivo o llamara a internet queda como texto, y
+ALPHA te lo dice. No cambia un Word o un Excel que ya exista: hace uno
+nuevo.
 
 No lee los formatos antiguos de Office (.doc, .xls, .ppt): guárdalos como
 .docx, .xlsx o .pptx. Tampoco PDF con contraseña, ni planos de AutoCAD o

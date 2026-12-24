@@ -131,11 +131,21 @@ CATALOGO = (
         sale=True),
     Herramienta(
         "escribir_archivo",
-        "Deja un archivo de texto nuevo en Documentos\\ALPHA con el contenido que le des. "
-        "Nunca pisa un archivo que ya exista. Para cuando el usuario pida que le apuntes o "
-        "le redactes algo en un archivo.",
-        {"nombre": {**TEXTO, "description": "Nombre del archivo, sin ruta."},
-         "contenido": TEXTO},
+        "Deja un archivo nuevo en Documentos\\ALPHA con el contenido que le des. Nunca pisa uno "
+        "que ya exista. Para cuando el usuario pida que le apuntes o le redactes algo en un "
+        "archivo. La extensión del nombre decide el tipo: .docx es un Word de verdad (para un "
+        "informe, un acta, una carta), .xlsx un Excel de verdad (para una tabla con cuentas), y "
+        ".txt, .md o .csv texto tal cual.",
+        {"nombre": {**TEXTO, "description": "Nombre del archivo con su extensión, sin ruta: "
+                                            "«acta obra.docx», «cargas.xlsx», «notas.txt»."},
+         "contenido": {**TEXTO, "description":
+                       "Para .docx, Markdown sencillo: # títulos (hasta ###), párrafos, listas con "
+                       "«- » o «1. », **negrita**, *cursiva* y tablas con | celda | celda |. "
+                       "Para .xlsx, una fila por línea con las celdas separadas por « | »: la "
+                       "primera fila es la cabecera, «# Nombre» empieza otra hoja, los números van "
+                       "sin separador de miles, las fechas como 2026-12-24, y una celda que "
+                       "empieza por = es una fórmula que Excel calcula: =SUMA(B2:B9), =C2/B2. "
+                       "Para lo demás, el texto tal cual."}},
         lambda a: archivos.escribir(a.get("nombre", ""), a.get("contenido", ""), tablero.anota_archivo),
         lambda a: "archivo nuevo · " + _corta(a.get("nombre")), ("nombre", "contenido")),
     Herramienta(
