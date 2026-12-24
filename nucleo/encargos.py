@@ -28,7 +28,7 @@ TOPE = 1.00                # dolares por encargo, si la persona no ha dicho otro
 GUARDA = 12                # encargos de los que se acuerda la sesion
 LARGO = 4000               # letras de un encargo
 PUEDE = ("buscar_archivos", "leer_archivo", "mirar_archivo", "escribir_archivo", "habilidad", "tiempo_que_hace",
-         "avisos_puestos", "correo", "leer_correo")
+         "avisos_puestos", "correo", "leer_correo", "agenda")
 ANTES = ("[ENCARGO APARTE. La persona te lo ha encargado y sigue con otra cosa: no puedes "
          "preguntarle ni pedirle permiso, y no puedes abrir programas ni ejecutar órdenes. Hazlo "
          "entero con las herramientas que tienes. Si el resultado es largo (un resumen, una lista, "

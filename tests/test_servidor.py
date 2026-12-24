@@ -10,7 +10,7 @@ from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 
-from nucleo import agente, avisos, correo, diario, encargos, lugar, nube, pc, rutinas, servidor, tablero, tiempo
+from nucleo import agenda, agente, avisos, correo, diario, encargos, lugar, nube, pc, rutinas, servidor, tablero, tiempo
 from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
 from tests.test_tiempo import REAL
@@ -79,6 +79,10 @@ class Caso(unittest.TestCase):
         codigo, _, crudo = self.pide(ruta, **kw)
         self.assertEqual(codigo, 200, crudo)
         return [json.loads(linea) for linea in crudo.decode("utf-8").splitlines() if linea]
+
+    def dice(self, ruta, dato=None):
+        codigo, _, crudo = self.pide("/api/" + ruta, dato)
+        return codigo, json.loads(crudo)
 
 
 class QuienEntraTests(Caso):
@@ -219,6 +223,44 @@ class PulsoTests(Caso):
         self.assertTrue(json.loads(self.pide("/api/pulso")[2])["llamada"])
         self.assertFalse(json.loads(self.pide("/api/pulso")[2])["llamada"])
 
+    def test_an_appointment_about_to_start_is_told_once_and_the_model_knows(self):
+        import datetime as dt
+        self.abre(respuesta([{"type": "text", "text": "Sí, a las y cinco."}]))
+        empieza = dt.datetime.now() + dt.timedelta(minutes=5)
+        agenda.pon("Reunión de obra", empieza.date().isoformat(), empieza.strftime("%H:%M"), donde="Sala 2")
+        agenda.pon("La de mañana", "mañana", "10:00")
+        (aviso,) = json.loads(self.pide("/api/pulso")[2])["avisos"]
+        self.assertRegex(aviso.pop("texto"), r"^En [45] minutos: Reunión de obra, en Sala 2\.$")
+        self.assertEqual(aviso, {"tarde": "", "cita": True})
+        self.assertEqual(json.loads(self.pide("/api/pulso")[2])["avisos"], [], "una vez")
+        codigo, visto = self.dice("tablero")
+        self.assertEqual([(c["n"], c["titulo"], c["hora"]) for c in visto["agenda"]],
+                         [(1, "Reunión de obra", empieza.strftime("%H:%M")), (2, "La de mañana", "10:00")])
+        self.turno(dato={"texto": "¿tengo algo ahora?"})
+        self.assertIn("[ALPHA le ha avisado de una cita de su agenda: En ", json.dumps(self.red.pedidos[-1]["messages"], ensure_ascii=False))
+
+    def test_a_click_on_an_appointment_opens_it_in_the_calendar_program(self):
+        self.abre()
+        agenda.pon("Reunión de obra", "mañana", "10:00")
+        abiertos = []
+        with mock.patch.object(pc, "_lanza", side_effect=lambda donde, nombre: abiertos.append(donde)), \
+                mock.patch.object(pc, "carpeta", return_value=lugar.AGENTE / "Documentos"):
+            codigo, visto = self.dice("agenda_abre", {"n": 1})
+            self.assertEqual(codigo, 200, visto)
+            self.assertEqual((self.dice("agenda_abre", {"n": 8})[0], self.dice("agenda_abre", {})[0]), (404, 400))
+        (abierto,) = abiertos
+        self.assertTrue(abierto.endswith("Reunión de obra.ics"), abierto)
+        self.assertIn("pulsar guardar", visto["dice"])
+        self.assertEqual([a["nombre"] for a in tablero.recientes()], ["Reunión de obra.ics"])
+
+    def test_a_broken_agenda_does_not_stop_the_other_alerts(self):
+        self.abre()
+        avisos.pon("llamar a Hidrotec", en_minutos=0.0001)
+        import time
+        time.sleep(0.05)
+        with mock.patch.object(agenda, "vencidas", side_effect=RuntimeError("rota")):
+            self.assertEqual(json.loads(self.pide("/api/pulso")[2])["avisos"], [{"texto": "llamar a Hidrotec", "tarde": ""}])
+
     def test_a_due_alert_is_delivered_and_the_model_is_told(self):
         self.abre(respuesta([{"type": "text", "text": "Sí, te lo dije."}]))
         avisos.pon("llamar a Hidrotec", en_minutos=0.0001)
@@ -287,10 +329,6 @@ class PulsoTests(Caso):
 class PanelesTests(Caso):
     """Lo que piden los paneles de la ventana: medir, y abrir lo que ya esta en su lista."""
 
-    def dice(self, ruta, dato=None):
-        codigo, _, crudo = self.pide("/api/" + ruta, dato)
-        return codigo, json.loads(crudo)
-
     def test_the_panels_need_the_window_key_like_everything_else(self):
         self.abre()
         for ruta in ("tablero", "tablero_abre", "tablero_ventanas", "sonido"):
@@ -303,7 +341,8 @@ class PanelesTests(Caso):
         codigo, visto = self.dice("tablero")
         self.assertEqual(codigo, 200)
         self.assertEqual(set(visto), {"sistema", "pendientes", "accesos", "ventanas", "archivos", "tiempo", "encargos",
-                                      "rutinas"})
+                                      "rutinas", "agenda"})
+        self.assertEqual(visto["agenda"], [])
         self.assertEqual((visto["encargos"], visto["rutinas"]), ([], []))
         self.assertIsNone(visto["tiempo"], "sin ciudad puesta no hay tiempo, ni se pide")
         self.assertEqual(visto["pendientes"][0]["texto"], "Llamar al proveedor")
@@ -451,7 +490,7 @@ class PanelesTests(Caso):
         hora = datetime.datetime.now().replace(hour=0, minute=30)
         with mock.patch.object(rutinas, "toca", side_effect=lambda: rutinas.__dict__["_toca_de_verdad"](hora, mira=False)):
             self.dice("pulso")                                      # le llega la hora: se pone en marcha
-        for _ in range(300):
+        for _ in range(1500):                                       # con la maquina cargada tarda: espera hasta 15 s
             if encargos.vistos() and encargos.vistos()[0]["como"] != "marcha":
                 break
             time.sleep(0.01)

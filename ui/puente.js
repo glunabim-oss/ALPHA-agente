@@ -1459,9 +1459,12 @@ async function late(){
   let d;
   try{d=await dame('pulso')}catch(e){return}             // sin servidor se reintenta solo
   for(const a of d.avisos||[]){
-    di('aviso'+(a.tarde?' · era para '+a.tarde:''),'hace');
+    di(a.cita?'agenda':'aviso'+(a.tarde?' · era para '+a.tarde:''),'hace');
     di(a.texto,'dice');
-    if(!ocupada)anuncia('Aviso. '+a.texto);
+    // Una cita de la agenda, en plena conversación fluida, la dice quien está hablando.
+    if(a.cita&&sesion){try{sesion.sendUserMessage('[Nota de ALPHA, no de la persona: tiene una cita de su agenda. '+a.texto+' Díselo en una frase.]')}catch(err){}}
+    else if(!ocupada)anuncia(a.cita?a.texto:'Aviso. '+a.texto);
+    if(a.cita)vigila();
   }
   // Lo que hace sola: un archivo que llega a una carpeta vigilada, o una rutina que no ha podido saltar.
   for(const x of d.novedades||[]){
@@ -1510,6 +1513,8 @@ const MANOS={
   encargoVer:e=>{di('encargo · '+e.titulo,'hace');di(e.dice,'dice')},
   // Quitar una rutina o una vigilancia de carpeta.
   rutinaQuita:async n=>{try{AlphaTablero.pinta(await dame('rutina_quita',{n}))}catch(e){fallo(e)}},
+  // Un clic en una cita de la agenda: se abre en el programa de calendario de este PC, para guardarla allí.
+  cita:async n=>{try{await dame('agenda_abre',{n});di('cita n.º '+n+' · abierta en tu calendario','hace')}catch(e){fallo(e)}},
 };
 async function arranca(){
   AlphaTablero.arranca(MANOS);

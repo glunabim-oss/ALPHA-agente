@@ -127,20 +127,23 @@ class CatalogoTests(unittest.TestCase):
                           "borrar_habilidad", "cambiar_caracter", "tiempo_que_hace", "encargar",
                           "encargos", "pensar_a_fondo", "lo_hablado", "borrar_lo_hablado",
                           "rutina", "vigilar_carpeta", "rutinas", "mirar_archivo",
-                          "correo", "leer_correo", "guardar_adjunto", "enviar_correo", "guardar_borrador"])
+                          "correo", "leer_correo", "guardar_adjunto", "enviar_correo", "guardar_borrador",
+                          "agenda", "apuntar_cita", "cambiar_cita", "borrar_cita", "cita_a_calendario",
+                          "enviar_cita"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 
     def test_only_what_cannot_be_undone_needs_permission(self):
         self.assertEqual([h.nombre for h in herramientas.CATALOGO if h.permiso],
-                         ["ejecutar", "borrar_lo_hablado", "rutina", "enviar_correo"])
+                         ["ejecutar", "borrar_lo_hablado", "rutina", "enviar_correo", "enviar_cita"])
 
     def test_what_leaves_the_pc_is_marked(self):
         self.assertEqual({h.nombre for h in herramientas.CATALOGO if h.sale},
                          {"ver_pantalla", "leer_archivo", "tiempo_que_hace",    # la ciudad del panel
                           "lo_hablado",                                          # lo de otro día vuelve a viajar
                           "mirar_archivo",                                       # la imagen o las páginas, tal cual
-                          "correo", "leer_correo"})                              # lo que hay en el buzón y lo que dice
+                          "correo", "leer_correo",                               # lo que hay en el buzón y lo que dice
+                          "agenda"})                                             # sus citas vuelven a viajar al mirarlas
 
     def test_every_schema_is_valid_and_closed(self):
         for h in herramientas.CATALOGO:

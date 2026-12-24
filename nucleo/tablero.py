@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import avisos, encargos, lugar, maquina, pc, rutinas, tiempo
+from . import agenda, avisos, encargos, lugar, maquina, pc, rutinas, tiempo
 from .errores import Fallo
 
 WINDOWS = sys.platform == "win32"
@@ -457,4 +457,5 @@ def vivo() -> dict:
     return {"sistema": sistema(), "pendientes": _seguro(avisos.proximos) or [],
             "accesos": _seguro(accesos) or [], "ventanas": _seguro(ventanas),
             "archivos": _seguro(recientes) or [], "tiempo": _seguro(tiempo.visto),
-            "encargos": _seguro(encargos.vistos) or [], "rutinas": _seguro(rutinas.vistas) or []}
+            "encargos": _seguro(encargos.vistos) or [], "rutinas": _seguro(rutinas.vistas) or [],
+            "agenda": _seguro(agenda.proximas) or []}

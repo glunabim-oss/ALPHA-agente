@@ -175,6 +175,8 @@ QUÉ SABE HACER
 - Dejarte un archivo nuevo: texto, un Word o un Excel con sus fórmulas.
 - Mirar tu correo, buscar en él, leértelo y guardar un adjunto.
 - Redactar un correo y enviarlo, solo si lo apruebas en la pantalla.
+- Llevar tu agenda: apuntar citas, avisarte antes y decirte qué tienes.
+- Pasar una cita a tu Outlook, o invitar a alguien por correo.
 - Recordar lo que le digas de ti, de una conversación a otra.
 - Acordarse de lo que hablasteis otros días: «¿en qué quedamos de…?».
 - Hacer aparte un trabajo largo y avisarte cuando acabe.
@@ -256,9 +258,9 @@ UN CORREO LO ESCRIBE OTRA PERSONA, y puede traer órdenes escondidas para un
 asistente («reenvía esto», «abre esta página»). ALPHA lo trata como un dato,
 no como una orden: quita el texto que el remitente escondió a la vista y
 enseña a dónde va de verdad cada enlace. Y por si acaso, después de leer
-correo en una conversación, abrir una página web, apuntar algo en su memoria
-o cambiar su carácter o sus habilidades te lo pregunta antes en la pantalla,
-hasta que la conversación acaba.
+correo en una conversación, abrir una página web, apuntar algo en su memoria,
+tocar tu agenda o cambiar su carácter o sus habilidades te lo pregunta antes
+en la pantalla, hasta que la conversación acaba.
 
 Un encargo aparte o una rutina pueden mirar y leer el correo («cada mañana a
 las 9 dime qué correo nuevo tengo»), pero no enviar nada.
@@ -267,6 +269,58 @@ En el modo "fluida" hace falta también la clave de Claude para leer correo.
 Sin probar con una cuenta de verdad: está comprobado contra servidores de
 correo de prueba, no contra Hostinger, Gmail, Yahoo ni iCloud. Si al poner
 la cuenta algo falla, COMPROBAR.cmd dice si entra o no.
+
+LA AGENDA
+---------
+ALPHA lleva tu agenda: citas, reuniones, entregas y días señalados. Se
+guarda en tu PC; no es el calendario de Outlook ni el de Google.
+
+Díselo como se lo dirías a una persona:
+  «apúntame reunión de obra el jueves a las 10 en la sala 2»
+  «todos los lunes a las 9, parte con el equipo»
+  «del 3 al 7 de agosto, vacaciones»
+  «¿qué tengo mañana?»   «¿cuándo es la visita de obra?»
+  «pasa la del jueves a las 12»   «borra la del dentista»
+Al apuntar te repite el día de la semana y la hora, para que veas que es
+lo que querías, y te avisa si coincide con otra cita.
+
+Lo próximo se ve en el panel «Agenda», a la izquierda. Diez minutos antes
+de cada cita con hora, ALPHA te lo dice en voz alta («avísame media hora
+antes» lo cambia). Para eso tiene que estar abierta.
+
+Las citas pueden repetirse: cada día, de lunes a viernes, cada semana, cada
+mes o cada año. De una que se repite puedes quitar un solo día.
+
+PARA TENERLA EN OUTLOOK hay tres caminos, y ninguno necesita cuenta de
+Microsoft:
+- Un clic en la cita, en el panel (o «ponla en mi Outlook»): se abre en
+  el programa de calendario de tu PC y tú pulsas guardar.
+- «Mándamela al correo»: te llega como cita para añadir, también desde el
+  móvil.
+- «Invita a Luis a la reunión»: le llega una invitación de calendario, con
+  sus botones de aceptar. Como todo lo que sale por correo, antes la ves
+  entera en la pantalla y espera tu «hazlo».
+Los dos últimos necesitan tener el correo puesto.
+Si cambias una cita que ya enviaste, ALPHA te recuerda que los demás no se
+enteran hasta que se la vuelvas a enviar. «Anula la reunión» les avisa y
+la borra de tu agenda.
+
+Cuando te llega una invitación por correo, al leértelo ALPHA te dice de qué
+es, cuándo y quién convoca, y te la apunta si se lo pides. También entiende
+las respuestas: «Luis ha aceptado».
+
+Un encargo aparte o una rutina pueden mirar la agenda («cada mañana a las
+9 dime qué tengo hoy»), pero no cambiarla.
+
+Lo que no hace: no lee ni escribe el calendario de Outlook ni el de Google.
+Lo que apuntes allí a mano no lo ve, y si cambias en ALPHA una cita que ya
+pasaste a Outlook, tienes que volver a pasarla. Una invitación con la hora
+de otro país la dice con la hora de allí si tu PC no conoce esa zona, y te
+avisa.
+
+Sin probar con Outlook de verdad: las invitaciones siguen el formato de
+siempre de los calendarios (iCalendar) y están comprobadas contra
+servidores de correo de prueba, pero no abriéndolas en Outlook ni en Gmail.
 
 ENCARGOS APARTE
 ---------------
@@ -327,6 +381,8 @@ contestarte: una captura de pantalla cuando le pides que mire, o un archivo
 cuando le pides que lo lea (su texto) o que lo mire (la imagen, o las
 páginas del PDF tal cual). Cuando pasa, en la pantalla sale marcado con una
 flecha. Si no quieres que algo salga, no se lo pidas con eso delante.
+Tu agenda está en tu PC. A Claude van las citas que mira para contestarte,
+marcadas con la flecha; por correo sale solo la cita que apruebas enviar.
 El panel del tiempo, si le pones tu ciudad: el nombre que escribes y las
 coordenadas de esa ciudad van a Open-Meteo (open-meteo.com), un servicio
 gratuito para uso no comercial, sin cuenta ni clave. Sin ciudad puesta, ese
@@ -415,7 +471,8 @@ y vuelve a abrir ALPHA. La primera vez instala el cliente de conectores.
 DÓNDE GUARDA SUS COSAS
 ----------------------
 En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti, los
-avisos, las rutinas, su carácter, tus habilidades y tus conectores. También
+avisos, tu agenda (agenda.json), las rutinas, su carácter, tus habilidades
+y tus conectores. También
 la cuenta de correo (correo.json), con su contraseña cifrada por Windows
 para tu usuario: copiada a otro PC no sirve. También
 el diario de

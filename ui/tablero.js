@@ -5,7 +5,7 @@
 
    No habla con el servidor: el puente le trae los datos y le presta las manos.
      AlphaTablero.arranca({abre, tecla, ventanas, di, tiempoBusca, tiempoPon, tiempoQuita,
-                           encargoPara, encargoVer, rutinaQuita})                         una vez, al abrir
+                           encargoPara, encargoVer, rutinaQuita, cita})                   una vez, al abrir
      AlphaTablero.pinta(datos)        lo que mide el servidor, cada dos segundos
      AlphaTablero.sentidos(filas)     con que piensa, oye y habla
      AlphaTablero.orden(texto), .paso(p), .fin(ev), .tiempos(partes)   la orden en curso, paso a paso
@@ -129,12 +129,36 @@ function cambia(nombre, firma){
 function pendientes(lista, ahora){
   if(!cambia('pendientes', [lista, Math.floor(ahora/30)])) return;
   $('nPendientes').textContent = lista.length ? String(lista.length) : '';
+  $('pPendientes').hidden = !lista.length;          // sin avisos no ocupa sitio: la agenda dice como poner uno
   $('pendientes').replaceChildren(...(lista.length ? lista.map(a => {
     const li = crea('li'), pronto = a.cuando - ahora < 3600;
     li.title = a.dicho || '';
     li.append(crea('span', pronto ? 'ya' : 'p', pronto ? '●' : '○'), crea('span', 'que', a.texto), crea('em', '', cita(a.cuando, ahora)));
     return li;
   }) : [vacio('Nada pendiente. Dime «recuérdame…» y lo apunto aquí.')]));
+}
+
+/* ---------- agenda ---------- */
+function cuando_cita(c, ahora){         // «hoy 10:00», «mañ 10:00», «jue 31 10:00», «14/01 10:00»
+  const [a, m, d] = String(c.dia).split('-').map(Number);
+  const dias = dias_entre(new Date(ahora*1000), new Date(a, m - 1, d));
+  const dia_ = dias <= 0 ? 'hoy' : dias === 1 ? 'mañ' : dias < 7 ? que_dia(c.dia) + ' ' + d : dos(d) + '/' + dos(m);
+  return c.hora ? dia_ + ' ' + c.hora : dia_;
+}
+function agenda(lista, ahora){
+  if(!cambia('agenda', [lista, Math.floor(ahora/30)])) return;
+  $('nAgenda').textContent = lista.length ? 'lo próximo' : '';
+  $('agenda').replaceChildren(...(lista.length ? lista.map(c => {
+    // Lo que ya ha empezado o empieza en menos de una hora va encendido.
+    const li = crea('li'), ya = c.cuando <= ahora, cerca = ya || (c.hora && c.cuando - ahora < 3600);
+    li.title = c.dicho + ' · clic: abrirla en tu programa de calendario';
+    li.tabIndex = 0;
+    li.append(crea('span', cerca ? 'ya' : 'p', cerca ? '●' : '○'), crea('span', 'que', c.titulo),
+              crea('em', '', ya && c.hora ? 'ahora' : cuando_cita(c, ahora)));
+    li.onclick = () => manos.cita(c.n);
+    li.onkeydown = e => { if(e.key === 'Enter') li.onclick(); };
+    return li;
+  }) : [vacio('Nada apuntado. Dime «apúntame una reunión el jueves a las 10» o «recuérdame en 20 minutos…» y lo verás aquí.')]));
 }
 
 /* ---------- accesos rapidos ---------- */
@@ -188,6 +212,7 @@ function pinta(d){
   datos = d;
   const ahora = Date.now()/1000;
   sistema(d.sistema || {});
+  agenda(d.agenda || [], ahora);
   pendientes(d.pendientes || [], ahora);
   accesos(d.accesos || []);
   ventanas(d.ventanas || null);

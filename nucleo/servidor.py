@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, avisos, conectores, correo, diario, encargos, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas,
+from . import (VERSION, agenda, avisos, conectores, correo, diario, encargos, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas,
                tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
@@ -436,6 +436,13 @@ class Puerta(BaseHTTPRequestHandler):
             tocan = avisos.vencidos()
             for aviso in tocan:
                 a.agente().anota(f"[Saltó un aviso y ya se lo has dicho: {aviso['texto']}]")
+            try:
+                citas = agenda.vencidas()
+            except Exception:                  # noqa: BLE001 - una agenda rota no tumba la tecla ni los avisos
+                citas = []
+            for cita in citas:
+                a.agente().anota(f"[ALPHA le ha avisado de una cita de su agenda: {cita['texto']}]")
+            tocan = tocan + [c | {"cita": True} for c in citas]
             # Lo que hace sola: las rutinas a las que les llega la hora y las carpetas que vigila.
             try:
                 novedades = rutinas.toca()
@@ -498,6 +505,8 @@ class Puerta(BaseHTTPRequestHandler):
             finally:
                 a.agente().cerrojo.release()
             self._responde(_json({"nueva": True}))
+        elif ruta == "agenda_abre":
+            self._responde(_json({"dice": agenda.al_calendario(dato.get("n"), tablero.anota_archivo)}))
         elif ruta == "rutina_quita":
             rutinas.quita(dato.get("n"))
             self._responde(_json(tablero.vivo()))

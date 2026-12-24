@@ -44,7 +44,7 @@ function abre(){
                tiempoBusca:async c=>{hecho.push(['busca',c]);if(caja.ciudades instanceof Error)throw caja.ciudades;return {lugares:caja.ciudades||[]}},
                tiempoPon:s=>hecho.push(['pon',JSON.parse(JSON.stringify(s))]),tiempoQuita:()=>hecho.push(['quita']),
                encargoPara:n=>hecho.push(['para',n]),encargoVer:e=>hecho.push(['ver',e]),
-               rutinaQuita:n=>hecho.push(['quita-rutina',n])};
+               rutinaQuita:n=>hecho.push(['quita-rutina',n]),cita:n=>hecho.push(['cita',n])};
   let reloj=1000;
   const caja={
     document:{getElementById:id=>ids[id],createElement:tag=>new El(tag),createElementNS:(_,tag)=>new El(tag),hidden:false},
@@ -127,6 +127,7 @@ test('Pendientes, accesos y archivos: lo que hay, y un clic pide abrir justo eso
   const v=abre();
   v.T.pinta(VIVO());
   assert.equal(v.ids.nPendientes.textContent,'2');
+  assert.equal(v.ids.pPendientes.hidden,false);
   assert.match(v.textos('pendientes')[0],/^●Llamar al proveedorhoy \d\d:\d\d$/);
   assert.match(v.textos('pendientes')[1],/^○Enviar planos/);
   assert.deepEqual(v.textos('accesos'),['RRevit 2026','▤Proyectos','◎youtube.com']);
@@ -138,11 +139,41 @@ test('Pendientes, accesos y archivos: lo que hay, y un clic pide abrir justo eso
   assert.deepEqual(v.hecho,[['abre','acceso',1,'Proyectos'],['abre','archivo',1,'notas'],['abre','archivo',0,'Planta2_clima.rvt']]);
 });
 
+test('La agenda: lo próximo, con su día y su hora, y un clic la abre en el calendario del PC',()=>{
+  const v=abre();
+  const hoy=new Date(),dia=n=>{const d=new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()+n);
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+  const lejos=dia(20).split('-');
+  v.T.pinta({...VIVO(),agenda:[
+    {n:4,titulo:'Vacaciones',dia:dia(0),hora:'',fin:'',cuando:AHORA()-90000,dicho:'del lunes al viernes · «Vacaciones»'},
+    {n:1,titulo:'Reunión de obra',dia:dia(0),hora:'10:00',fin:'11:00',cuando:AHORA()-600,dicho:'hoy, de 10:00 a 11:00 · «Reunión de obra»'},
+    {n:2,titulo:'Dentista',dia:dia(0),hora:'12:30',fin:'13:15',cuando:AHORA()+1800,dicho:'x'},
+    {n:5,titulo:'Visita',dia:dia(0),hora:'19:00',fin:'20:00',cuando:AHORA()+7200,dicho:'x'},
+    {n:3,titulo:'Entrega',dia:dia(1),hora:'',fin:'',cuando:AHORA()+50000,dicho:'x'},
+    {n:6,titulo:'Revisión',dia:dia(1),hora:'09:00',fin:'10:00',cuando:AHORA()+60000,dicho:'x'},
+    {n:7,titulo:'Lejana',dia:dia(20),hora:'08:15',fin:'09:15',cuando:AHORA()+20*86400,dicho:'x'}]});
+  assert.equal(v.ids.nAgenda.textContent,'lo próximo');
+  assert.deepEqual(v.textos('agenda').slice(0,6),['●Vacacioneshoy','●Reunión de obraahora','●Dentistahoy 12:30',
+    '○Visitahoy 19:00','○Entregamañ','○Revisiónmañ 09:00']);
+  assert.equal(v.textos('agenda')[6],'○Lejana'+lejos[2]+'/'+lejos[1]+' 08:15');
+  assert.match(v.ids.agenda.children[1].title,/^hoy, de 10:00 a 11:00 · «Reunión de obra» · clic: abrirla en tu programa de calendario$/);
+  v.ids.agenda.children[1].onclick();
+  v.ids.agenda.children[4].onkeydown({key:'Enter'});
+  v.ids.agenda.children[4].onkeydown({key:'a'});
+  assert.deepEqual(v.hecho,[['cita',1],['cita',3]]);
+  v.T.pinta({...VIVO(),agenda:[]});
+  assert.equal(v.ids.nAgenda.textContent,'');
+  assert.match(v.textos('agenda')[0],/Nada apuntado/);
+  v.T.pinta(VIVO());
+  assert.match(v.textos('agenda')[0],/Nada apuntado/,'un servidor viejo que no manda agenda no rompe el panel');
+});
+
 test('Sin nada que enseñar lo dice, en vez de dejar un hueco',()=>{
   const v=abre();
   v.T.pinta({sistema:{},pendientes:[],accesos:[],ventanas:null,archivos:[]});
   assert.equal(v.ids.nPendientes.textContent,'');
-  assert.match(v.textos('pendientes')[0],/Nada pendiente/);
+  assert.equal(v.ids.pPendientes.hidden,true,'sin avisos, su panel no ocupa sitio');
+  assert.match(v.textos('agenda')[0],/Nada apuntado\. Dime «apúntame una reunión el jueves a las 10» o «recuérdame en 20 minutos…»/);
   assert.match(v.textos('archivos')[0],/Todavía no he abierto/);
   assert.equal(v.ids.pVentanas.hidden,true,'fuera de Windows no hay panel de ventanas');
   assert.match(v.textos('ahora')[0],/paso a paso/);

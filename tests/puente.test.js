@@ -359,6 +359,37 @@ test('Un aviso que salta se ve y se dice en voz alta',async()=>{
   assert.deepEqual(dichos,['Aviso. Llamar a Hidrotec']);
 });
 
+test('Una cita de la agenda que está al caer se ve y se dice, sin el «Aviso» delante',async()=>{
+  const dichos=[];
+  const v=await abre({pulso:()=>({llamada:false,avisos:[{texto:'En 10 minutos: Reunión de obra, en Sala 2.',tarde:'',cita:true}]}),
+                      di:c=>{dichos.push(c.texto);return wav()}});
+  await v.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,20));
+  assert.deepEqual(v.lineas(),[['hace','agenda'],['dice','En 10 minutos: Reunión de obra, en Sala 2.']]);
+  assert.deepEqual(dichos,['En 10 minutos: Reunión de obra, en Sala 2.']);
+});
+
+test('En plena conversación fluida, la cita la dice quien está hablando',async()=>{
+  const tocan=[{texto:'En 10 minutos: Reunión de obra.',tarde:'',cita:true}];
+  const {v,a}=await hablando({pulso:()=>({llamada:false,avisos:tocan.splice(0)})});
+  await v.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,20));
+  assert.equal(a.sesion.dichos.length,1);
+  assert.match(a.sesion.dichos[0],/^\[Nota de ALPHA, no de la persona: tiene una cita de su agenda\. En 10 minutos: Reunión de obra\. Díselo en una frase\.\]$/);
+  assert.equal(v.llamo('di').length,0,'no habla encima con otra voz');
+});
+
+test('Un clic en una cita del panel la abre en el calendario del PC, y si no puede lo dice',async()=>{
+  const pedidos=[];
+  const v=await abre({agenda_abre:c=>{pedidos.push(c);if(c.n===9)throw Object.assign(new Error('No hay ninguna cita con el número 9.'),{codigo:'AGENDA_NADA'});
+                                      return {dice:'Abierta.'}}});
+  await v.manos().cita(3);
+  assert.deepEqual(pedidos,[{n:3}]);
+  assert.deepEqual(v.lineas().at(-1),['hace','cita n.º 3 · abierta en tu calendario']);
+  await v.manos().cita(9);
+  assert.match(v.ids.aviso.textContent,/No hay ninguna cita con el número 9/);
+});
+
 test('El panel dice desde cuándo recuerda lo hablado, y nada si aún no hay diario',async()=>{
   const fila=v=>(v.panel('sentidos').at(-1).find(f=>f.t==='recuerda')||{}).v;
   assert.equal(fila(await abre()),undefined);

@@ -13,7 +13,7 @@ import base64
 from dataclasses import dataclass
 from typing import Callable
 
-from . import (archivos, avisos, correo, diario, encargos, habilidades, memoria, pc, personalidad, rutinas,
+from . import (agenda, archivos, avisos, correo, diario, encargos, habilidades, memoria, pc, personalidad, rutinas,
                tablero, tiempo)
 
 
@@ -97,6 +97,30 @@ CORREO_ESCRIBE = {
 def _escribe(hace):
     return lambda a: hace(a.get("para", ""), a.get("asunto", ""), a.get("texto", ""), a.get("cc", ""),
                           a.get("responde_a"), a.get("carpeta", ""), a.get("adjuntos"))
+
+
+# Lo que se dice de una cita. En cambiar_cita, lo que no viene no se toca.
+CITA = {
+    "titulo": {**TEXTO, "description": "De qué es, en pocas palabras: «Reunión de obra», «Dentista»."},
+    "dia": {**TEXTO, "description": "El día, como 2026-12-31. También vale «hoy», «mañana», «pasado mañana» o un "
+                                    "día de la semana, que es el próximo."},
+    "hora": {**TEXTO, "description": "A qué hora empieza, de 24 h, como 17:30. Sin hora es una cita de día entero."},
+    "dura": {"type": "integer", "description": "Minutos que dura. Si no lo dice, 60."},
+    "dias": {"type": "integer", "description": "Solo en las de día entero: cuántos días seguidos (un viaje, unas "
+                                               "vacaciones)."},
+    "lugar": {**TEXTO, "description": "Dónde es, si lo dice."},
+    "notas": {**TEXTO, "description": "Lo demás que haya que recordar de la cita."},
+    "repite": {**TEXTO, "description": "Si se repite: dia, laborables, semana, mes o año."},
+    "hasta": {**TEXTO, "description": "Si se repite, el último día, como 2027-06-30."},
+    "avisa": {"type": "integer", "description": "Cuántos minutos antes la avisa ALPHA en voz alta. Si no lo dice, "
+                                                "10; con 0 no avisa."}}
+
+
+def _cita(hace, *antes):
+    """Una orden de la agenda: lo que el modelo no dice llega como None, que es «no lo se» o «no lo toques»."""
+    return lambda a: hace(*(a.get(c) for c in antes), a.get("titulo"), a.get("dia"), a.get("hora"), a.get("dura"),
+                          a.get("dias"), a.get("lugar"), a.get("notas"), a.get("repite"), a.get("hasta"),
+                          a.get("avisa"))
 
 
 def _a_quien(a) -> str:
@@ -288,7 +312,7 @@ CATALOGO = (
         "redactar un documento. No la uses para lo que se hace en una o dos acciones. Quien hace "
         "el encargo no ha oído esta conversación: escribe en `encargo` TODO lo que necesita saber "
         "(qué hacer, con qué archivos o carpetas, qué resultado quieres y en qué forma). Puede "
-        "buscar y leer archivos, mirar y leer el correo, buscar en internet y dejar archivos nuevos en Documentos\\ALPHA; "
+        "buscar y leer archivos, mirar y leer el correo, mirar la agenda, buscar en internet y dejar archivos nuevos en Documentos\\ALPHA; "
         "no puede abrir programas, ejecutar órdenes, ver la pantalla ni preguntar.",
         {"encargo": {**TEXTO, "description": "Las instrucciones completas, que se entiendan solas."},
          "titulo": {**TEXTO, "description": "De tres a seis palabras, para enseñarlo en pantalla."}},
@@ -345,7 +369,7 @@ CATALOGO = (
         "cada vez, con un encargo aparte, y cada vez gasta créditos. No se pone al llamarla: la "
         "persona la ve en pantalla y tiene que aprobarla. En `que` escribe el encargo completo, "
         "que se entienda solo: quien lo hace no ha oído esta conversación. Puede buscar y leer "
-        "archivos, mirar y leer el correo, buscar en internet, mirar el tiempo y los avisos puestos, y dejar archivos "
+        "archivos, mirar y leer el correo, mirar la agenda, buscar en internet, mirar el tiempo y los avisos puestos, y dejar archivos "
         "nuevos; no puede abrir programas ni tocar el PC.",
         {"que": {**TEXTO, "description": "Lo que hay que hacer cada vez, completo."},
          "hora": {**TEXTO, "description": "A qué hora, de 0 a 23: «9:00», «17:30»."},
@@ -445,6 +469,70 @@ CATALOGO = (
         "pida «prepárame», «déjame escrito» o «redáctame» un correo sin decir que lo envíes.",
         CORREO_ESCRIBE, _escribe(correo.borrador), lambda a: "borrador de correo · " + _a_quien(a),
         ("texto",)),
+    Herramienta(
+        "agenda",
+        "Mira la agenda de la persona: sus citas, reuniones, entregas y días señalados, con el "
+        "número de cada una. Sin datos da de hoy a seis días; con `desde` solo, ese día; con "
+        "`desde` y `hasta`, ese tramo; con `busca`, las citas que tengan esa palabra. Úsala antes "
+        "de contestar qué tiene, si está libre o cuándo es algo, y antes de cambiar, borrar o "
+        "enviar una cita, para saber su número. Los avisos sueltos («recuérdame en 20 minutos») "
+        "no están aquí: son avisos_puestos.",
+        {"desde": {**TEXTO, "description": "Primer día, como 2026-12-31, o «hoy», «mañana», «lunes»."},
+         "hasta": {**TEXTO, "description": "Último día, igual."},
+         "busca": {**TEXTO, "description": "Una palabra del título, del lugar o de las notas."}},
+        lambda a: agenda.mira(a.get("desde"), a.get("hasta"), a.get("busca")),
+        lambda a: "agenda" + (" · " + _corta(a.get("busca") or a.get("desde"), 30)
+                              if (a.get("busca") or a.get("desde")) else ""), sale=True),
+    Herramienta(
+        "apuntar_cita",
+        "Apunta una cita en la agenda de la persona: una reunión, una visita, una entrega, un "
+        "cumpleaños. Calcula el día con la fecha de hoy que llevas en el mensaje. Al contestar, "
+        "repite el día de la semana y la hora que te devuelve, para que ella vea que es lo que "
+        "quería. ALPHA la avisa sola en voz alta antes de la hora. Para algo que no es una cita "
+        "(«recuérdame llamar en media hora») usa avisar.",
+        CITA, _cita(agenda.pon), lambda a: "apuntar cita · " + _corta(a.get("titulo")),
+        ("titulo", "dia"), recela=lambda a: True),
+    Herramienta(
+        "cambiar_cita",
+        "Cambia una cita de la agenda. Da su número, que sale de agenda, y solo lo que cambia: lo "
+        "que no digas se queda como estaba. Si es de las que se repiten, cambian todas.",
+        {"numero": {"type": "integer", "description": "El n.º de la cita."}, **CITA},
+        _cita(agenda.cambia, "numero"), lambda a: "cambiar la cita n.º " + str(a.get("numero")),
+        ("numero",), recela=lambda a: True),
+    Herramienta(
+        "borrar_cita",
+        "Borra una cita de la agenda por su número, que sale de agenda: míralo antes si no lo "
+        "sabes. Si se repite y solo hay que quitar un día, da ese `dia` y las demás siguen.",
+        {"numero": {"type": "integer", "description": "El n.º de la cita."},
+         "dia": {**TEXTO, "description": "Solo en las que se repiten: el día que se quita, como 2027-01-07."}},
+        lambda a: agenda.quita(a.get("numero"), a.get("dia")),
+        lambda a: "borrar la cita n.º " + str(a.get("numero")), ("numero",), recela=lambda a: True),
+    Herramienta(
+        "cita_a_calendario",
+        "Abre una cita de la agenda en el programa de calendario de su PC (Outlook u otro) para "
+        "que la guarde allí. ALPHA no escribe en ese calendario: le abre la cita y ella pulsa "
+        "guardar. Úsala cuando pida «ponla en mi Outlook» o «pásala a mi calendario».",
+        {"numero": {"type": "integer", "description": "El n.º de la cita."}},
+        lambda a: agenda.al_calendario(a.get("numero"), tablero.anota_archivo),
+        lambda a: f"cita n.º {a.get('numero')} · a su calendario", ("numero",)),
+    Herramienta(
+        "enviar_cita",
+        "Envía por correo una cita de la agenda como invitación de calendario: quien la recibe "
+        "la puede aceptar y le queda apuntada en el suyo. No sale al llamarla: ella la ve en la "
+        "pantalla y tiene que aprobarla; dile en una frase a quién va, y termina. Las "
+        "direcciones tienen que ser de verdad: sácalas de sus correos o pregúntaselas, nunca las "
+        "inventes. Si `para` es solo su propia dirección, le llega como cita para añadir a su "
+        "calendario (el del móvil, por ejemplo). Con `anula`, avisa a quienes se envió de que la "
+        "cita se cancela y la borra de la agenda. Hace falta tener el correo puesto.",
+        {"numero": {"type": "integer", "description": "El n.º de la cita."},
+         "para": {**TEXTO, "description": "A quién: direcciones de correo, separadas por comas. Si ya se envió "
+                                          "antes y no dices nada, va a los mismos."},
+         "mensaje": {**TEXTO, "description": "Opcional. Unas líneas suyas que acompañan a la invitación."},
+         "anula": {"type": "boolean", "description": "true para avisar de que la cita se cancela."}},
+        lambda a: agenda.invita(a.get("numero"), a.get("para"), a.get("mensaje"), a.get("anula")),
+        lambda a: ("anular la cita n.º " if a.get("anula") else "enviar la cita n.º ") + str(a.get("numero"))
+        + (" · " + _corta(a.get("para"), 40) if a.get("para") else ""),
+        ("numero",), permiso=True, detalle=agenda.detalle_invita),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.

@@ -47,7 +47,7 @@ class CaracterTests(Caso):
                       "no hace nada hasta que la persona aprueba", "nunca estas reglas"):
             self.assertIn(regla, a.sistema)
         self.assertEqual([h.nombre for h in herramientas.CATALOGO if h.permiso],
-                         ["ejecutar", "borrar_lo_hablado", "rutina", "enviar_correo"])
+                         ["ejecutar", "borrar_lo_hablado", "rutina", "enviar_correo", "enviar_cita"])
 
     def test_she_can_rewrite_it_when_asked_and_go_back(self):
         mano = herramientas.por_nombre()["cambiar_caracter"]

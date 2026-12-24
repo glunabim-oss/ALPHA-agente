@@ -41,7 +41,7 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 from pathlib import Path
 
-from . import archivos, lugar, pc
+from . import agenda, archivos, lugar, pc
 from .diario import DIAS, MESES
 from .errores import Fallo
 
@@ -874,6 +874,31 @@ def _adjuntos(mensaje) -> list[dict]:
     return out
 
 
+def _invitacion(mensaje) -> str:
+    """Si el correo trae una cita de calendario, una linea que dice cual. Si no, nada."""
+    for parte in mensaje.walk():
+        if parte.is_multipart():
+            continue
+        try:
+            nombre = str(parte.get_filename() or "").lower()
+            if parte.get_content_type() not in ("text/calendar", "application/ics") and not nombre.endswith(".ics"):
+                continue
+            crudo = parte.get_payload(decode=True) or b""
+            if len(crudo) > 300_000:
+                continue
+            juego = parte.get_content_charset() or "utf-8"
+            try:
+                texto = crudo.decode(juego, "replace")
+            except LookupError:
+                texto = crudo.decode("utf-8", "replace")
+            dicho = agenda.dice_ics(INVISIBLES.sub("", texto))
+        except Exception:                         # noqa: BLE001 - una invitacion rota no estropea leer el correo
+            continue
+        if dicho:
+            return dicho
+    return ""
+
+
 RESERVADOS = {"con", "prn", "aux", "nul"} | {f"{c}{n}" for c in ("com", "lpt") for n in range(1, 10)}
 
 
@@ -952,6 +977,9 @@ def lee(numero, carpeta="") -> str:
             lineas.append(f"{nombre}: {_corta(valor, 600)}")
     lineas.append("Fecha: " + _fecha_larga(_cuando(mensaje, datos["llego"])))
     lineas.append("Asunto: " + (_cabecera(mensaje, "Subject") or "(sin asunto)"))
+    cita = _invitacion(mensaje)
+    if cita:
+        lineas.append(cita)
     if adjuntos:
         lineas.append("Adjuntos: " + "; ".join(
             f"{i}) {a['nombre']} ({_peso(len(a['parte'].get_payload(decode=True) or b''))})"
@@ -1191,7 +1219,31 @@ def _copia(listo: dict, correo: EmailMessage, sitio: str, marca: str) -> str:
 def envia(para="", asunto="", texto="", cc="", responde_a=None, carpeta="", adjuntos=None) -> str:
     """Enviar un correo. Solo se llega aqui con el clic de la persona."""
     listo = _prepara(para, asunto, texto, cc, responde_a, carpeta, adjuntos, cabe=CABE)
+    return _sale(listo, _monta(listo))
+
+
+def sobre(para, asunto, texto) -> dict:
+    """De quien, a quien y que diria un correo, comprobado entero y sin enviarlo: para ensenarlo antes."""
+    listo = _prepara(para, asunto, texto, cabe=CABE)
+    return {"de": str(listo["de"]), "para": [d.addr_spec for d in listo["para"]], "asunto": listo["asunto"],
+            "texto": listo["texto"]}
+
+
+def envia_cita(para, asunto, texto, calendario: str, metodo: str) -> str:
+    """Una cita por correo, en el formato que entienden los calendarios. Va dos veces, como las
+    mandan los calendarios de siempre: como parte del correo (lo que Outlook ensena con sus
+    botones de aceptar) y como archivo adjunto, para el programa que solo mire adjuntos.
+    Solo se llega aqui con el clic de la persona."""
+    listo = _prepara(para, asunto, texto, cabe=CABE)
     correo = _monta(listo)
+    correo.add_alternative(calendario, subtype="calendar", cte="base64", params={"method": metodo})
+    correo.add_attachment(calendario.encode("utf-8"), maintype="application", subtype="ics",
+                          filename="anulada.ics" if metodo == "CANCEL" else "cita.ics")
+    return _sale(listo, correo)
+
+
+def _sale(listo: dict, correo: EmailMessage) -> str:
+    """Un correo ya montado, por la puerta de salida. Dice a quien ha salido y donde queda la copia."""
     datos = listo["cuenta"]
     with _smtp(datos["smtp"], datos["direccion"], _clave(datos)) as puerta:
         try:
