@@ -284,6 +284,76 @@ class SoloCreceTests(Caso):
         self.assertIn("ALPHA: El lunes.", nuevo["system"])
 
 
+class PausaTests(Caso):
+    """Volver tras una pausa con la conversación larga se paga entera: se empieza otra."""
+
+    LARGA = {"input_tokens": 50, "cache_read_input_tokens": 30_000}
+
+    def dos(self, uso=None, **kw):
+        a = self.agente(respuesta([{"type": "text", "text": "El lunes."}], uso=uso),
+                        respuesta([{"type": "text", "text": "Sí."}]), **kw)
+        a.turno("cuándo es la reunión", self.visto.append)
+        del self.visto[:]
+        return a
+
+    def test_after_a_long_pause_a_heavy_conversation_starts_over(self):
+        a = self.dos(self.LARGA)
+        a.ultima -= agente.FRIA + 5
+        a.turno("¿y a qué hora?", self.visto.append)
+        nuevo = self.red.pedidos[1]
+        self.assertEqual(len(nuevo["messages"]), 1, "pagó otra vez toda la conversación")
+        # Lo último hablado viaja como texto, y en pantalla se dice que empezó otra.
+        self.assertIn("Persona: cuándo es la reunión", nuevo["system"])
+        self.assertEqual(self.visto[0], {"t": "accion", "ve": "conversación nueva · pausa larga", "ok": True})
+
+    def test_a_short_pause_keeps_the_conversation(self):
+        a = self.dos(self.LARGA)
+        a.ultima -= agente.FRIA - 30
+        a.turno("¿y a qué hora?", self.visto.append)
+        self.assertEqual(len(self.red.pedidos[1]["messages"]), 3)
+        self.assertNotIn("accion", [e["t"] for e in self.visto])
+
+    def test_a_light_conversation_survives_a_long_pause(self):
+        # Releerla entera cuesta poco: no compensa perder el hilo.
+        a = self.dos({"input_tokens": 50, "cache_read_input_tokens": 3_000})
+        a.ultima -= agente.FRIA + 600
+        a.turno("¿y a qué hora?", self.visto.append)
+        self.assertEqual(len(self.red.pedidos[1]["messages"]), 3)
+
+    def test_what_was_just_written_to_the_cache_counts_as_weight(self):
+        a = self.dos({"input_tokens": 50, "cache_creation_input_tokens": 30_000})
+        a.ultima -= agente.FRIA + 5
+        a.turno("¿y a qué hora?", self.visto.append)
+        self.assertEqual(len(self.red.pedidos[1]["messages"]), 1)
+
+    def test_with_something_awaiting_permission_it_is_not_cut(self):
+        orden = {"type": "tool_use", "id": "toolu_1", "name": "ejecutar",
+                 "input": {"orden": "Get-Date", "para_que": "ver la fecha"}}
+        a = self.agente(respuesta([orden], "tool_use", uso=self.LARGA),
+                        respuesta([{"type": "text", "text": "Apruébalo."}], uso=self.LARGA),
+                        respuesta([{"type": "text", "text": "Sigue esperando."}]))
+        a.turno("qué día es", self.visto.append)
+        a.ultima -= agente.FRIA + 5
+        a.turno("¿sigues ahí?", self.visto.append)
+        self.assertGreater(len(self.red.pedidos[2]["messages"]), 1, "olvidó lo que esperaba permiso")
+
+    def test_approving_after_a_pause_continues_the_same_conversation(self):
+        orden = {"type": "tool_use", "id": "toolu_1", "name": "recordar_con_permiso", "input": {}}
+        hecho = []
+        mano = herramientas.Herramienta("recordar_con_permiso", "Una herramienta de prueba que pide permiso.",
+                                        {}, lambda a: hecho.append(1) or "hecho", lambda a: "hacer algo",
+                                        permiso=True)
+        a = self.agente(respuesta([orden], "tool_use", uso=self.LARGA),
+                        respuesta([{"type": "text", "text": "Apruébalo."}], uso=self.LARGA),
+                        respuesta([{"type": "text", "text": "Hecho."}]), catalogo=(mano,))
+        a.turno("hazlo", self.visto.append)
+        numero = [e["n"] for e in self.visto if e["t"] == "permiso"][0]
+        a.ultima -= agente.FRIA + 5
+        a.decide(numero, True, self.visto.append)
+        self.assertEqual(hecho, [1])
+        self.assertGreater(len(self.red.pedidos[2]["messages"]), 1, "aprobó y ALPHA ya no sabía de qué iba")
+
+
 class FallosTests(Caso):
     def test_each_failure_says_what_to_do(self):
         for codigo, espera in ((401, "CLAVE_MALA"), (429, "NUBE_LLENA"), (404, "MODELO_FALTA"),

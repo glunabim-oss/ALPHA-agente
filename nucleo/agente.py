@@ -28,6 +28,12 @@ PASOS = 8                  # vueltas de herramientas por turno, como mucho
 SITIO = 4000               # tokens que se le dejan generar por vuelta
 LLENA = 150_000            # con la conversacion asi de larga, se empieza otra
 PAUSA = 45 * 60            # tras este rato sin hablar, se empieza otra
+# Claude cobra a la veinteava parte lo que relee de la conversacion, pero ese
+# descuento caduca a los cinco minutos sin hablar: al volver, todo lo acumulado
+# se paga otra vez entero. Asi que si vuelves tras una pausa y la conversacion
+# ya pesa, sale mas barato empezar otra llevandose solo lo ultimo.
+FRIA = 5 * 60 - 10         # segundos sin hablar tras los que el descuento ha caducado
+PESA = 10_000              # tokens a partir de los cuales no compensa pagarla entera
 BETAS = ["server-side-fallback-2026-07-01"]
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
@@ -155,22 +161,42 @@ class Agente:
 
     # ───── Un turno ───────────────────────────────────────────────────────
 
-    def turno(self, dicho: str, emite) -> dict:
-        """Lo que pide la persona, hasta la respuesta. `emite` recibe lo que va pasando."""
+    def turno(self, dicho: str, emite, sigue: bool = False) -> dict:
+        """Lo que pide la persona, hasta la respuesta. `emite` recibe lo que va pasando.
+
+        `sigue` es para lo que continua algo ya empezado (una orden que acabas de
+        aprobar): ahi no se empieza conversacion nueva aunque haya pasado un rato.
+        """
         dicho = str(dicho or "").strip()
         if not dicho:
             raise Fallo("No he oido nada.", "TURNO_VACIO", 400)
         if not self.cerrojo.acquire(blocking=False):
             raise Fallo("Todavia estoy con lo anterior.", "OCUPADA", 409)
         try:
-            return self._turno(dicho, emite)
+            return self._turno(dicho, emite, sigue)
         finally:
             self.ultima = time.monotonic()
             self.cerrojo.release()
 
-    def _turno(self, dicho, emite) -> dict:
-        if self.larga > LLENA or (self.mensajes and time.monotonic() - self.ultima > PAUSA):
+    def _toca_nueva(self) -> str:
+        """Por que hay que empezar otra conversacion antes de este turno, o ''."""
+        if not self.mensajes:
+            return ""
+        if self.larga > LLENA:
+            return "la anterior era muy larga"
+        callada = time.monotonic() - self.ultima
+        if callada > PAUSA:
+            return "ha pasado un buen rato"
+        # Con algo esperando tu permiso no se corta: se perderia de que iba.
+        if callada > FRIA and self.larga > PESA and not self.pendientes:
+            return "pausa larga"
+        return ""
+
+    def _turno(self, dicho, emite, sigue=False) -> dict:
+        motivo = "" if sigue else self._toca_nueva()
+        if motivo:
             self.nueva()
+            emite({"t": "accion", "ve": "conversación nueva · " + motivo, "ok": True})
         empezo = time.monotonic()
         notas, self.notas = self.notas, []
         texto = "\n".join([ahora_dicho()] + notas + [dicho])
@@ -302,7 +328,7 @@ class Agente:
         emite({"t": "accion", "ve": ve, "ok": bien, "dice": "" if bien else salida})
         return self.turno(f"[La persona APROBÓ: {ve}. Se ha ejecutado. "
                           f"{'Resultado' if bien else 'FALLÓ'}:\n{salida}\n"
-                          "Cuéntale el resultado en una o dos frases.]", emite)
+                          "Cuéntale el resultado en una o dos frases.]", emite, sigue=True)
 
     def anota(self, nota: str) -> None:
         """Algo que paso fuera de un turno y que el modelo debe saber en el siguiente."""

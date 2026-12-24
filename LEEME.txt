@@ -50,6 +50,11 @@ calcula que llevas gastado en el mes; la cifra buena es la de la Consola de
 Claude. Arriba puedes cambiar de modelo: Opus es el más capaz, Sonnet cuesta
 la mitad y Haiku muy poco.
 
+Para gastar menos, si vuelves a hablarle tras más de cinco minutos de
+silencio y la conversación ya era larga, empieza una nueva: recuerda lo
+último que hablasteis y lo que le pediste recordar, pero no el detalle de
+antes. En la pantalla sale "conversación nueva" cuando pasa.
+
 DÓNDE GUARDA SUS COSAS
 ----------------------
 En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti y los
