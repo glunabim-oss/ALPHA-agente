@@ -105,13 +105,41 @@ def _clave() -> str:
     return got
 
 
-def guarda_clave(valor: str) -> dict:
+def _pulida(valor) -> str:
     valor = "".join(str(valor or "").split())
     if not valor:
         raise Fallo("La clave esta vacia.", "CLAVE_VACIA", 400)
     if not valor.startswith("sk-ant-"):
         raise Fallo("Eso no parece una clave de Claude: empiezan por sk-ant-.",
                     "CLAVE_RARA", 400)
+    return valor
+
+
+def comprueba_clave(valor: str, hace=None) -> bool:
+    """Pregunta a Claude si esa clave vale, antes de guardarla. No gasta nada.
+
+    Devuelve True si Claude la acepta y False si no se ha podido preguntar (sin
+    internet, Claude caido): entonces se guarda igual y se dice. Si Claude la
+    rechaza, lanza el fallo y NO se guarda: una clave mal copiada no se queda
+    puesta sin forma de saberlo.
+    """
+    valor = _pulida(valor)
+    a = _sdk()
+    preguntador = hace(valor) if hace else a.Anthropic(api_key=valor, max_retries=0, timeout=20.0)
+    try:
+        preguntador.models.list(limit=1)           # la llamada mas barata que pide la clave
+    except a.AuthenticationError:
+        raise Fallo("Claude no acepta esa clave. Copiala entera desde platform.claude.com "
+                    "(API keys) y pegala otra vez.", "CLAVE_MALA", 401) from None
+    except a.PermissionDeniedError:
+        return True                                # la clave existe; lo que pueda hacer se vera al usarla
+    except a.APIError:
+        return False
+    return True
+
+
+def guarda_clave(valor: str) -> dict:
+    valor = _pulida(valor)
     try:
         lugar.CLAVE.parent.mkdir(parents=True, exist_ok=True)
         lugar.CLAVE.write_text(valor, encoding="utf-8")

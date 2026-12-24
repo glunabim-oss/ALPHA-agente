@@ -311,8 +311,11 @@ class Puerta(BaseHTTPRequestHandler):
             instala.empieza(bool(dato.get("voz")), a.sentidos.cierra, a.sentidos.recarga)
             self._responde(_json(a.estado()))
         elif ruta == "clave":
+            # Primero se pregunta a Claude si vale: una clave rechazada no se guarda
+            # y la que habia sigue puesta.
+            comprobada = nube.comprueba_clave(dato.get("clave"))
             nube.guarda_clave(dato.get("clave"))
-            self._responde(_json(a.estado()))
+            self._responde(_json({**a.estado(), "clave_comprobada": comprobada}))
         elif ruta == "quita_clave":
             nube.quita_clave()
             self._responde(_json(a.estado()))

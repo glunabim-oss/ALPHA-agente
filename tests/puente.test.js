@@ -125,6 +125,59 @@ test('Sin clave pide pegarla, la manda una vez y no la deja escrita',async()=>{
   assert.ok(!v.ids.hablado.children.includes(caja),'la caja de la clave sigue ahí');
 });
 
+test('El botón «clave» deja cambiarla aunque ya haya una, y se puede cancelar',async()=>{
+  let guardada='';
+  const v=await abre({clave:c=>{guardada=c.clave;return {...ESTADO,clave_comprobada:true}}});
+  assert.equal(v.ids.hablado.children.length,0,'con clave puesta no la pide sola');
+  v.ids.clave.onclick();
+  let caja=v.ids.hablado.children[0];
+  assert.equal(caja.className,'llave');
+  assert.match(caja.textContent,/Cambiar la clave de Claude\./);
+  const botones=()=>caja.children.filter(k=>k.tag==='button').map(b=>b.textContent);
+  assert.deepEqual(botones(),['guardar','cancelar']);
+  caja.children.find(k=>k.textContent==='cancelar').onclick();
+  assert.equal(v.ids.hablado.children.length,0,'cancelar no quita la caja');
+  assert.equal(v.llamo('clave').length,0);
+  v.ids.clave.onclick();
+  caja=v.ids.hablado.children[0];
+  caja.children.find(k=>k.tag==='input').value='sk-ant-la-nueva';
+  await caja.onsubmit({preventDefault(){}});
+  assert.equal(guardada,'sk-ant-la-nueva');
+  assert.deepEqual(v.lineas().at(-1),['hace','Clave guardada: Claude la acepta. Ya puedes hablarme.']);
+});
+
+test('Una clave mal copiada no se da por guardada: dice que Claude no la acepta y deja pegar otra',async()=>{
+  const mal=Object.assign(Error('Claude no acepta esa clave. Copiala entera desde platform.claude.com (API keys) y pegala otra vez.'),{codigo:'CLAVE_MALA'});
+  let veces=0;
+  const v=await abre({clave:()=>{if(!veces++)throw mal;return {...ESTADO,clave_comprobada:true}}},{estado:{clave:false}});
+  const caja=v.ids.hablado.children[0];
+  const campo=caja.children.find(k=>k.tag==='input');
+  campo.value='sk-ant-mal';
+  await caja.onsubmit({preventDefault(){}});
+  assert.match(v.ids.aviso.textContent,/Claude no acepta esa clave.*\[CLAVE_MALA\]/);
+  assert.ok(v.ids.hablado.children.includes(caja),'la caja desapareció y no se puede pegar otra');
+  assert.ok(!v.lineas().some(l=>/Clave guardada/.test(l[1])),'dijo «guardada» a una clave rechazada');
+  campo.value='sk-ant-bien';
+  await caja.onsubmit({preventDefault(){}});
+  assert.ok(!v.ids.hablado.children.includes(caja));
+});
+
+test('Si Claude rechaza la clave guardada al hablarle, pide otra ahí mismo',async()=>{
+  const v=await abre({turno:()=>[{t:'fallo',d:'La clave de Claude no vale. Pega otra en la pantalla de ALPHA.',codigo:'CLAVE_MALA'},FIN]});
+  await v.escribe('hola');
+  const caja=v.ids.hablado.children.find(k=>k.className==='llave');
+  assert.ok(caja,'no hay dónde pegar otra clave');
+  assert.match(caja.textContent,/Claude no acepta la clave guardada\./);
+});
+
+test('Sin conexión guarda la clave pero dice que no la ha podido comprobar',async()=>{
+  const v=await abre({clave:()=>({...ESTADO,clave_comprobada:false})},{estado:{clave:false}});
+  const caja=v.ids.hablado.children[0];
+  caja.children.find(k=>k.tag==='input').value='sk-ant-x';
+  await caja.onsubmit({preventDefault(){}});
+  assert.match(v.lineas().at(-1)[1],/no he podido comprobarla/);
+});
+
 test('Una clave que el servidor rechaza se dice y la caja sigue',async()=>{
   const mal=Object.assign(Error('Eso no parece una clave de Claude.'),{codigo:'CLAVE_RARA'});
   const v=await abre({clave:()=>{throw mal}},{estado:{clave:false}});

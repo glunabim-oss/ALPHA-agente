@@ -10,7 +10,10 @@ PARA EMPEZAR
    No hay que instalar nada antes: si el PC no tiene Python 3.12, ALPHA se
    trae el suyo (15 MB) a su carpeta, sin tocar Windows ni pedir permisos.
 3. La pantalla te pide tu clave de Claude. Se consigue en platform.claude.com,
-   en "API keys". Pégala una vez: se guarda solo en este PC.
+   en "API keys". Pégala una vez: se guarda solo en este PC. ALPHA pregunta a
+   Claude si vale antes de guardarla; si la copiaste mal, te lo dice y te deja
+   pegar otra. Para cambiarla más adelante: el botón "clave", arriba a la
+   derecha, junto al modelo, el gasto, "nueva" y "cerrar".
 4. Pulsa el micrófono, o Ctrl + Alt + Espacio desde cualquier programa, y habla.
    También puedes escribirle.
 

@@ -108,7 +108,8 @@ class QuienEntraTests(Caso):
 
     def test_the_key_never_leaves_in_the_state(self):
         self.abre()
-        self.pide("/api/clave", {"clave": "sk-ant-secreta-de-prueba"})
+        with mock.patch.object(nube, "comprueba_clave", lambda valor: True):   # sin salir a la red
+            self.pide("/api/clave", {"clave": "sk-ant-secreta-de-prueba"})
         codigo, _, crudo = self.pide("/api/estado")
         self.assertTrue(json.loads(crudo)["clave"])
         self.assertNotIn(b"secreta", crudo)
