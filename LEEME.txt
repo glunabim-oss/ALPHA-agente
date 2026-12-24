@@ -123,6 +123,8 @@ A los lados, con la ventana ancha (1280 puntos o más; si la estrechas se
 pliegan y queda solo ella):
 - El tiempo: el de la ciudad que tú escribas, ahora y los próximos días. Sin
   ciudad no pide nada. Con «quitar» la olvida. Datos de Open-Meteo.com.
+  Si le preguntas a ALPHA qué tiempo hace, lo lee de aquí en vez de buscarlo
+  en internet, que cuesta.
 - Sistema: procesador, memoria, gráfica (si es NVIDIA), disco y red de este PC.
 - Pendientes: los avisos que le has pedido, el más cercano primero.
 - Accesos rápidos: lo que más le pides abrir. Un clic lo abre.
@@ -185,8 +187,10 @@ cuando le pides que lo lea. Cuando pasa, en la pantalla sale marcado con una
 flecha. Si no quieres que algo salga, no se lo pidas con eso delante.
 El panel del tiempo, si le pones tu ciudad: el nombre que escribes y las
 coordenadas de esa ciudad van a Open-Meteo (open-meteo.com), un servicio
-gratuito para uso no comercial, sin cuenta ni clave. La ciudad no va a
-Claude. Sin ciudad puesta, ese panel no pide nada a nadie.
+gratuito para uso no comercial, sin cuenta ni clave. Sin ciudad puesta, ese
+panel no pide nada a nadie. A Claude el nombre de tu ciudad le llega solo
+cuando le preguntas por el tiempo (sale marcado con la flecha). En el modo
+"fluida" a ElevenLabs le llegan los grados y el pronóstico, no el nombre.
 
 CUÁNTO CUESTA
 -------------

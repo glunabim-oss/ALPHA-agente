@@ -3,16 +3,17 @@
 Lo que se vigila: que sin ciudad no se le pide nada a nadie; que al servicio van
 las coordenadas de la ciudad y nada mas; que una respuesta rara no rompe la
 ventana; que un fallo no hace que se le insista sin parar; y que la ciudad no
-llega a Claude.
+llega a Claude salvo cuando se le pregunta por el tiempo.
 """
 import json
+import threading
 import time
 import unittest
 import urllib.error
 import urllib.parse
 from unittest import mock
 
-from nucleo import comprobar, lugar, tablero, tiempo
+from nucleo import comprobar, herramientas, lugar, tablero, tiempo
 from nucleo.errores import Fallo
 from tests.apoyo import casa_de_prueba
 
@@ -319,6 +320,129 @@ class PanelTests(Caso):
         self.assertTrue(bien)
         self.assertIn("8 grados, despejado · 4 dias", detalle)
         self.assertNotIn("Madrid", detalle)
+
+
+class PreguntadoTests(Caso):
+    """Lo que lee el modelo cuando la persona pregunta por el tiempo, en vez de buscar en internet."""
+
+    def setUp(self):
+        super().setUp()
+        self.pedidos = []
+        self.mano = herramientas.por_nombre()["tiempo_que_hace"]
+
+    def sirve(self, *contesta):
+        cola = list(contesta)
+
+        def pronostico(lat, lon):
+            self.pedidos.append((lat, lon))
+            ahora = cola.pop(0) if len(cola) > 1 else cola[0]
+            if isinstance(ahora, Exception):
+                raise ahora
+            return ahora
+        parche = mock.patch.object(tiempo, "pronostico", pronostico)
+        parche.start()
+        self.addCleanup(parche.stop)
+
+    def test_without_a_city_it_says_so_and_asks_nobody(self):
+        dicho = self.mano.hace({})
+        self.assertIn("No hay ninguna ciudad puesta en el panel", dicho)
+        self.assertIn("búscalo en internet", dicho)
+        self.assertIsNone(tiempo.ESTADO.hilo)
+
+    def test_it_reads_the_forecast_once_and_says_it_in_sentences(self):
+        self.sirve(REAL)
+        tiempo.pon("Madrid", 40.42, -3.7)
+        dicho = self.mano.hace({})
+        lineas = dicho.splitlines()
+        self.assertRegex(lineas[0], r"^El tiempo en Madrid, leído a las \d\d:\d\d\. Ahora: 8 grados, despejado, "
+                                    r"sensación de 6, viento de 4 km/h\.$")
+        self.assertEqual(len(lineas), 6)
+        self.assertIn("niebla, máxima 13, mínima 1, probabilidad de lluvia 0 %.", lineas[1])
+        self.assertIn("domingo 27: niebla, máxima 12, mínima 0, probabilidad de lluvia 5 %.", lineas[4].lower())
+        self.assertIn("Open-Meteo", lineas[5])
+        for _ in range(5):                                # preguntar otra vez no vuelve a pedir
+            self.assertEqual(self.mano.hace({}), dicho)
+        self.assertEqual(self.pedidos, [(40.42, -3.7)])
+        self.assertEqual(tiempo.visto()["grados"], 8, "y el panel aprovecha lo que se leyó")
+        self.assertEqual(len(self.pedidos), 1)
+
+    def test_the_days_are_named_from_today(self):
+        hoy = tiempo.date(2026, 12, 24)
+        self.assertEqual([tiempo._dia(f, hoy) for f in ("2026-12-24", "2026-12-25", "2026-12-26", "2027-01-01", "ayer")],
+                         ["Hoy, jueves 24", "Mañana, viernes 25", "Sábado 26", "Viernes 1", "ayer"])
+
+    def test_it_uses_what_the_panel_already_read(self):
+        self.sirve(REAL)
+        tiempo.pon("Madrid", 40.42, -3.7)
+        self.espera(lambda v: "grados" in v)              # el panel lo leyó
+        self.assertIn("8 grados", self.mano.hace({}))
+        self.assertEqual(len(self.pedidos), 1)
+
+    def test_it_waits_for_the_panel_instead_of_asking_twice(self):
+        suelta, entro = threading.Event(), threading.Event()
+
+        def lento(lat, lon):
+            self.pedidos.append((lat, lon))
+            entro.set()
+            suelta.wait(5)
+            return REAL
+        tiempo.pon("Madrid", 40.42, -3.7)
+        with mock.patch.object(tiempo, "pronostico", lento):
+            self.assertTrue(tiempo.visto().get("espera"))     # el panel empieza a pedirlo
+            self.assertTrue(entro.wait(3))
+            dichos = []
+            hilo = threading.Thread(target=lambda: dichos.append(self.mano.hace({})))
+            hilo.start()
+            time.sleep(0.05)
+            self.assertEqual(dichos, [], "espera a que llegue")
+            suelta.set()
+            hilo.join(5)
+        self.assertIn("8 grados", dichos[0])
+        self.assertEqual(len(self.pedidos), 1)
+
+    def test_a_failure_is_told_and_not_hammered(self):
+        self.sirve(Fallo("No hay conexión con el servicio del tiempo. Comprueba internet.", "TIEMPO_SIN_RED", 503))
+        tiempo.pon("Madrid", 40.42, -3.7)
+        for _ in range(4):
+            with self.assertRaises(Fallo) as fallo:
+                self.mano.hace({})
+            self.assertEqual(fallo.exception.code, "TIEMPO_NADA")
+            self.assertIn("No hay conexión", str(fallo.exception))
+        self.assertEqual(len(self.pedidos), 1, "preguntar cuatro veces no es pedir cuatro veces")
+
+    def test_with_the_service_down_an_older_forecast_is_given_as_old(self):
+        self.sirve(REAL, Fallo("sin red", "TIEMPO_SIN_RED", 503))
+        tiempo.pon("Madrid", 40.42, -3.7)
+        self.mano.hace({})
+        tiempo.ESTADO.cuando -= tiempo.CADA + tiempo.REINTENTA + 60
+        tiempo.ESTADO.intento -= tiempo.REINTENTA + 1
+        dicho = self.mano.hace({})
+        self.assertIn("8 grados", dicho)
+        self.assertIn("no he podido actualizarlo", dicho.splitlines()[0])
+        self.assertEqual(len(self.pedidos), 2)
+        tiempo.ESTADO.cuando -= tiempo.CADUCA                # y uno caducado ya no se da
+        with self.assertRaises(Fallo):
+            self.mano.hace({})
+
+    def test_another_city_never_gets_the_old_forecast(self):
+        self.sirve(REAL, Fallo("sin red", "TIEMPO_SIN_RED", 503))
+        tiempo.pon("Madrid", 40.42, -3.7)
+        self.assertIn("Madrid", self.mano.hace({}))
+        tiempo.pon("Santiago de Chile", -33.46, -70.65)
+        with self.assertRaises(Fallo):
+            self.mano.hace({})
+        self.assertEqual(self.pedidos, [(40.42, -3.7), (-33.46, -70.65)])
+
+    def test_the_tool_is_marked_as_sending_something_out_and_can_hide_the_name(self):
+        self.assertTrue(self.mano.sale, "la ciudad llega a Claude: la pantalla lo marca")
+        self.assertFalse(self.mano.permiso)
+        self.assertEqual(self.mano.esquema()["input_schema"]["properties"], {})
+        self.sirve(REAL)
+        tiempo.pon("Villanueva del Trabuco", 37.03, -4.34)
+        sin_nombre = tiempo.dicho(nombra=False)
+        self.assertIn("8 grados", sin_nombre)
+        self.assertNotIn("Trabuco", sin_nombre)
+        self.assertNotIn("37.03", sin_nombre + self.mano.hace({}), "las coordenadas no se le dan a nadie")
 
 
 if __name__ == "__main__":

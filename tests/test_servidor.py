@@ -370,15 +370,27 @@ class PanelesTests(Caso):
         self.assertEqual((codigo, visto["codigo"]), (503, "TIEMPO_SIN_RED"))
         self.assertIn("No hay conexión", visto["error"])
 
-    def test_the_city_stays_out_of_claude(self):
-        self.abre(respuesta([{"type": "text", "text": "Hola."}]))
+    def test_the_city_reaches_claude_only_when_asked_about_the_weather(self):
+        pregunta = {"type": "tool_use", "id": "toolu_t", "name": "tiempo_que_hace", "input": {}}
+        self.abre(respuesta([{"type": "text", "text": "Hola."}]),
+                  respuesta([pregunta], "tool_use"), respuesta([{"type": "text", "text": "Ocho grados y despejado."}]))
         tiempo.pon("Villanueva del Trabuco", 37.03, -4.34)
         with mock.patch.object(tiempo, "pronostico", return_value=REAL):
             self.assertEqual(self.dice("tablero")[1]["tiempo"]["lugar"], "Villanueva del Trabuco")
             self.turno(dato={"texto": "hola"})
-        enviado = json.dumps(self.red.pedidos, ensure_ascii=False)
-        self.assertNotIn("Trabuco", enviado)
-        self.assertNotIn("37.03", enviado)
+            # Una orden cualquiera, con el panel a la vista: la ciudad no viaja.
+            enviado = json.dumps(self.red.pedidos, ensure_ascii=False)
+            self.assertNotIn("Trabuco", enviado)
+            self.assertNotIn("37.03", enviado)
+            # Preguntar por el tiempo: Claude lo lee del panel, y la pantalla marca que ha salido.
+            eventos = self.turno(dato={"texto": "¿qué tiempo hace?"})
+        hecho = [e for e in eventos if e["t"] == "accion"]
+        self.assertEqual([(e["ve"], e["ok"], e["sale"]) for e in hecho], [("el tiempo · del panel", True, True)])
+        vuelta = json.dumps(self.red.pedidos[-1]["messages"][-1], ensure_ascii=False)
+        self.assertIn("El tiempo en Villanueva del Trabuco", vuelta)
+        self.assertIn("8 grados, despejado", vuelta)
+        self.assertNotIn("37.03", json.dumps(self.red.pedidos, ensure_ascii=False), "las coordenadas, nunca")
+        self.assertEqual(eventos[-1]["t"], "fin")
 
     def test_the_window_titles_stay_in_this_pc(self):
         # Se ensenan en la ventana y nada mas: ni van a Claude ni se guardan en el registro de turnos.

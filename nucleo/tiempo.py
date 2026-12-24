@@ -3,7 +3,11 @@
 Es lo unico de los paneles que sale del PC: el nombre de la ciudad, al buscarla, y
 sus coordenadas (las de la ciudad, redondeadas; no las de una casa), al pedir el
 pronostico. Va a Open-Meteo, que no pide cuenta ni clave. Sin ciudad puesta no se
-le pide nada a nadie. La ciudad no va a Claude.
+le pide nada a nadie.
+
+A Claude la ciudad le llega solo cuando la persona pregunta por el tiempo: ahi el
+modelo usa `dicho()` en vez de buscar en internet, que cuesta. En la conversacion
+fluida, donde quien piensa es el modelo de ElevenLabs, se le da sin el nombre.
 
 No bloquea nunca a la ventana: el pronostico se pide en un hilo aparte y los
 paneles ensenan el ultimo que se tiene.
@@ -19,6 +23,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date, datetime
 
 from . import lugar
 from .errores import Fallo
@@ -259,3 +264,76 @@ def visto() -> dict | None:
         else:
             out["espera"] = True
         return out
+
+
+# ───── Lo que se le da al modelo ──────────────────────────────────────────
+SEMANA = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+SIN_CIUDAD = ("No hay ninguna ciudad puesta en el panel «El tiempo» de la ventana. Dile a la persona que la "
+              "escriba ahí y podrás decírselo al momento. Si te ha dicho de qué sitio lo quiere, búscalo en internet.")
+
+
+def _al_dia(donde: dict) -> tuple[dict, float]:
+    """El pronostico de la ciudad del panel: el que hay si es reciente; si no, uno recien pedido.
+
+    Respeta las mismas esperas que el panel: preguntar muchas veces no hace que se le insista
+    al servicio. Si no se puede pedir y lo que hay no ha caducado, vale lo que hay.
+    """
+    with CERROJO:
+        e = ESTADO
+        if e.para != donde:
+            e.para, e.lectura, e.cuando, e.intento, e.fallo = donde, None, 0.0, None, ""
+        fresca = e.lectura is not None and 0 <= time.time() - e.cuando < CADA
+        toca = e.intento is None or time.monotonic() - e.intento >= e.espera
+        hilo = e.hilo
+        pido = not fresca and hilo is None and toca
+        if pido:
+            e.intento, e.hilo = time.monotonic(), threading.current_thread()
+    if pido:
+        _trae(donde)                                  # aqui mismo: quien pregunta espera la respuesta
+    elif not fresca and hilo is not None:
+        hilo.join(PLAZO + 2)                          # el panel ya lo estaba pidiendo
+    with CERROJO:
+        e = ESTADO
+        if e.para == donde and e.lectura is not None and 0 <= time.time() - e.cuando < CADUCA:
+            return e.lectura, e.cuando
+        fallo = e.fallo if e.para == donde else ""
+    raise Fallo(fallo or "No he podido leer el tiempo.", "TIEMPO_NADA", 503)
+
+
+def _dia(fecha: str, hoy: date) -> str:
+    try:
+        dia = date.fromisoformat(fecha)
+    except ValueError:
+        return fecha
+    nombre = f"{SEMANA[dia.weekday()]} {dia.day}"
+    return {0: "Hoy, " + nombre, 1: "Mañana, " + nombre}.get((dia - hoy).days, nombre.capitalize())
+
+
+def dicho(nombra: bool = True) -> str:
+    """El tiempo de la ciudad del panel, en frases, para que el modelo conteste sin buscar en internet.
+
+    Con `nombra` falso no se dice que ciudad es: asi se le da a quien no tiene por que saberla.
+    """
+    donde = sitio()
+    if not donde:
+        return SIN_CIUDAD
+    lectura, cuando = _al_dia(donde)
+    leido = datetime.fromtimestamp(cuando)
+    partes = [f"{lectura['grados']} grados"]
+    if lectura.get("dice"):
+        partes.append(lectura["dice"])
+    if "siente" in lectura:
+        partes.append(f"sensación de {lectura['siente']}")
+    if "viento" in lectura:
+        partes.append(f"viento de {lectura['viento']} km/h")
+    lugar = donde["nombre"] if nombra else "la ciudad que la persona tiene puesta en el panel (su nombre no se te da)"
+    viejo = "" if time.time() - cuando < CADA + REINTENTA else " y no he podido actualizarlo"
+    lineas = [f"El tiempo en {lugar}, leído a las {leido:%H:%M}{viejo}. Ahora: {', '.join(partes)}."]
+    for dia in lectura.get("dias", ()):
+        trozos = [dia["dice"]] if dia.get("dice") else []
+        trozos += [f"máxima {dia['max']}", f"mínima {dia['min']}"]
+        if "lluvia" in dia:
+            trozos.append(f"probabilidad de lluvia {dia['lluvia']} %")
+        lineas.append(f"{_dia(dia['fecha'], leido.date())}: {', '.join(trozos)}.")
+    lineas.append("Son datos de Open-Meteo. Contesta solo lo que te han preguntado, en una o dos frases.")
+    return "\n".join(lineas)

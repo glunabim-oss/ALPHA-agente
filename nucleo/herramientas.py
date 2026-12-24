@@ -13,7 +13,7 @@ import base64
 from dataclasses import dataclass
 from typing import Callable
 
-from . import archivos, avisos, habilidades, memoria, pc, personalidad, tablero
+from . import archivos, avisos, habilidades, memoria, pc, personalidad, tablero, tiempo
 
 
 @dataclass(frozen=True)
@@ -194,6 +194,14 @@ CATALOGO = (
         lambda a: (personalidad.de_fabrica() if a.get("de_fabrica")
                    else personalidad.cambia(a.get("caracter", ""))),
         lambda a: "carácter · " + ("el de fábrica" if a.get("de_fabrica") else "cambiado")),
+    Herramienta(
+        "tiempo_que_hace",
+        "Dice el tiempo que hace ahora y el pronóstico de cuatro días en la ciudad que la "
+        "persona tiene puesta en el panel «El tiempo» de la ventana. Es al momento y no cuesta "
+        "nada: úsala siempre que pregunte por el tiempo, la temperatura o si va a llover sin "
+        "nombrar otro sitio. Si pregunta por otra ciudad, o esta falla o dice que no hay ciudad "
+        "puesta, búscalo en internet.",
+        {}, lambda a: tiempo.dicho(), lambda a: "el tiempo · del panel", sale=True),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.

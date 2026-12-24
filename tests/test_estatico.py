@@ -124,7 +124,7 @@ class CatalogoTests(unittest.TestCase):
                          ["abrir", "equipo", "ver_pantalla", "buscar_archivos", "leer_archivo",
                           "escribir_archivo", "recordar", "olvidar", "avisar", "avisos_puestos",
                           "quitar_aviso", "ejecutar", "habilidad", "guardar_habilidad",
-                          "borrar_habilidad", "cambiar_caracter"])
+                          "borrar_habilidad", "cambiar_caracter", "tiempo_que_hace"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 
@@ -133,7 +133,7 @@ class CatalogoTests(unittest.TestCase):
 
     def test_what_leaves_the_pc_is_marked(self):
         self.assertEqual({h.nombre for h in herramientas.CATALOGO if h.sale},
-                         {"ver_pantalla", "leer_archivo"})
+                         {"ver_pantalla", "leer_archivo", "tiempo_que_hace"})   # la ciudad del panel
 
     def test_every_schema_is_valid_and_closed(self):
         for h in herramientas.CATALOGO:

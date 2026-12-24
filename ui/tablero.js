@@ -196,7 +196,8 @@ function pinta(d){
 
 /* ---------- el tiempo ----------
    Lo unico de los paneles que sale del PC: el nombre de la ciudad, y solo si la persona
-   la escribe. Hasta entonces no se pide nada: aqui solo esta la casilla para escribirla. */
+   la escribe. Hasta entonces no se pide nada: aqui solo esta la casilla para escribirla.
+   A Claude le llega solo cuando se le pregunta por el tiempo, y la casilla lo dice. */
 const NUBE = 'M7 15.5h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 8.6 3.5 3.5 0 0 0 7 15.5z';
 const DIBUJOS = {
   sol:['M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z', 'M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8'],
@@ -243,7 +244,7 @@ function casilla(t){                          // escribir la ciudad, y elegir en
   ir.type = 'submit'; ir.textContent = clima.busca ? 'buscando…' : 'buscar'; ir.disabled = clima.busca;
   f.append(campo, ir);
   f.onsubmit = e => { e.preventDefault(); busca_ciudad(campo.value); };
-  const partes = [crea('p', 'callado', 'Dime tu ciudad y te enseño el tiempo que hace. Su nombre viaja a Open-Meteo, un servicio de internet; a Claude no.'), f];
+  const partes = [crea('p', 'callado', 'Dime tu ciudad y te enseño el tiempo que hace. Su nombre viaja a Open-Meteo, un servicio de internet; a Claude, solo si me preguntas por el tiempo.'), f];
   if(clima.dice) partes.push(crea('p', 'callado cae', clima.dice));
   for(const l of clima.lugares || []){
     const b = boton('sitio', 'Usar ' + l.nombre);

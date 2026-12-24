@@ -313,7 +313,7 @@ test('Sin ciudad, el panel del tiempo solo ofrece escribirla, y dice adónde va'
   assert.equal(v.ids.tiempoDonde.textContent,'sin ciudad');
   assert.equal(v.ids.clima.hidden,true,'arriba no sale nada');
   const c=casilla(v);
-  assert.match(c.dicho[0],/viaja a Open-Meteo, un servicio de internet; a Claude no/);
+  assert.match(c.dicho[0],/viaja a Open-Meteo, un servicio de internet; a Claude, solo si me preguntas por el tiempo/);
   assert.equal(c.form.children[0].placeholder,'tu ciudad');
   assert.deepEqual(v.hecho,[],'no se pide nada hasta que escribes');
 });

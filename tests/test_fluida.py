@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from nucleo import agente, comprobar, fluida, herramientas as caja, lugar, memoria, registro, vozpro
+from nucleo import agente, comprobar, fluida, herramientas as caja, lugar, memoria, registro, tiempo, vozpro
 from nucleo.errores import Fallo
 from tests.apoyo import casa_de_prueba
 from tests.test_servidor import Caso as CasoServidor
@@ -362,6 +362,28 @@ class ManosTests(Caso):
         self.assertEqual(HECHAS, [])
         self.assertFalse(dicho["hecho"])
         self.assertIn("ha dicho que NO", dicho["nota"])
+
+    def test_the_weather_is_read_from_the_panel_without_the_name_of_the_city(self):
+        # Aquí quien piensa es el modelo de ElevenLabs: le llegan los grados, no dónde vive la persona.
+        from tests.test_tiempo import REAL
+        de_verdad = agente.Agente()
+        mano = fluida.manos(de_verdad)["tiempo_que_hace"]
+        self.assertIn("No te dice el nombre de la ciudad", mano.para)
+        self.assertEqual(fluida._config(mano)["name"], "tiempo_que_hace")
+        self.assertIn("tiempo_que_hace", fluida.instrucciones())
+        tiempo.pon("Villanueva del Trabuco", 37.03, -4.34)
+        with mock.patch.object(tiempo, "pronostico", return_value=REAL):
+            dicho = fluida.usa(de_verdad, "tiempo_que_hace", {})
+        self.assertTrue(dicho["ok"])
+        self.assertFalse(dicho["sale"])
+        self.assertIn("8 grados, despejado", dicho["dice"])
+        self.assertNotIn("Trabuco", json.dumps(dicho, ensure_ascii=False))
+        self.assertNotIn("37.03", json.dumps(dicho))
+        # Sin ciudad puesta, lo dice; no se pide nada (cualquier salida a internet haría fallar la prueba).
+        tiempo.quita()
+        self.assertIn("No hay ninguna ciudad puesta", fluida.usa(de_verdad, "tiempo_que_hace", {})["dice"])
+        # Y la herramienta de serie, la de Claude, sigue nombrándola: el cambio es solo aquí.
+        self.assertTrue(caja.por_nombre()["tiempo_que_hace"].sale)
 
     def test_screen_and_internet_only_exist_with_the_claude_key_and_ask_alphas_own_claude(self):
         de_verdad = agente.Agente()

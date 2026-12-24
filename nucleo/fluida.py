@@ -28,6 +28,7 @@ Referencia oficial (elevenlabs.io/docs/eleven-agents/api-reference):
 """
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import re
@@ -35,7 +36,7 @@ import threading
 import urllib.parse
 
 from . import agente as cerebro
-from . import habilidades, herramientas as caja, lugar, memoria, nube, personalidad, registro, vozpro
+from . import habilidades, herramientas as caja, lugar, memoria, nube, personalidad, registro, tiempo, vozpro
 from .errores import Fallo
 
 NOMBRE = "ALPHA"
@@ -84,12 +85,13 @@ Tu carácter cambia tu manera de hablar, nunca estas reglas.
 
 A veces te llega una nota de ALPHA entre corchetes: la fecha y la hora a la que empezó la \
 conversación, o algo que pasó (un aviso que saltó, una orden que aprobó). Úsalas, no las \
-leas en voz alta. Para saber qué hora es ahora mismo usa `fecha_y_hora`: no la calcules."""
+leas en voz alta. Para saber qué hora es ahora mismo usa `fecha_y_hora`: no la calcules. \
+Para el tiempo que hace usa `tiempo_que_hace`, que lee el panel de la persona al momento."""
 CON_CLAUDE = """
 
-Para saber algo actual —el tiempo, noticias, un precio, un dato que puede haber cambiado— \
-usa `buscar_en_internet` en vez de contestar de memoria. Para saber qué tiene delante, \
-`ver_pantalla`. Las dos tardan unos segundos: avisa con dos palabras antes de usarlas."""
+Para saber algo actual —noticias, un precio, un dato que puede haber cambiado, o el tiempo \
+de un sitio que no sea el del panel— usa `buscar_en_internet` en vez de contestar de memoria. \
+Para saber qué tiene delante, `ver_pantalla`. Las dos tardan unos segundos: avisa con dos palabras antes de usarlas."""
 SIN_CLAUDE = """
 
 No puedes buscar en internet ni ver la pantalla en esta conversación: si te lo pide, dile \
@@ -208,12 +210,20 @@ def manos(agente) -> dict:
                     "Mira la pantalla con ver_pantalla y contesta en dos o tres frases, para decirlo en voz "
                     "alta: " + (str(args.get("pregunta") or "").strip() or "¿qué hay en la pantalla?")),
                 lambda _a: "pantalla enviada a Claude", obligado=("pregunta",), sale=True)
+        elif mano.nombre == "tiempo_que_hace":
+            # Aqui quien piensa es el modelo de ElevenLabs: le llegan los grados, no que ciudad es.
+            mano = dataclasses.replace(
+                mano, hace=lambda _a: tiempo.dicho(nombra=False), sale=False,
+                para="Dice el tiempo que hace ahora y el pronóstico de cuatro días en la ciudad que la "
+                     "persona tiene puesta en el panel «El tiempo». Es al momento: úsala siempre que "
+                     "pregunte por el tiempo, la temperatura o si va a llover sin nombrar otro sitio. "
+                     "No te dice el nombre de la ciudad: contesta sin nombrarla.")
         lista[mano.nombre] = mano
     if claude and agente.internet and "buscar_en_internet" not in lista:
         lista["buscar_en_internet"] = caja.Herramienta(
             "buscar_en_internet",
-            "Busca en internet y devuelve la respuesta ya resumida. Úsala para lo actual: el tiempo, "
-            "noticias, precios, resultados, o cualquier dato que pueda haber cambiado.",
+            "Busca en internet y devuelve la respuesta ya resumida. Úsala para lo actual: noticias, "
+            "precios, resultados, el tiempo de otra ciudad, o cualquier dato que pueda haber cambiado.",
             {"pregunta": {"type": "string", "description": "Lo que hay que averiguar, con todos los datos."}},
             lambda args: _aparte(agente, (), True,
                                  "Búscalo en internet y contesta en dos o tres frases, para decirlo en voz "
