@@ -313,6 +313,8 @@ function pideModo(){
       pintaEstado();
       di(modo==='linea'?'Te escucho y te hablo en línea. Ya puedes hablarme.'
         :'Te escucho y te hablo con este PC.'+(estado.oido.listo?' Ya puedes hablarme.':''),'hace');
+      // En este PC los motores se cargan ahora: se dice mientras dura. En línea no hay nada que cargar.
+      if(modo==='local'){if(instalando())sigueInstalacion();else esperaVoz()}
     };
     caja.append(b);
   }
@@ -692,7 +694,9 @@ async function arranca(){
 // Al abrir, la voz y el oído tardan unos segundos en cargarse en la gráfica. Si
 // hablas antes, esa primera respuesta espera a que acaben: mejor decirlo.
 const CARGANDO='Cargando la voz y el oído en la gráfica… Si me hablas ya, la primera respuesta tarda más.';
-const cargaVoz=()=>estado&&estado.voz.instalada&&!estado.voz.viva&&!estado.voz.porque;
+// Solo en el modo «en este PC»: en línea no se carga nada, aunque la voz natural
+// esté instalada. Decir «cargando» ahí era mentira, y asustaba para nada.
+const cargaVoz=()=>estado&&estado.modo==='local'&&estado.voz.instalada&&!estado.voz.viva&&!estado.voz.porque;
 async function esperaVoz(cada=2000,veces=60){
   for(let n=0;n<veces&&cargaVoz();n++){
     if($('aviso').hidden)aviso(CARGANDO,true);

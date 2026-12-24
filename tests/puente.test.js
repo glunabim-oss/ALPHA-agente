@@ -655,6 +655,29 @@ test('Si el servicio en línea no responde y no hay oído en el PC, lo dice y no
   assert.deepEqual(v.ver(),{etapa:'reposo',ocupada:false,viva:false,cerrada:false});
 });
 
+test('En línea no dice que está cargando nada, aunque este PC tenga la voz natural instalada',async()=>{
+  // Lo que salía: «Cargando la voz y el oído en la gráfica…», recién elegido «en línea».
+  const parada={instalada:true,viva:false,donde:'',porque:''};
+  const v=await abre({modo:()=>({...ESTADO,modo:'linea',voz:parada})},
+    {estado:{modo:'',voz:parada},prepara:dictable(async()=>'')});
+  assert.equal(v.ids.aviso.hidden,true,'sin haber elegido ya decía que cargaba: '+v.ids.aviso.textContent);
+  await v.ids.hablado.children[0].children.find(k=>k.textContent==='rápida · en línea').onclick();
+  await new Promise(r=>setTimeout(r,20));
+  assert.equal(v.ids.aviso.hidden,true,'en línea dice: '+v.ids.aviso.textContent);
+  assert.equal(v.llamo('estado').length,1,'se quedó preguntando si la voz había cargado');
+});
+
+test('Al elegir «en este PC» sí dice que está cargando, y lo quita cuando acaba',async()=>{
+  const parada={instalada:true,viva:false,donde:'',porque:''};
+  let veces=0;
+  const v=await abre({modo:()=>({...ESTADO,voz:parada}),estado:()=>veces++<1?{...ESTADO,modo:'',voz:parada}:ESTADO},
+    {prepara:c=>{const real=c.setTimeout;c.setTimeout=(f,ms)=>real(f,Math.min(ms,5))}});
+  await v.ids.hablado.children[0].children.find(k=>k.textContent==='privada · en este PC').onclick();
+  assert.match(v.ids.aviso.textContent,/Cargando la voz y el oído/);
+  await new Promise(r=>setTimeout(r,60));
+  assert.equal(v.ids.aviso.hidden,true,'el aviso de carga se quedó puesto');
+});
+
 test('En línea sin reconocimiento de voz en la ventana, lo dice al abrir',async()=>{
   const v=await abre({},{estado:LINEA});
   assert.match(v.ids.aviso.textContent,/no trae reconocimiento de voz en línea/);
