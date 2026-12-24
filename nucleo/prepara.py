@@ -20,8 +20,23 @@ def conectores_listos() -> None:
               flush=True)
 
 
+def lector_listo() -> None:
+    """El lector de PDF. Si no se puede instalar, ALPHA abre igual: solo no lee PDF."""
+    from . import documentos
+    if documentos.pdf_listo():
+        return
+    print("Instalando el lector de PDF. Es una sola vez...", flush=True)
+    try:
+        documentos.instala()
+        print("Listo: lector de PDF.", flush=True)
+    except Fallo as fallo:
+        print(f"No se ha podido instalar: {fallo} [{fallo.code}]. ALPHA abre sin leer PDF.",
+              flush=True)
+
+
 def main() -> int:
     if nube.paquete_listo():
+        lector_listo()
         conectores_listos()
         return 0
     print("Instalando el paquete de Claude. Es una sola vez y necesita internet...", flush=True)
@@ -40,6 +55,7 @@ def main() -> int:
         print(f"No se ha podido lanzar la instalacion ({type(exc).__name__}).", flush=True)
         return 1
     print(f"Listo: paquete de Claude {hecho['version']}.", flush=True)
+    lector_listo()
     conectores_listos()
     return 0
 

@@ -17,3 +17,9 @@
 /.gitignore export-ignore
 /README.md export-ignore
 *.png binary
+*.gif binary
+*.webp binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.pptx binary

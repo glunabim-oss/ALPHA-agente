@@ -113,10 +113,20 @@ CATALOGO = (
         lambda a: "buscar archivos · " + _corta(a.get("nombre")), ("nombre",)),
     Herramienta(
         "leer_archivo",
-        "Lee el texto de un archivo del usuario por su ruta completa (texto, CSV, código o "
-        "Word .docx). Solo dentro de su carpeta de usuario.",
-        {"ruta": {**TEXTO, "description": "Ruta completa, tal como la da buscar_archivos."}},
-        lambda a: archivos.leer(a.get("ruta", ""), tablero.anota_archivo),
+        "Lee un archivo del usuario por su ruta completa y te da su texto: texto y código, PDF, "
+        "Word (.docx), Excel (.xlsx) y PowerPoint (.pptx). Un PDF largo se lee por partes con "
+        "`paginas`; un Excel, con `hoja` y `filas`. Si un PDF no trae texto (escaneado, planos) "
+        "o una tabla sale descolocada, usa mirar_archivo. Solo dentro de su carpeta de usuario.",
+        {"ruta": {**TEXTO, "description": "Ruta completa, tal como la da buscar_archivos."},
+         "paginas": {**TEXTO, "description": "Solo PDF y PowerPoint: qué páginas o diapositivas, "
+                                             "por ejemplo «1-10» o «3, 7-9». Sin ella, desde el "
+                                             "principio hasta donde quepa."},
+         "hoja": {**TEXTO, "description": "Solo Excel: nombre o número de la hoja. Sin ella, todas."},
+         "filas": {**TEXTO, "description": "Solo Excel: qué filas, por ejemplo «200-400»."},
+         "formulas": {"type": "boolean", "description": "Solo Excel: true para ver también la "
+                                                        "fórmula de las celdas calculadas."}},
+        lambda a: archivos.leer(a.get("ruta", ""), tablero.anota_archivo, a.get("paginas", ""),
+                                a.get("hoja", ""), a.get("filas", ""), a.get("formulas") is True),
         lambda a: "archivo enviado a Claude · " + _corta(a.get("ruta"), 60), ("ruta",),
         sale=True),
     Herramienta(
@@ -309,6 +319,19 @@ CATALOGO = (
          "numero": {"type": "integer", "description": "Cuál se quita."}},
         _rutinas,
         lambda a: "rutinas · " + str(a.get("accion") or "ver"), ("accion",)),
+    Herramienta(
+        "mirar_archivo",
+        "Te enseña un archivo tal como se ve: una imagen (foto, captura, plano escaneado: PNG, "
+        "JPG, GIF, WebP, BMP, TIFF) o páginas de un PDF con sus tablas, figuras y planos. Úsala "
+        "cuando leer_archivo diga que el PDF no trae texto, cuando una tabla haya salido "
+        "descolocada o cuando el usuario te pida mirar una foto o un plano. Como mucho 8 páginas "
+        "por llamada, y cuesta bastante más que leer el texto: pide solo las que hagan falta.",
+        {"ruta": {**TEXTO, "description": "Ruta completa, tal como la da buscar_archivos."},
+         "paginas": {**TEXTO, "description": "Solo PDF: qué páginas, por ejemplo «12» o «3-6»."}},
+        lambda a: archivos.mirar(a.get("ruta", ""), a.get("paginas", ""), tablero.anota_archivo),
+        lambda a: "archivo enseñado a Claude · " + _corta(a.get("ruta"), 60)
+                  + (" · pág. " + _corta(a.get("paginas"), 12) if a.get("paginas") else ""),
+        ("ruta",), sale=True),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.

@@ -182,7 +182,7 @@ def _campos(esquema: dict) -> dict:
 def _config(mano: caja.Herramienta) -> dict:
     """La herramienta tal como la quiere ElevenLabs: del lado del cliente y esperando respuesta."""
     esquema = mano.esquema()
-    lenta = mano.nombre in ("ver_pantalla", "buscar_en_internet")
+    lenta = mano.nombre in ("ver_pantalla", "buscar_en_internet", "mirar_archivo")
     config = {"type": "client", "name": mano.nombre,
               "description": " ".join(str(esquema.get("description") or mano.nombre).split())[:1800],
               "expects_response": True,
@@ -222,6 +222,27 @@ def manos(agente) -> dict:
                     "Mira la pantalla con ver_pantalla y contesta en dos o tres frases, para decirlo en voz "
                     "alta: " + (str(args.get("pregunta") or "").strip() or "¿qué hay en la pantalla?")),
                 lambda _a: "pantalla enviada a Claude", obligado=("pregunta",), sale=True)
+        elif mano.nombre == "mirar_archivo":
+            if not claude:
+                continue                     # una imagen o una pagina solo las entiende el Claude de ALPHA
+            de_serie = mano
+            mano = caja.Herramienta(
+                "mirar_archivo",
+                "Mira una imagen (foto, plano escaneado) o unas páginas de un PDF tal como se ven, con sus "
+                "tablas y figuras, y contesta una pregunta sobre ello. Úsala cuando leer_archivo diga que el "
+                "PDF no trae texto o cuando la persona pida mirar una foto o un plano. Tarda unos segundos "
+                "y cuesta más que leer: avisa con dos palabras antes de usarla.",
+                {"ruta": {"type": "string", "description": "Ruta completa, tal como la da buscar_archivos."},
+                 "paginas": {"type": "string", "description": "Solo PDF: qué páginas, por ejemplo «12» o «3-6»."},
+                 "pregunta": {"type": "string", "description": "Qué quieres saber de lo que se ve."}},
+                lambda args, de_serie=de_serie: _aparte(
+                    agente, (de_serie,), False,
+                    "Mira con mirar_archivo este archivo: " + str(args.get("ruta") or "").strip()
+                    + (" (páginas " + str(args.get("paginas")).strip() + ")" if args.get("paginas") else "")
+                    + ". Contesta en dos o tres frases, para decirlo en voz alta: "
+                    + (str(args.get("pregunta") or "").strip() or "¿qué se ve?")),
+                lambda a: "archivo enseñado a Claude · " + caja._corta(a.get("ruta"), 60),
+                obligado=("ruta", "pregunta"), sale=True)
         elif mano.nombre == "tiempo_que_hace":
             # Aqui quien piensa es el modelo de ElevenLabs: le llegan los grados, no que ciudad es.
             mano = dataclasses.replace(

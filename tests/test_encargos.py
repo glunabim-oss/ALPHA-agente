@@ -70,7 +70,7 @@ class HacerTests(Caso):
         self.acaba()
         dadas = [t["name"] for t in self.red.pedidos[0]["tools"]]
         self.assertEqual(dadas, ["buscar_archivos", "leer_archivo", "escribir_archivo", "avisos_puestos", "habilidad",
-                                 "tiempo_que_hace", "mcp_leer", "web_search"])
+                                 "tiempo_que_hace", "mirar_archivo", "mcp_leer", "web_search"])
         for prohibida in ("ejecutar", "abrir", "equipo", "ver_pantalla", "recordar", "olvidar", "encargar", "avisar",
                           "quitar_aviso", "rutina", "vigilar_carpeta", "rutinas", "lo_hablado", "borrar_lo_hablado",
                           "cambiar_caracter", "guardar_habilidad", "mcp_borrar"):

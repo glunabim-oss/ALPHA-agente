@@ -170,7 +170,9 @@ QUÉ SABE HACER
 - Subir, bajar y silenciar el volumen; pausar y pasar canción; bloquear el PC.
 - Mirar tu pantalla y decirte qué hay.
 - Buscar en internet lo que sea actual: el tiempo, noticias, precios.
-- Buscar y leer tus archivos, y dejarte un archivo de texto nuevo.
+- Buscar y leer tus archivos: texto, PDF, Word, Excel y PowerPoint.
+- Mirar una foto, un plano escaneado o las páginas de un PDF.
+- Dejarte un archivo de texto nuevo.
 - Recordar lo que le digas de ti, de una conversación a otra.
 - Acordarse de lo que hablasteis otros días: «¿en qué quedamos de…?».
 - Hacer aparte un trabajo largo y avisarte cuando acabe.
@@ -178,6 +180,27 @@ QUÉ SABE HACER
 - Avisarte cuando llega un archivo a una carpeta.
 - Avisarte a una hora o dentro de un rato.
 - Ejecutar una orden en el PC, solo si la apruebas en la pantalla.
+
+TUS DOCUMENTOS
+--------------
+ALPHA lee PDF, Word (.docx), Excel (.xlsx) y PowerPoint (.pptx), además de
+texto. Dile cuál («lee el informe de la planta 2», «¿qué potencia tiene el
+CL-02 en el Excel de equipos?») y lo busca en Escritorio, Documentos y
+Descargas. Lo largo lo lee por partes: un PDF por páginas, un Excel por
+hojas y filas. Si sabes dónde está lo que buscas, díselo: «las páginas 20
+a 30», «la hoja Cargas». De un Excel puede enseñarte también las fórmulas.
+
+Leer saca el texto. Si el PDF está escaneado, es un plano o la tabla sale
+descolocada, ALPHA lo mira: le enseña a Claude las páginas tal como se
+ven, hasta 8 por vez. También mira fotos y planos en imagen (PNG, JPG, GIF,
+WebP, BMP, TIFF): «mira la foto de la placa y dime el modelo». Mirar
+cuesta más que leer: cada página son de 3.000 a 4.500 tokens, que con Opus
+es entre uno y dos centavos de dólar por página.
+
+No lee los formatos antiguos de Office (.doc, .xls, .ppt): guárdalos como
+.docx, .xlsx o .pptx. Tampoco PDF con contraseña, ni planos de AutoCAD o
+Revit. El lector de PDF se instala solo al abrir ALPHA con internet; ocupa
+menos de 1 MB.
 
 ENCARGOS APARTE
 ---------------
@@ -188,7 +211,7 @@ acaba. Pídeselo tal cual: «resume los informes de la carpeta tal y déjamelo
 en un archivo». Lo ves en el panel «Encargos», y lo paras con su botón o
 diciendo «para el encargo».
 
-Como nadie lo está mirando, un encargo solo puede buscar y leer tus
+Como nadie lo está mirando, un encargo solo puede buscar, leer y mirar tus
 archivos, buscar en internet y dejar archivos nuevos en Documentos\ALPHA.
 No puede abrir programas, ejecutar órdenes, mirar la pantalla ni cambiar lo
 que ALPHA sabe de ti. Hace dos a la vez como mucho, cada uno con un máximo
@@ -235,7 +258,8 @@ herramientas (lo que pide y el resultado) pasan por ElevenLabs, y por el
 modelo que ElevenLabs usa para pensar.
 A Claude (Anthropic) va el texto de lo que dices y lo que ALPHA le enseña para
 contestarte: una captura de pantalla cuando le pides que mire, o un archivo
-cuando le pides que lo lea. Cuando pasa, en la pantalla sale marcado con una
+cuando le pides que lo lea (su texto) o que lo mire (la imagen, o las
+páginas del PDF tal cual). Cuando pasa, en la pantalla sale marcado con una
 flecha. Si no quieres que algo salga, no se lo pidas con eso delante.
 El panel del tiempo, si le pones tu ciudad: el nombre que escribes y las
 coordenadas de esa ciudad van a Open-Meteo (open-meteo.com), un servicio

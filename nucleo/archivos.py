@@ -9,10 +9,9 @@ from __future__ import annotations
 import os
 import re
 import time
-import zipfile
 from pathlib import Path
 
-from . import pc
+from . import documentos, pc
 from .errores import Fallo
 
 TEXTO = {".txt", ".md", ".csv", ".json", ".log", ".ini", ".xml", ".html", ".htm",
@@ -22,7 +21,7 @@ TEXTO = {".txt", ".md", ".csv", ".json", ".log", ".ini", ".xml", ".html", ".htm"
 VETADO = {"appdata", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".config",
           ".docker", "application data", "cookies", "ntuser.dat"}
 SALTA = VETADO | {"node_modules", ".git", "__pycache__", "$recycle.bin", ".venv", "venv"}
-TOPE = 60_000              # letras que se leen de un archivo
+TOPE = documentos.TOPE     # letras que se leen de un archivo
 SITIOS = ("escritorio", "documentos", "descargas")
 
 
@@ -106,32 +105,19 @@ def buscar(nombre: str, donde: str = "", tope: int = 30, segundos: float = 8.0) 
     return "\n".join(lineas) + cola
 
 
-def _docx(ruta: Path) -> str:
-    """El texto de un Word, sin abrir Word: es un zip con un XML dentro."""
-    try:
-        with zipfile.ZipFile(ruta) as paquete:
-            crudo = paquete.read("word/document.xml").decode("utf-8", "replace")
-    except (OSError, KeyError, zipfile.BadZipFile) as exc:
-        raise Fallo("Ese Word no se deja leer.", "LEER_FALLO", 422) from exc
-    crudo = re.sub(r"</w:p>", "\n", crudo)
-    crudo = re.sub(r"<w:tab/>", "\t", crudo)
-    texto = re.sub(r"<[^>]+>", "", crudo)
-    for marca, letra in (("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'),
-                         ("&apos;", "'")):
-        texto = texto.replace(marca, letra)
-    return texto
-
-
-def leer(ruta: str, al_tocar=None) -> str:
+def leer(ruta: str, al_tocar=None, paginas="", hoja="", filas="", formulas=False) -> str:
     """El texto de un archivo tuyo. Lo que devuelve sale del PC hacia Claude.
     Si alguien quiere enterarse de que archivo se leyo (los paneles), se le avisa."""
     real = _dentro(Path(str(ruta or "").strip().strip('"')))
     if not real.is_file():
         raise Fallo("Ese archivo no existe.", "LEER_NADA", 404)
     tipo = real.suffix.lower()
-    if tipo == ".docx":
-        texto = _docx(real)
-    elif tipo in TEXTO or tipo == "":
+    documento = documentos.lee(real, paginas, hoja, filas, formulas)
+    if documento is not None:                 # PDF, Word, Excel, PowerPoint: ya viene medido
+        if al_tocar:
+            al_tocar(real, "leído")
+        return documento
+    if tipo in TEXTO or tipo == "":
         try:
             crudo = real.read_bytes()[:TOPE * 4]
         except OSError as exc:
@@ -148,7 +134,7 @@ def leer(ruta: str, al_tocar=None) -> str:
         else:
             texto = crudo.decode("latin-1")
     else:
-        raise Fallo(f"No se leer archivos {tipo}. Leo texto y Word (.docx).",
+        raise Fallo(f"No sé leer archivos {tipo}. Leo texto, Word, Excel, PowerPoint y PDF.",
                     "LEER_TIPO", 415)
     if al_tocar:
         al_tocar(real, "leído")
@@ -158,6 +144,17 @@ def leer(ruta: str, al_tocar=None) -> str:
     if len(texto) > TOPE:
         return texto[:TOPE] + f"\n\n(cortado: el archivo tiene {len(texto)} letras y leo {TOPE})"
     return texto
+
+
+def mirar(ruta: str, paginas="", al_tocar=None) -> list:
+    """Una imagen o unas paginas de un PDF, tal como se ven. Salen del PC hacia Claude."""
+    real = _dentro(Path(str(ruta or "").strip().strip('"')))
+    if not real.is_file():
+        raise Fallo("Ese archivo no existe.", "LEER_NADA", 404)
+    bloques = documentos.mira(real, paginas)
+    if al_tocar:
+        al_tocar(real, "visto")
+    return bloques
 
 
 def escribir(nombre: str, contenido: str, al_tocar=None) -> str:

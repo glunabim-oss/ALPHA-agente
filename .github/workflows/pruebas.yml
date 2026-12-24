@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: "22"
       - name: El paquete de Claude y el revisor
-        run: python -m pip install --quiet anthropic pyflakes "mcp>=2,<3"
+        run: python -m pip install --quiet anthropic pyflakes "mcp>=2,<3" "pypdf>=5,<8"
       - name: Nada sin usar ni mal escrito
         run: python -m pyflakes nucleo sentidos tests alpha.py
       - name: Pruebas de Python
@@ -44,6 +44,7 @@ jobs:
           "$LIMPIO" -E -s -B -c "from nucleo import nube; assert not nube.paquete_listo(), 'el Python limpio ya traia el paquete'"
           "$LIMPIO" -E -s -B -m nucleo.prepara
           "$LIMPIO" -E -s -B -c "from nucleo import nube, lugar; m = nube._sdk(); assert str(lugar.PAQUETES) in m.__file__, m.__file__; print('paquete', m.__version__, 'desde la carpeta de ALPHA')"
+          "$LIMPIO" -E -s -B -c "from nucleo import comprobar, lugar; bien, dicho = comprobar.lector(); assert bien, dicho; import pypdf; assert str(lugar.PAQUETES) in pypdf.__file__, pypdf.__file__; print('lector de PDF:', dicho, 'desde la carpeta de ALPHA')"
       - name: La comprobacion no se cae donde no hay nada
         shell: bash
         run: |

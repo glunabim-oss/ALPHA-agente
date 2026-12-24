@@ -247,6 +247,54 @@ def captura() -> bytes:
     return datos
 
 
+# Una imagen demasiado grande, o de un tipo que Claude no admite, se pasa a JPEG mas pequeno.
+ENCOGE = (
+    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+    "Add-Type -AssemblyName System.Drawing;"
+    "$o=[System.Drawing.Image]::FromFile($env:ALPHA_FOTO);"
+    "$f=[Math]::Min(1.0,[double]$env:ALPHA_LADO/[Math]::Max($o.Width,$o.Height));"
+    "$w=[Math]::Max(1,[int]($o.Width*$f));$h=[Math]::Max(1,[int]($o.Height*$f));"
+    "$b=New-Object System.Drawing.Bitmap $w,$h;"
+    "$g=[System.Drawing.Graphics]::FromImage($b);"
+    "$g.InterpolationMode=[System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic;"
+    "$g.Clear([System.Drawing.Color]::White);"
+    "$g.DrawImage($o,0,0,$w,$h);"
+    "$c=[System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders()|Where-Object{$_.MimeType -eq 'image/jpeg'};"
+    "$p=New-Object System.Drawing.Imaging.EncoderParameters 1;"
+    "$p.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter("
+    "[System.Drawing.Imaging.Encoder]::Quality,[long]88);"
+    "$b.Save($env:ALPHA_SALE,$c,$p);"
+    "$g.Dispose();$b.Dispose();$o.Dispose()"
+)
+JPEG = b"\xff\xd8\xff"
+
+
+def encoge(ruta, lado: int = 2576) -> bytes:
+    """Una imagen tuya, en JPEG y con el lado largo en `lado` puntos como mucho. No toca el original."""
+    if not WINDOWS:
+        raise Fallo("Esa imagen pesa demasiado o es de un tipo que no puedo enseñar. "
+                    "Enseño PNG, JPG, GIF y WebP de hasta 7 MB.", "MIRA_FOTO", 415)
+    lugar.CAPTURAS.mkdir(parents=True, exist_ok=True)
+    sale = lugar.CAPTURAS / f"foto-{os.getpid()}-{time.monotonic_ns()}.jpg"
+    try:
+        hecho = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ENCOGE],
+            env={**os.environ, "ALPHA_FOTO": str(ruta), "ALPHA_SALE": str(sale), "ALPHA_LADO": str(int(lado))},
+            capture_output=True, timeout=60, creationflags=SIN_VENTANA)
+        datos = sale.read_bytes() if sale.is_file() else b""
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Fallo(f"No he podido preparar esa imagen ({type(exc).__name__}).", "MIRA_FOTO", 502) from exc
+    finally:
+        try:
+            sale.unlink()
+        except OSError:
+            pass
+    if hecho.returncode != 0 or not datos.startswith(JPEG):
+        raise Fallo("No he podido preparar esa imagen: no es de un tipo que Windows sepa abrir.",
+                    "MIRA_FOTO", 415)
+    return datos
+
+
 # ───── Una orden ──────────────────────────────────────────────────────────
 
 def ejecuta(orden: str, segundos: int = 60) -> str:

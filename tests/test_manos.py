@@ -124,8 +124,9 @@ class ArchivosTests(unittest.TestCase):
         ruta = self.casa / "Documents/informe.docx"
         with zipfile.ZipFile(ruta, "w") as paquete:
             paquete.writestr("word/document.xml",
-                             "<w:document><w:p><w:r><w:t>Caudal &amp; presión</w:t></w:r></w:p>"
-                             "<w:p><w:r><w:t>300 Pa</w:t></w:r></w:p></w:document>")
+                             '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                             "<w:body><w:p><w:r><w:t>Caudal &amp; presión</w:t></w:r></w:p>"
+                             "<w:p><w:r><w:t>300 Pa</w:t></w:r></w:p></w:body></w:document>")
         self.assertEqual(archivos.leer(str(ruta)), "Caudal & presión\n300 Pa")
 
     def test_what_it_cannot_read_it_says(self):

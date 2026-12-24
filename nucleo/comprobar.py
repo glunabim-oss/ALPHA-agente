@@ -88,6 +88,45 @@ def paquete():
     return True, "anthropic " + nube._sdk().__version__
 
 
+def _pdf_minimo(frase: str) -> bytes:
+    """Un PDF de una pagina con una frase, hecho a mano: para probar el lector sin depender de nada."""
+    dibujo = f"BT /F1 18 Tf 72 720 Td ({frase}) Tj ET".encode("ascii")
+    piezas = [b"<< /Type /Catalog /Pages 2 0 R >>",
+              b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+              b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+              b"/Resources << /Font << /F1 5 0 R >> >> >>",
+              b"<< /Length " + str(len(dibujo)).encode() + b" >>\nstream\n" + dibujo + b"\nendstream",
+              b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    cuerpo, sitios = b"%PDF-1.4\n", []
+    for n, pieza in enumerate(piezas, 1):
+        sitios.append(len(cuerpo))
+        cuerpo += str(n).encode() + b" 0 obj\n" + pieza + b"\nendobj\n"
+    tabla = len(cuerpo)
+    cuerpo += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % sitio for sitio in sitios)
+    return cuerpo + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + str(tabla).encode() + b"\n%%EOF\n"
+
+
+def lector():
+    """Que el lector de PDF esta y saca el texto de un PDF de verdad."""
+    from . import documentos
+    if not documentos.pdf_listo():
+        return False, "No esta instalado. Abre INICIAR_ALPHA.cmd con internet: lo instala solo."
+    lugar.CAPTURAS.mkdir(parents=True, exist_ok=True)
+    ruta = lugar.CAPTURAS / "prueba-lector.pdf"
+    try:
+        ruta.write_bytes(_pdf_minimo("ALPHA lee este PDF"))
+        leido = documentos.lee(ruta)
+    finally:
+        try:
+            ruta.unlink()
+        except OSError:
+            pass
+    if "ALPHA lee este PDF" not in leido:
+        return False, "Esta instalado pero no ha sacado el texto de un PDF de prueba."
+    import pypdf
+    return True, "pypdf " + pypdf.__version__
+
+
 def clave():
     if not nube.hay_clave():
         return False, "No hay clave. Abre ALPHA y pegala en la pantalla."
@@ -267,6 +306,7 @@ PASOS = (
     ("Equipo reconocido", equipo),
     ("Memoria de la grafica", tarjeta),
     ("Paquete de Claude", paquete),
+    ("Lector de PDF", lector),
     ("Clave de Claude", clave),
     ("Claude contesta", contesta),
     ("Claude usa herramientas", catalogo),
