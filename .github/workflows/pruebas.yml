@@ -35,10 +35,15 @@ jobs:
         run: node --test tests/*.test.js
       - name: El primer arranque instala el paquete en la carpeta de ALPHA
         shell: bash
+        # En un Python limpio, sin el paquete: como el PC de quien lo abre por primera vez.
         run: |
+          python -m venv "$RUNNER_TEMP/limpio"
+          LIMPIO="$RUNNER_TEMP/limpio/bin/python"
+          if [ -f "$RUNNER_TEMP/limpio/Scripts/python.exe" ]; then LIMPIO="$RUNNER_TEMP/limpio/Scripts/python.exe"; fi
           export LOCALAPPDATA="$RUNNER_TEMP/alpha-primera-vez"
-          python -E -s -B -m nucleo.prepara
-          python -E -s -B -c "from nucleo import nube, lugar; m = nube._sdk(); assert str(lugar.PAQUETES) in m.__file__, m.__file__; print('paquete', m.__version__, 'desde la carpeta de ALPHA')"
+          "$LIMPIO" -E -s -B -c "from nucleo import nube; assert not nube.paquete_listo(), 'el Python limpio ya traia el paquete'"
+          "$LIMPIO" -E -s -B -m nucleo.prepara
+          "$LIMPIO" -E -s -B -c "from nucleo import nube, lugar; m = nube._sdk(); assert str(lugar.PAQUETES) in m.__file__, m.__file__; print('paquete', m.__version__, 'desde la carpeta de ALPHA')"
       - name: La comprobacion no se cae donde no hay nada
         shell: bash
         run: |
