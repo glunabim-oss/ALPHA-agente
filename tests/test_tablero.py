@@ -233,7 +233,7 @@ class AccesosTests(Caso):
         self.assertEqual(tablero.recientes(), [])
         lugar.TABLERO.write_text('{"accesos": [1, 2], "archivos": {"a": 1}}', encoding="utf-8")
         self.assertEqual(tablero.recientes(), [])
-        self.assertEqual(set(tablero.vivo()), {"sistema", "pendientes", "accesos", "ventanas", "archivos"})
+        self.assertEqual(set(tablero.vivo()), {"sistema", "pendientes", "accesos", "ventanas", "archivos", "tiempo"})
 
     def test_the_tools_tell_the_panels_what_they_touched(self):
         (self.casa / "Documents").mkdir()

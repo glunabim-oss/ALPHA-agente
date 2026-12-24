@@ -14,7 +14,7 @@ import platform
 import sys
 import time
 
-from . import VERSION, herramientas, limpia, lugar, nube, pc, registro, tablero, tecla, ventana, vozpro
+from . import VERSION, herramientas, limpia, lugar, nube, pc, registro, tablero, tecla, tiempo, ventana, vozpro
 from .agente import Agente
 from .errores import Fallo
 
@@ -187,6 +187,18 @@ def paneles():
     return not falta, " · ".join(partes) + (f" · NO SE PUDO MEDIR: {', '.join(falta)}" if falta else "")
 
 
+def el_tiempo():
+    """El panel del tiempo. Solo pregunta si hay ciudad puesta, y la ciudad no va al informe."""
+    donde = tiempo.sitio()
+    if not donde:
+        return True, "sin ciudad puesta: no se le pide nada a nadie"
+    visto = tiempo.de_pronostico(tiempo.pronostico(donde["lat"], donde["lon"]))
+    if visto is None:
+        return False, "Open-Meteo ha contestado algo que no entiendo"
+    return True, (f"Open-Meteo contesta: {visto['grados']} grados, {visto['dice'] or 'sin descripcion'}"
+                  f" · {len(visto['dias'])} dias de pronostico")
+
+
 def llamada():
     puesta = tecla.pon(lambda: None)
     estado = tecla.estado()
@@ -264,6 +276,7 @@ PASOS = (
     ("Claude ve la pantalla", mira),
     ("Teclas de medios", teclas),
     ("Paneles de la ventana", paneles),
+    ("El tiempo", el_tiempo),
     ("Tecla de llamada", llamada),
     ("Ventana (navegador)", navegador),
     ("Oido instalado", oido_puesto),

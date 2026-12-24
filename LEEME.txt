@@ -121,6 +121,8 @@ la voz. Debajo sale lo último que ha dicho, y cuatro frases a un clic.
 
 A los lados, con la ventana ancha (1280 puntos o más; si la estrechas se
 pliegan y queda solo ella):
+- El tiempo: el de la ciudad que tú escribas, ahora y los próximos días. Sin
+  ciudad no pide nada. Con «quitar» la olvida. Datos de Open-Meteo.com.
 - Sistema: procesador, memoria, gráfica (si es NVIDIA), disco y red de este PC.
 - Pendientes: los avisos que le has pedido, el más cercano primero.
 - Accesos rápidos: lo que más le pides abrir. Un clic lo abre.
@@ -181,6 +183,10 @@ A Claude (Anthropic) va el texto de lo que dices y lo que ALPHA le enseña para
 contestarte: una captura de pantalla cuando le pides que mire, o un archivo
 cuando le pides que lo lea. Cuando pasa, en la pantalla sale marcado con una
 flecha. Si no quieres que algo salga, no se lo pidas con eso delante.
+El panel del tiempo, si le pones tu ciudad: el nombre que escribes y las
+coordenadas de esa ciudad van a Open-Meteo (open-meteo.com), un servicio
+gratuito para uso no comercial, sin cuenta ni clave. La ciudad no va a
+Claude. Sin ciudad puesta, ese panel no pide nada a nadie.
 
 CUÁNTO CUESTA
 -------------

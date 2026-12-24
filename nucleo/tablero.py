@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import avisos, lugar, maquina, pc
+from . import avisos, lugar, maquina, pc, tiempo
 from .errores import Fallo
 
 WINDOWS = sys.platform == "win32"
@@ -456,4 +456,4 @@ def vivo() -> dict:
     """Todo lo que pintan los paneles, de una vez."""
     return {"sistema": sistema(), "pendientes": _seguro(avisos.proximos) or [],
             "accesos": _seguro(accesos) or [], "ventanas": _seguro(ventanas),
-            "archivos": _seguro(recientes) or []}
+            "archivos": _seguro(recientes) or [], "tiempo": _seguro(tiempo.visto)}

@@ -1811,6 +1811,28 @@ test('Un clic en un acceso, en un archivo o en una tecla lo hace este PC, y un f
   assert.match(v.ids.aviso.textContent,/ya no está en la lista/);
 });
 
+test('El tiempo: buscar la ciudad, guardarla y quitarla pasan por el servidor, y un fallo se dice',async()=>{
+  const pedidos=[];
+  const con={...PANELES,tiempo:{lugar:'Madrid',espera:true}};
+  const v=await abre({tiempo_busca:c=>{pedidos.push(['busca',c]);if(c.ciudad==='sin red')throw Object.assign(new Error('No hay conexión con el servicio del tiempo.'),{codigo:'TIEMPO_SIN_RED'});
+                                       return {lugares:[{nombre:'Madrid',zona:'España',lat:40.42,lon:-3.7}]}},
+                      tiempo_pon:c=>{pedidos.push(['pon',c]);if(c.nombre==='roto')throw Object.assign(new Error('Ese sitio no vale.'),{codigo:'TIEMPO_SITIO'});return con},
+                      tiempo_quita:c=>{pedidos.push(['quita',c]);return PANELES}});
+  const hallado=await v.manos().tiempoBusca('madrid');
+  assert.deepEqual(JSON.parse(JSON.stringify(hallado)),{lugares:[{nombre:'Madrid',zona:'España',lat:40.42,lon:-3.7}]});
+  // Si la búsqueda falla, el fallo llega al panel, que es quien lo enseña junto a la casilla.
+  await assert.rejects(v.manos().tiempoBusca('sin red'),/No hay conexión/);
+  assert.equal(v.ids.aviso.hidden,true);
+  await v.manos().tiempoPon({nombre:'Madrid',lat:40.42,lon:-3.7});
+  assert.deepEqual(v.panel('pinta').at(-1).tiempo,{lugar:'Madrid',espera:true});
+  await v.manos().tiempoQuita();
+  assert.equal(v.panel('pinta').at(-1).tiempo,undefined);
+  assert.deepEqual(pedidos,[['busca',{ciudad:'madrid'}],['busca',{ciudad:'sin red'}],['pon',{nombre:'Madrid',lat:40.42,lon:-3.7}],['quita',{}]]);
+  await v.manos().tiempoPon({nombre:'roto',lat:1,lon:1});
+  assert.equal(v.ids.aviso.hidden,false);
+  assert.match(v.ids.aviso.textContent,/Ese sitio no vale/);
+});
+
 test('Una frase a un clic entra como si la hubieras escrito',async()=>{
   const v=await abre({turno:()=>[{t:'texto',d:'Las diez.'},FIN]});
   v.manos().di('¿Qué hora es?');

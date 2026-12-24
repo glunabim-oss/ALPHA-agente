@@ -78,12 +78,15 @@ header{
   gap:0 28px;padding:20px 44px 0;
 }
 .col{
-  min-height:0;overflow-y:auto;scrollbar-width:none;padding-bottom:20px;
-  display:flex;flex-direction:column;gap:16px;
+  min-height:0;overflow-y:auto;scrollbar-width:none;padding-bottom:26px;
+  display:flex;flex-direction:column;gap:12px;
+  /* Si la ventana es baja y no caben todos, el ultimo se desvanece: se ve que hay mas debajo. */
+  -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent);
+  mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent);
 }
 .col::-webkit-scrollbar{display:none}
 .panel{
-  position:relative;flex:none;border:1px solid var(--linea);padding:14px 20px 16px;
+  position:relative;flex:none;border:1px solid var(--linea);padding:12px 20px 13px;
   background:linear-gradient(180deg,rgba(10,40,60,.30),rgba(4,14,22,.18));
 }
 .panel[hidden]{display:none}
@@ -92,7 +95,7 @@ header{
 .panel::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
 .panel h3{
   font:500 10.5px var(--mono);letter-spacing:.3em;text-transform:uppercase;color:var(--luz);
-  margin-bottom:11px;display:flex;justify-content:space-between;gap:12px;
+  margin-bottom:9px;display:flex;justify-content:space-between;gap:12px;
 }
 .panel h3 i{font-style:normal;color:var(--tenue);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .panel ul{list-style:none}
@@ -122,7 +125,7 @@ header{
 .panel .mas:hover,.panel .mas:focus-visible{color:var(--luz);outline:none}
 
 /* el equipo, en vivo */
-.fila{display:flex;align-items:center;gap:12px;padding:5px 0}
+.fila{display:flex;align-items:center;gap:12px;padding:4px 0}
 .fila span{width:86px;font-size:12.5px;color:#cfe6f1;flex:none}
 .fila svg{flex:1;min-width:0;height:22px}
 .fila svg .area{fill:rgba(77,216,255,.10);stroke:none}
@@ -141,7 +144,7 @@ header{
 /* accesos */
 .teselas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tesela{
-  border:1px solid var(--linea);background:rgba(8,30,46,.5);padding:10px 6px 9px;text-align:center;
+  border:1px solid var(--linea);background:rgba(8,30,46,.5);padding:8px 6px 7px;text-align:center;
   cursor:pointer;color:inherit;font:inherit;min-width:0;transition:border-color .2s,box-shadow .2s,background .2s;
 }
 .tesela:hover,.tesela:focus-visible{border-color:rgba(77,216,255,.5);background:rgba(12,48,70,.6);box-shadow:0 0 22px rgba(77,216,255,.14);outline:none}
@@ -159,6 +162,44 @@ header{
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .callado{font-size:12.5px;line-height:1.5;color:var(--tenue)}
+.callado.cae{color:var(--aviso)}
+
+/* el tiempo */
+.dib{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;color:var(--luz)}
+.clima{display:flex;align-items:center;align-self:center;gap:8px;padding-left:18px;border-left:1px solid var(--linea)}
+.clima[hidden]{display:none}
+.reloj .clima b{font:300 19px var(--mono);letter-spacing:.04em}
+.reloj .clima span{font:400 12.5px var(--sans);letter-spacing:0;text-transform:none;color:#cfe6f1}
+.tiempo .hoy{display:flex;align-items:center;gap:12px}
+.tiempo .hoy .dib{width:32px;height:32px}
+.tiempo .hoy b{font:200 32px/1 var(--sans);color:var(--luz-clara)}
+.tiempo .hoy div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tiempo .hoy span{font-size:13.5px;color:var(--luz-clara)}
+.tiempo .hoy em{font:normal 10px var(--mono);letter-spacing:.08em;color:var(--tenue)}
+.panel .dias{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:9px}
+.panel .dias li{flex-direction:column;align-items:center;gap:2px;padding:5px 2px 6px;border:1px solid var(--linea)}
+.panel .dias li:first-child{border-top:1px solid var(--linea);padding-top:5px}
+.panel .dias li span{font:9.5px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--tenue)}
+.panel .dias li p{display:flex;gap:7px;align-items:baseline}
+.panel .dias li b{font:500 12.5px var(--mono)}
+.panel .dias li em{margin:0;font-size:10.5px}
+.panel .dias li.llueve .dib{color:var(--luz-clara)}
+.panel .dias li.llueve{border-color:rgba(77,216,255,.3)}
+.pie-tiempo{display:flex;align-items:center;gap:16px;margin-top:8px}
+.pie-tiempo .mas{margin-top:0;text-decoration:none}
+.pie-tiempo a.mas{margin-left:auto}
+.busca{display:flex;gap:6px;margin:10px 0 4px}
+.busca input{flex:1;min-width:0;padding:7px 9px;background:rgba(4,16,26,.6);border:1px solid var(--linea);
+  color:var(--texto);font:13px var(--sans);outline:none}
+.busca input:focus{border-color:var(--luz)}
+.busca button{padding:0 12px;background:transparent;border:1px solid rgba(77,216,255,.35);color:var(--luz);cursor:pointer;
+  font:10px var(--mono);letter-spacing:.18em;text-transform:uppercase}
+.busca button:hover:not(:disabled){background:rgba(77,216,255,.12)}
+.sitio{display:block;width:100%;margin-top:6px;padding:7px 9px;text-align:left;cursor:pointer;color:inherit;
+  background:rgba(10,40,60,.3);border:1px solid var(--linea)}
+.sitio:hover{border-color:var(--luz)}
+.sitio b{display:block;font:500 13px var(--sans);color:var(--luz-clara)}
+.sitio span{display:block;font-size:11.5px;color:var(--tenue);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* archivos */
 .arch li{cursor:pointer}

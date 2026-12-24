@@ -4,7 +4,7 @@
    las frases a un clic.
 
    No habla con el servidor: el puente le trae los datos y le presta las manos.
-     AlphaTablero.arranca({abre, tecla, ventanas, di})   una vez, al abrir
+     AlphaTablero.arranca({abre, tecla, ventanas, di, tiempoBusca, tiempoPon, tiempoQuita})   una vez, al abrir
      AlphaTablero.pinta(datos)        lo que mide el servidor, cada dos segundos
      AlphaTablero.sentidos(filas)     con que piensa, oye y habla
      AlphaTablero.orden(texto), .paso(p), .fin(ev), .tiempos(partes)   la orden en curso, paso a paso
@@ -191,6 +191,112 @@ function pinta(d){
   accesos(d.accesos || []);
   ventanas(d.ventanas || null);
   archivos(d.archivos || [], ahora);
+  tiempo(d.tiempo || null);
+}
+
+/* ---------- el tiempo ----------
+   Lo unico de los paneles que sale del PC: el nombre de la ciudad, y solo si la persona
+   la escribe. Hasta entonces no se pide nada: aqui solo esta la casilla para escribirla. */
+const NUBE = 'M7 15.5h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 8.6 3.5 3.5 0 0 0 7 15.5z';
+const DIBUJOS = {
+  sol:['M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z', 'M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8'],
+  luna:['M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'],
+  nubes:['M7 18.5h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 11.6 3.5 3.5 0 0 0 7 18.5z'],
+  claros:['M9.2 7.6A3.6 3.6 0 0 1 15.9 9.1', 'M12.5 2.2v1.7M6.6 4.6l1.2 1.2M18.4 4.6l-1.2 1.2',
+          'M8 19.5h9a3.6 3.6 0 0 0 .6-7.15A5.4 5.4 0 0 0 7.3 13.3 3.1 3.1 0 0 0 8 19.5z'],
+  niebla:['M4 8h16M7 12h13M4 16h14M8 20h8'],
+  lluvia:[NUBE, 'M8.5 18l-1 3M12.5 18l-1 3M16.5 18l-1 3'],
+  nieve:[NUBE, 'M8 18.6v.01M12 20.6v.01M16 18.6v.01M10 22v.01M14 22v.01'],
+  tormenta:[NUBE, 'M13 16.5l-2.5 3h3L11.5 23'],
+};
+function dibujo(tipo){
+  const s = document.createElementNS(NS, 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'dib'); s.setAttribute('aria-hidden', 'true');
+  for(const d of DIBUJOS[tipo] || DIBUJOS.nubes){ const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); }
+  return s;
+}
+const SIN_CIUDAD = () => ({abierto:false, lugares:null, dice:'', busca:false, texto:''});
+let clima = SIN_CIUDAD();                     // la casilla de la ciudad: abierta o no, y lo que ha encontrado
+const repinta_tiempo = () => tiempo((datos && datos.tiempo) || null);
+function que_dia(fecha){                      // '2026-12-25' -> «hoy», o el dia de la semana
+  const [a, m, d] = String(fecha).split('-').map(Number), hoy = new Date();
+  if(a === hoy.getFullYear() && m === hoy.getMonth() + 1 && d === hoy.getDate()) return 'hoy';
+  return new Date(a, m - 1, d).toLocaleDateString('es-ES', {weekday:'short'}).replace('.', '');
+}
+async function busca_ciudad(texto){
+  const ciudad = String(texto || '').replace(/\s+/g, ' ').trim();
+  if(ciudad.length < 2 || clima.busca) return;
+  Object.assign(clima, {busca:true, dice:'', lugares:null, texto:ciudad});
+  repinta_tiempo();
+  try{
+    const r = await manos.tiempoBusca(ciudad);
+    clima.lugares = (r && r.lugares) || [];
+    if(!clima.lugares.length) clima.dice = 'No encuentro ninguna ciudad que se llame así.';
+  }catch(e){ clima.dice = (e && e.message) || 'No he podido buscarla.'; }
+  clima.busca = false;
+  repinta_tiempo();
+}
+function casilla(t){                          // escribir la ciudad, y elegir entre las que se llaman asi
+  const f = crea('form', 'busca'), campo = crea('input'), ir = boton('', 'Buscar esa ciudad');
+  campo.type = 'text'; campo.maxLength = 60; campo.placeholder = 'tu ciudad'; campo.autocomplete = 'off';
+  campo.spellcheck = false; campo.value = clima.texto; campo.setAttribute('aria-label', 'Tu ciudad');
+  ir.type = 'submit'; ir.textContent = clima.busca ? 'buscando…' : 'buscar'; ir.disabled = clima.busca;
+  f.append(campo, ir);
+  f.onsubmit = e => { e.preventDefault(); busca_ciudad(campo.value); };
+  const partes = [crea('p', 'callado', 'Dime tu ciudad y te enseño el tiempo que hace. Su nombre viaja a Open-Meteo, un servicio de internet; a Claude no.'), f];
+  if(clima.dice) partes.push(crea('p', 'callado cae', clima.dice));
+  for(const l of clima.lugares || []){
+    const b = boton('sitio', 'Usar ' + l.nombre);
+    b.append(crea('b', '', l.nombre), crea('span', '', l.zona || ''));
+    b.onclick = () => { clima = SIN_CIUDAD(); manos.tiempoPon({nombre:l.nombre, lat:l.lat, lon:l.lon}); };
+    partes.push(b);
+  }
+  if(t){
+    const no = boton('mas', 'Dejar la ciudad como está');
+    no.textContent = 'cancelar';
+    no.onclick = () => { clima = SIN_CIUDAD(); repinta_tiempo(); };
+    partes.push(no);
+  }
+  return partes;
+}
+function tiempo(t){
+  const arriba = $('clima'), hay = !!t && typeof t.grados === 'number';
+  arriba.hidden = !hay;
+  if(hay && cambia('clima', [t.lugar, t.grados, t.dice, t.dibujo])){
+    arriba.replaceChildren(dibujo(t.dibujo), crea('b', '', t.grados + '°'), crea('span', '', t.dice || ''));
+    arriba.title = 'El tiempo en ' + t.lugar + ' · datos de Open-Meteo.com';
+  }
+  if(!cambia('tiempo', [t, clima])) return;
+  $('tiempoDonde').textContent = t ? t.lugar : 'sin ciudad';
+  if(!t || clima.abierto){ $('tiempo').replaceChildren(...casilla(t)); return; }
+  const partes = [];
+  if(!hay) partes.push(crea('p', 'callado' + (t.fallo ? ' cae' : ''), t.fallo || 'Preguntando qué tiempo hace en ' + t.lugar + '…'));
+  else {
+    const hoy = crea('div', 'hoy'), dicho = crea('div'), dias = crea('ul', 'dias');
+    const mas = [typeof t.siente === 'number' ? 'sensación ' + t.siente + '°' : '', typeof t.viento === 'number' ? 'viento ' + t.viento + ' km/h' : ''];
+    dicho.append(crea('span', '', t.dice || 'ahora'), crea('em', '', mas.filter(Boolean).join(' · ')));
+    hoy.append(dibujo(t.dibujo), crea('b', '', t.grados + '°'), dicho);
+    if(t.cuando){ const d = new Date(t.cuando*1000); hoy.title = 'Leído a las ' + dos(d.getHours()) + ':' + dos(d.getMinutes()); }
+    for(const d of t.dias || []){
+      // Maxima y minima a la vista; el resto (que tiempo hara y cuanta lluvia), al pasar el raton.
+      const li = crea('li', typeof d.lluvia === 'number' && d.lluvia >= 40 ? 'llueve' : ''), grados = crea('p');
+      li.title = [d.dice, 'máxima ' + d.max + '°', 'mínima ' + d.min + '°', typeof d.lluvia === 'number' ? 'lluvia ' + d.lluvia + ' %' : ''].filter(Boolean).join(' · ');
+      grados.append(crea('b', '', d.max + '°'), crea('em', '', d.min + '°'));
+      li.append(crea('span', '', que_dia(d.fecha)), dibujo(d.dibujo), grados);
+      dias.append(li);
+    }
+    partes.push(hoy, dias);
+  }
+  const pie = crea('p', 'pie-tiempo'), otra = boton('mas', 'Poner otra ciudad'), fuera = boton('mas', 'Quitar la ciudad: no se vuelve a pedir nada');
+  const fuente = crea('a', 'mas', 'Open-Meteo.com');
+  otra.textContent = 'cambiar'; otra.onclick = () => { clima = {...SIN_CIUDAD(), abierto:true}; repinta_tiempo(); };
+  fuera.textContent = 'quitar'; fuera.onclick = () => { clima = SIN_CIUDAD(); manos.tiempoQuita(); };
+  // La licencia de los datos pide decir de quien son, con enlace, junto a donde se ensenan.
+  fuente.href = 'https://open-meteo.com/'; fuente.target = '_blank'; fuente.rel = 'noopener noreferrer';
+  fuente.title = 'Datos del tiempo de Open-Meteo.com (CC BY 4.0)';
+  pie.append(otra, fuera, fuente);
+  partes.push(pie);
+  $('tiempo').replaceChildren(...partes);
 }
 
 /* ---------- con que piensa, oye y habla ---------- */
@@ -348,5 +454,5 @@ function arranca(m){
 const visible = () => !document.hidden && $('izq').offsetParent !== null;
 
 return Object.freeze({arranca, pinta, sentidos, orden, paso, fin, tiempos, mes, micro, visible,
-                      _:{tasa, hace, cita, inicial, tipo, parte, gigas, miles}});
+                      _:{tasa, hace, cita, inicial, tipo, parte, gigas, miles, que_dia}});
 })();

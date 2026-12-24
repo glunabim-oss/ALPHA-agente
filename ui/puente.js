@@ -1356,6 +1356,10 @@ const MANOS={
   ventanas:async ver=>{try{AlphaTablero.pinta(await dame('tablero_ventanas',{ver}))}catch(e){fallo(e)}},
   // Una frase a un clic entra como si la hubieras escrito.
   di:frase=>{$('dicho').value=frase;$('barra').onsubmit({preventDefault(){}})},
+  // El tiempo: lo unico de los paneles que sale del PC, y solo cuando escribes tu ciudad.
+  tiempoBusca:ciudad=>dame('tiempo_busca',{ciudad}),
+  tiempoPon:async sitio=>{try{AlphaTablero.pinta(await dame('tiempo_pon',sitio))}catch(e){fallo(e)}},
+  tiempoQuita:async()=>{try{AlphaTablero.pinta(await dame('tiempo_quita'))}catch(e){fallo(e)}},
 };
 async function arranca(){
   AlphaTablero.arranca(MANOS);

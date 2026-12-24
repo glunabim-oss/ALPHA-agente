@@ -2,15 +2,17 @@
 import json
 import re
 import threading
+import time
 import unittest
 from unittest import mock
 from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 
-from nucleo import agente, avisos, lugar, nube, pc, servidor, tablero
+from nucleo import agente, avisos, lugar, nube, pc, servidor, tablero, tiempo
 from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
+from tests.test_tiempo import REAL
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -285,7 +287,8 @@ class PanelesTests(Caso):
         avisos.pon("Llamar al proveedor", en_minutos=30)
         codigo, visto = self.dice("tablero")
         self.assertEqual(codigo, 200)
-        self.assertEqual(set(visto), {"sistema", "pendientes", "accesos", "ventanas", "archivos"})
+        self.assertEqual(set(visto), {"sistema", "pendientes", "accesos", "ventanas", "archivos", "tiempo"})
+        self.assertIsNone(visto["tiempo"], "sin ciudad puesta no hay tiempo, ni se pide")
         self.assertEqual(visto["pendientes"][0]["texto"], "Llamar al proveedor")
         self.assertIn("mem", visto["sistema"])
 
@@ -325,6 +328,57 @@ class PanelesTests(Caso):
             self.assertEqual(self.dice("tablero")[1]["ventanas"], {"ver": False})
             visto = self.dice("tablero_ventanas", {"ver": True})[1]["ventanas"]
             self.assertEqual((visto["delante"], visto["otras"], visto["cuantas"]), ("Excel", ["Bloc"], 2))
+
+    def test_the_weather_needs_the_key_and_refuses_nonsense(self):
+        self.abre()
+        for ruta in ("tiempo_busca", "tiempo_pon", "tiempo_quita"):
+            codigo, _, crudo = self.pide("/api/" + ruta, llave=False)
+            self.assertEqual((codigo, json.loads(crudo)["codigo"]), (403, "SIN_LLAVE"), ruta)
+        for ruta, dato, codigo in (("tiempo_busca", {"ciudad": "a"}, "TIEMPO_CIUDAD"), ("tiempo_busca", {}, "TIEMPO_CIUDAD"),
+                                   ("tiempo_pon", {"nombre": "Madrid", "lat": "norte", "lon": 1}, "TIEMPO_SITIO"),
+                                   ("tiempo_pon", {}, "TIEMPO_SITIO")):
+            self.assertEqual((self.dice(ruta, dato)[0], self.dice(ruta, dato)[1]["codigo"]), (400, codigo), dato)
+        self.assertNotIn("tiempo", lugar.ajustes())
+
+    def test_a_city_is_searched_set_shown_and_forgotten(self):
+        self.abre()
+        hallado = {"results": [{"name": "Madrid", "admin1": "Comunidad de Madrid", "country": "España",
+                                "latitude": 40.4165, "longitude": -3.70256}]}
+        with mock.patch.object(tiempo, "_pide", return_value=hallado) as pedido:
+            codigo, visto = self.dice("tiempo_busca", {"ciudad": "madrid"})
+        self.assertEqual(pedido.call_args.args[1]["name"], "madrid")
+        self.assertEqual((codigo, visto), (200, {"lugares": [
+            {"nombre": "Madrid", "zona": "Comunidad de Madrid · España", "lat": 40.42, "lon": -3.7}]}))
+        with mock.patch.object(tiempo, "pronostico", return_value=REAL):
+            codigo, visto = self.dice("tiempo_pon", visto["lugares"][0])
+            self.assertEqual((codigo, visto["tiempo"]["lugar"]), (200, "Madrid"))
+            for _ in range(200):
+                visto = self.dice("tablero")[1]["tiempo"]
+                if "grados" in visto:
+                    break
+                time.sleep(0.01)
+        self.assertEqual((visto["grados"], visto["dice"], len(visto["dias"])), (8, "despejado", 4))
+        codigo, visto = self.dice("tiempo_quita")
+        self.assertEqual((codigo, visto["tiempo"]), (200, None))
+        self.assertIsNone(lugar.ajustes()["tiempo"])
+
+    def test_a_search_that_fails_says_why(self):
+        self.abre()
+        with mock.patch.object(tiempo, "_pide", side_effect=Fallo("No hay conexión con el servicio del tiempo. Comprueba internet.",
+                                                                 "TIEMPO_SIN_RED", 503)):
+            codigo, visto = self.dice("tiempo_busca", {"ciudad": "madrid"})
+        self.assertEqual((codigo, visto["codigo"]), (503, "TIEMPO_SIN_RED"))
+        self.assertIn("No hay conexión", visto["error"])
+
+    def test_the_city_stays_out_of_claude(self):
+        self.abre(respuesta([{"type": "text", "text": "Hola."}]))
+        tiempo.pon("Villanueva del Trabuco", 37.03, -4.34)
+        with mock.patch.object(tiempo, "pronostico", return_value=REAL):
+            self.assertEqual(self.dice("tablero")[1]["tiempo"]["lugar"], "Villanueva del Trabuco")
+            self.turno(dato={"texto": "hola"})
+        enviado = json.dumps(self.red.pedidos, ensure_ascii=False)
+        self.assertNotIn("Trabuco", enviado)
+        self.assertNotIn("37.03", enviado)
 
     def test_the_window_titles_stay_in_this_pc(self):
         # Se ensenan en la ventana y nada mas: ni van a Claude ni se guardan en el registro de turnos.

@@ -17,7 +17,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, avisos, conectores, fluida, habilidades, instala, lugar, maquina, nube, registro, tablero, tecla, vozpro
+from . import (VERSION, avisos, conectores, fluida, habilidades, instala, lugar, maquina, nube, registro, tablero,
+               tecla, tiempo, vozpro)
 from .agente import Agente
 from .errores import Fallo
 from .habla import Hablador
@@ -401,6 +402,15 @@ class Puerta(BaseHTTPRequestHandler):
             self._responde(_json(tablero.vivo()))
         elif ruta == "sonido":
             self._responde(_json({"dice": tablero.tecla(str(dato.get("accion") or ""))}))
+        elif ruta == "tiempo_busca":
+            # Lo unico de los paneles que sale del PC, y solo cuando la persona escribe su ciudad.
+            self._responde(_json({"lugares": tiempo.busca(dato.get("ciudad"))}))
+        elif ruta == "tiempo_pon":
+            tiempo.pon(dato.get("nombre"), dato.get("lat"), dato.get("lon"))
+            self._responde(_json(tablero.vivo()))
+        elif ruta == "tiempo_quita":
+            tiempo.quita()
+            self._responde(_json(tablero.vivo()))
         elif ruta == "pulso":
             a.pulso = time.monotonic()
             llamada = a.llamada.is_set()
