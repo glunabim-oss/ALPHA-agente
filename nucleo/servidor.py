@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, avisos, lugar, nube, registro, tecla
+from . import VERSION, avisos, conectores, habilidades, lugar, nube, registro, tecla
 from .agente import Agente
 from .errores import Fallo
 from .habla import Hablador
@@ -135,7 +135,7 @@ class Alpha:
 
     def agente(self) -> Agente:
         if self._agente is None:
-            self._agente = Agente()
+            self._agente = Agente(extra=conectores.herramientas)
         return self._agente
 
     def guarda(self, audio: bytes) -> int:
@@ -159,7 +159,9 @@ class Alpha:
                "modelo": agente.modelo, "esfuerzo": agente.esfuerzo,
                "modelos": [{"id": m, "nombre": nube.NOMBRES[m]} for m in nube.PRECIOS],
                "gasto": nube.gasto(), "tecla": tecla.estado(),
-               "internet": agente.internet, "ocupada": agente.cerrojo.locked()}
+               "internet": agente.internet, "ocupada": agente.cerrojo.locked(),
+               "conectores": conectores.ACTIVOS.estado(),
+               "habilidades": sorted(habilidades.todas())}
         out.update(self.sentidos.estado())
         return out
 

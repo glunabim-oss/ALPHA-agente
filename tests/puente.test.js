@@ -416,6 +416,18 @@ test('Mientras la voz carga al abrir lo dice, y lo quita cuando está lista',asy
   assert.equal(v.ids.aviso.hidden,true,'el aviso de carga se quedó puesto');
 });
 
+test('Un conector que no arranca se dice, con su motivo, y el resto se cuenta',async()=>{
+  const con={...ESTADO,habilidades:['buenos-dias','crear-habilidad'],conectores:[
+    {nombre:'archivos',estado:'listo',herramientas:14,porque:''},
+    {nombre:'correo',estado:'fallo',herramientas:0,porque:'MCPError: Connection closed'}]};
+  const v=await abre({estado:()=>con});
+  await new Promise(r=>setTimeout(r,10));
+  assert.match(v.ids.aviso.textContent,/conector «correo» no ha arrancado \(MCPError: Connection closed\)/);
+  const leido=JSON.stringify(v.cara.filter(c=>c[0]==='lecturas').at(-1)[1]);
+  assert.match(leido,/"conectores","v":"1 de 2 · 14 herramientas"/);
+  assert.match(leido,/"habilidades","v":"2"/);
+});
+
 test('Sin la llave de la ventana no llama a nada y dice cómo abrirla',async()=>{
   const v=await abre({},{llave:''});
   assert.equal(v.llamadas.length,0);

@@ -55,10 +55,51 @@ silencio y la conversación ya era larga, empieza una nueva: recuerda lo
 último que hablasteis y lo que le pediste recordar, pero no el detalle de
 antes. En la pantalla sale "conversación nueva" cuando pasa.
 
+SU CARÁCTER
+-----------
+ALPHA tiene un carácter, y es tuyo. Para cambiarlo, pídeselo hablando: "háblame
+de usted", "sé más seca", "ten más humor", "vuelve a ser como al principio".
+También puedes editarlo a mano: es un archivo de texto normal, en
+%LOCALAPPDATA%\GELA\ALPHA\agente\personalidad.txt
+El carácter cambia cómo habla. No cambia sus reglas: sigue sin decir que hizo
+algo que no hizo, y sigue pidiéndote permiso para lo que no se deshace.
+
+HABILIDADES
+-----------
+Una habilidad es una tarea que ALPHA sabe hacer siempre igual. Trae dos: el
+parte de la mañana ("buenos días") y la de aprender habilidades nuevas. Para
+enseñarle una, díselo: "aprende a prepararme el informe de los lunes". Te
+pregunta lo que le falte y la guarda. Están en
+%LOCALAPPDATA%\GELA\ALPHA\agente\habilidades
+cada una en su carpeta con un archivo SKILL.md, que es el formato estándar de
+las "Agent Skills": una que encuentres publicada se copia ahí y funciona.
+
+CONECTORES (MCP)
+----------------
+MCP es el estándar con el que otros programas le dan herramientas a un
+asistente: archivos, calendario, correo, GitHub, bases de datos, navegador...
+Para conectar uno, crea el archivo
+%LOCALAPPDATA%\GELA\ALPHA\agente\mcp.json
+con el mismo formato que usa la aplicación de escritorio de Claude:
+
+  {"mcpServers": {
+     "archivos": {"command": "npx",
+                  "args": ["-y", "@modelcontextprotocol/server-filesystem",
+                           "C:\\Proyectos"]}
+  }}
+
+y vuelve a abrir ALPHA. La primera vez instala el cliente de conectores.
+- Muchos conectores se lanzan con "npx" y necesitan tener Node.js instalado.
+- Lo que un conector puede CAMBIAR te pide permiso en pantalla, enseñándote
+  exactamente qué va a mandar. Lo que solo lee, no pregunta. Si te fías del
+  todo de un conector, añade "confiar": true a su entrada.
+- Lo que devuelve un conector viaja a Claude, como un archivo que ALPHA lee.
+- Si uno no arranca, ALPHA lo dice con el motivo y sigue con lo demás.
+
 DÓNDE GUARDA SUS COSAS
 ----------------------
-En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti y los
-avisos. También un registro de los últimos 300 turnos (turnos.jsonl): lo
+En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti, los
+avisos, su carácter, tus habilidades y tus conectores. También un registro de los últimos 300 turnos (turnos.jsonl): lo
 que entendió, lo que contestó y cuánto tardó cada parte. Sirve para saber
 por qué algo va lento o mal, no sale de tu PC, y COMPROBAR.cmd enseña los
 últimos. Borrar esa carpeta la deja como recién instalada.

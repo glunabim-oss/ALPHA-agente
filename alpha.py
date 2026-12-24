@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-from nucleo import VERSION, limpia, lugar, pc, tecla, ventana
+from nucleo import VERSION, conectores, limpia, lugar, pc, personalidad, tecla, ventana
 from nucleo.servidor import Alpha, Servidor
 
 SIN_VENTANA = 150          # segundos sin noticias de la ventana para darla por cerrada
@@ -22,6 +22,9 @@ def main() -> int:
     viejos = limpia.huerfanos()
     if viejos:
         print(f"He cerrado {viejos} motor(es) de voz que quedaron abiertos de antes.")
+    personalidad.siembra()                        # deja a la vista el archivo del caracter
+    # Los conectores (MCP) arrancan aparte: uno lento no retrasa la ventana.
+    threading.Thread(target=conectores.ACTIVOS.arranca, daemon=True, name="alpha-mcp").start()
     alpha = Alpha()
     servidor = Servidor(alpha)
     threading.Thread(target=servidor.serve_forever, daemon=True, name="alpha-servidor").start()
@@ -53,6 +56,10 @@ def main() -> int:
     tecla.quita()
     try:
         alpha.sentidos.cierra()
+    except Exception:                             # noqa: BLE001
+        pass
+    try:
+        conectores.ACTIVOS.cierra()
     except Exception:                             # noqa: BLE001
         pass
     servidor.shutdown()

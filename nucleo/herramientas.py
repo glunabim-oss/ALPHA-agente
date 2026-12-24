@@ -13,7 +13,7 @@ import base64
 from dataclasses import dataclass
 from typing import Callable
 
-from . import archivos, avisos, memoria, pc
+from . import archivos, avisos, habilidades, memoria, pc, personalidad
 
 
 @dataclass(frozen=True)
@@ -26,8 +26,12 @@ class Herramienta:
     obligado: tuple = ()
     permiso: bool = False           # si espera a que tu lo apruebes
     sale: bool = False              # si manda algo tuyo a Claude (se avisa)
+    crudo: dict | None = None       # el esquema ya hecho (lo traen las de los conectores)
+    detalle: Callable[[dict], str] | None = None   # lo que se ensena al pedir permiso
 
     def esquema(self) -> dict:
+        if self.crudo is not None:
+            return dict(self.crudo)
         return {"name": self.nombre, "description": self.para,
                 "input_schema": {"type": "object", "properties": self.pide,
                                  "required": list(self.obligado),
@@ -153,6 +157,43 @@ CATALOGO = (
         lambda a: pc.ejecuta(a.get("orden", "")),
         lambda a: _corta(a.get("para_que") or "ejecutar una orden", 60), ("orden", "para_que"),
         permiso=True),
+    Herramienta(
+        "habilidad",
+        "Carga las instrucciones de una de tus habilidades (la lista está en tus "
+        "instrucciones). Hazlo antes de empezar una tarea que una habilidad cubra, y síguelas. "
+        "Con `archivo` lees uno de los archivos que acompañan a esa habilidad.",
+        {"nombre": {**TEXTO, "description": "El nombre de la habilidad."},
+         "archivo": {**TEXTO, "description": "Opcional: un archivo de esa habilidad."}},
+        lambda a: habilidades.carga(a.get("nombre", ""), a.get("archivo") or ""),
+        lambda a: "habilidad · " + _corta(a.get("nombre")), ("nombre",)),
+    Herramienta(
+        "guardar_habilidad",
+        "Guarda una habilidad nueva, o reemplaza una del usuario con el mismo nombre: "
+        "instrucciones para una tarea que él quiere que sepas hacer siempre igual. Úsala solo "
+        "cuando él te pida aprender algo; carga antes la habilidad `crear-habilidad`, que dice "
+        "cómo escribirla.",
+        {"nombre": {**TEXTO, "description": "En minúsculas y con guiones, como informe-semanal."},
+         "descripcion": {**TEXTO, "description": "Una frase: qué hace y cuándo usarla."},
+         "instrucciones": {**TEXTO, "description": "Los pasos, escritos para leerlos sin haber estado aquí."}},
+        lambda a: habilidades.guarda(a.get("nombre", ""), a.get("descripcion", ""),
+                                     a.get("instrucciones", "")),
+        lambda a: "aprender · " + _corta(a.get("nombre")), ("nombre", "descripcion", "instrucciones")),
+    Herramienta(
+        "borrar_habilidad", "Borra una habilidad del usuario. Solo cuando él lo pida.",
+        {"nombre": TEXTO},
+        lambda a: habilidades.borra(a.get("nombre", "")),
+        lambda a: "olvidar la habilidad · " + _corta(a.get("nombre")), ("nombre",)),
+    Herramienta(
+        "cambiar_caracter",
+        "Reescribe tu carácter: cómo eres y cómo le hablas (el tono, el trato de tú o de "
+        "usted, el humor, cuánto te extiendes). Úsala solo cuando el usuario te pida ser de "
+        "otra manera. Escribe el carácter ENTERO en segunda persona («Eres…»), conservando "
+        "lo que no te ha pedido cambiar. Con `de_fabrica` vuelves al original.",
+        {"caracter": {**TEXTO, "description": "El carácter completo, en unas frases."},
+         "de_fabrica": {"type": "boolean", "description": "Volver al carácter original."}},
+        lambda a: (personalidad.de_fabrica() if a.get("de_fabrica")
+                   else personalidad.cambia(a.get("caracter", ""))),
+        lambda a: "carácter · " + ("el de fábrica" if a.get("de_fabrica") else "cambiado")),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.

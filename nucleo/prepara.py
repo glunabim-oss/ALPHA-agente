@@ -6,8 +6,23 @@ from . import nube
 from .errores import Fallo
 
 
+def conectores_listos() -> None:
+    """El cliente de MCP, solo si has configurado algun conector. Si falla, ALPHA abre igual."""
+    from . import conectores
+    if not conectores.configurados() or conectores.paquete_listo():
+        return
+    print("Instalando el cliente de conectores (MCP). Es una sola vez...", flush=True)
+    try:
+        conectores.instala()
+        print("Listo: conectores.", flush=True)
+    except Fallo as fallo:
+        print(f"No se ha podido instalar: {fallo} [{fallo.code}]. ALPHA abre sin conectores.",
+              flush=True)
+
+
 def main() -> int:
     if nube.paquete_listo():
+        conectores_listos()
         return 0
     print("Instalando el paquete de Claude. Es una sola vez y necesita internet...", flush=True)
     try:
@@ -25,6 +40,7 @@ def main() -> int:
         print(f"No se ha podido lanzar la instalacion ({type(exc).__name__}).", flush=True)
         return 1
     print(f"Listo: paquete de Claude {hecho['version']}.", flush=True)
+    conectores_listos()
     return 0
 
 

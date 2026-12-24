@@ -99,7 +99,16 @@ function lecturas(){
     {t:'oído',v:(NOMBRE_OIDO[estado.oido.cual]||'—')+donde(estado.oido.donde)},
     {t:'voz',v:estado.voz.instalada?'natural'+donde(estado.voz.donde):'de Windows'},
     {t:'internet',v:estado.internet?'sí':'no'},
+    ...extras(),
   ]);
+}
+// Lo que se le ha añadido: habilidades y conectores (MCP). Solo si hay.
+function extras(){
+  const mas=[], con=estado.conectores||[], listos=con.filter(c=>c.estado==='listo');
+  if((estado.habilidades||[]).length)mas.push({t:'habilidades',v:String(estado.habilidades.length)});
+  if(con.length)mas.push({t:'conectores',v:listos.length+' de '+con.length+' · '
+    +listos.reduce((n,c)=>n+c.herramientas,0)+' herramientas'});
+  return mas;
 }
 const NOMBRE_OIDO={small:'pequeño',medium:'mediano','large-v3':'grande'};
 const donde=d=>d==='cuda'?' · gráfica':d==='cpu'?' · procesador':'';
@@ -129,7 +138,10 @@ function lentitud(){
     aviso('La voz natural ha fallado y he hablado con la de Windows. Motivo: '+estado.voz.porque,true);
     return;
   }
-  if(estado.voz.instalada&&estado.voz.donde==='cpu')
+  const roto=(estado.conectores||[]).find(c=>c.estado==='fallo');
+  if(roto)
+    msg='El conector «'+roto.nombre+'» no ha arrancado ('+roto.porque+'). El error del programa está en la ventana negra de ALPHA. El resto funciona.';
+  else if(estado.voz.instalada&&estado.voz.donde==='cpu')
     msg='La voz natural está funcionando con el procesador y no con la gráfica: cada frase tarda mucho. Cierra ALPHA y ejecuta ACTIVAR_VOZ_NATURAL.cmd.';
   else if(estado.oido.listo&&estado.oido.donde==='cpu')
     msg='El oído está funcionando con el procesador y no con la gráfica: tarda en entenderte. Cierra ALPHA y ejecuta ACTIVAR_GRAFICA.cmd.';

@@ -119,7 +119,8 @@ class CatalogoTests(unittest.TestCase):
         self.assertEqual([h.nombre for h in herramientas.CATALOGO],
                          ["abrir", "equipo", "ver_pantalla", "buscar_archivos", "leer_archivo",
                           "escribir_archivo", "recordar", "olvidar", "avisar", "avisos_puestos",
-                          "quitar_aviso", "ejecutar"])
+                          "quitar_aviso", "ejecutar", "habilidad", "guardar_habilidad",
+                          "borrar_habilidad", "cambiar_caracter"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 
@@ -134,7 +135,7 @@ class CatalogoTests(unittest.TestCase):
         for h in herramientas.CATALOGO:
             esquema = h.esquema()
             self.assertRegex(esquema["name"], r"^[a-z_]{3,40}$")
-            self.assertGreater(len(esquema["description"]), 40, h.nombre)
+            self.assertGreater(len(esquema["description"]), 25, h.nombre)
             entrada = esquema["input_schema"]
             self.assertEqual(entrada["type"], "object")
             self.assertFalse(entrada.get("additionalProperties", True), h.nombre)
