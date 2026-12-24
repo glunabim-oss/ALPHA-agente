@@ -2110,7 +2110,9 @@ test('El botón «correo» pide la cuenta: la manda una vez, no deja la contrase
   assert.match(caja.textContent,/contraseña de aplicación/);
   assert.match(caja.textContent,/myaccount\.google\.com\/apppasswords/);
   assert.match(caja.textContent,/ningún correo sale sin tu clic/);
-  assert.match(caja.textContent,/Outlook y Hotmail todavía no/);
+  assert.match(caja.textContent,/Las cuentas @outlook y @hotmail todavía no/);
+  assert.match(caja.textContent,/Da igual con qué programa lo leas \(Outlook/);
+  assert.match(caja.textContent,/vale la contraseña de ese buzón/);
   const [direccion,clave,nombre,entra,sale]=campos(caja);
   assert.deepEqual([direccion.type,clave.type,nombre.type],['email','password','text']);
   assert.equal(clave.autocomplete,'off');
@@ -2143,8 +2145,14 @@ test('Para un correo que ALPHA no conoce pide los dos servidores, y si no entra 
     direccion.value=conocida;direccion.oninput();
     assert.equal(entra.hidden,true,conocida);
   }
+  const hostinger=caja.children.find(k=>k.tag==='button'&&k.textContent==='mi correo es de Hostinger');
+  assert.equal(hostinger.hidden,true,'con un correo conocido no se ofrece Hostinger');
   direccion.value=' ana@empresa.test ';direccion.oninput();
-  assert.deepEqual([entra.hidden,sale.hidden],[false,false]);
+  assert.deepEqual([entra.hidden,sale.hidden,hostinger.hidden],[false,false,false]);
+  // Quien tiene su dominio en Hostinger no escribe servidores: un clic los pone, y no envía nada.
+  hostinger.onclick();
+  assert.deepEqual([entra.value,sale.value],['imap.hostinger.com','smtp.hostinger.com']);
+  assert.equal(v.llamo('correo_pon').length,0);
   clave.value='mala';entra.value='imap.empresa.test';sale.value='smtp.empresa.test:587';
   const boton=caja.children.find(k=>k.tag==='button'&&k.textContent==='entrar y guardar');
   await caja.onsubmit({preventDefault(){}});

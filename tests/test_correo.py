@@ -105,6 +105,7 @@ class CuentaTests(Caso):
         for direccion in ("ana@hotmail.com", "ana@outlook.es", "ana@live.com", "ana@msn.com"):
             dicho = self.falla("CORREO_MICROSOFT", correo.pon, direccion, CLAVE)
             self.assertIn("Microsoft exige su propio inicio de sesión", dicho)
+            self.assertIn("que lees con el programa Outlook, pon esa dirección: sí vale", dicho)
         self.assertEqual(self.s.pedidas, [])
         self.assertIsNone(correo.cuenta())
 
@@ -123,6 +124,32 @@ class CuentaTests(Caso):
         self.assertEqual(correo.cuenta()["smtp"], ("smtp.prueba.test", 2465, "starttls"))
         for malo in ("imap", "http://", "imap.prueba.test:99999", "imap prueba.test", "ima;p.prueba.test"):
             self.falla("CORREO_SERVIDOR", correo.pon, "ana@prueba.test", CLAVE, "", malo, "smtp.prueba.test")
+
+    def test_a_mailbox_hosted_at_hostinger_is_known_by_its_servers_whatever_the_domain(self):
+        self.buzon.usuario = self.salida.usuario = "ana@estudio-clima.test"
+        hecho = correo.pon("ana@estudio-clima.test", CLAVE, "Ana Ruiz", "imap.hostinger.com", "smtp.hostinger.com")
+        self.assertEqual(hecho, {"puesta": True, "direccion": "ana@estudio-clima.test", "proveedor": "Hostinger"})
+        self.assertEqual(self.s.pedidas[-2:], [("imap", "imap.hostinger.com", 993), ("smtp", "smtp.hostinger.com", 465, "ssl")])
+        guardado = correo.cuenta()
+        self.assertEqual((guardado["usuario"], guardado["copia"]), ("ana@estudio-clima.test", True))
+        self.assertEqual(correo.comprueba(), "entra a leer y a enviar · Hostinger")
+        # Si por el 465 no hay manera de llegar, se prueba el 587, que es lo que Hostinger dice de hacer.
+        self.s.falla_manera = {"ssl"}
+        correo.pon("ana@estudio-clima.test", CLAVE, "Ana Ruiz", "imap.hostinger.com", "smtp.hostinger.com")
+        self.assertEqual(self.s.pedidas[-2:], [("smtp", "smtp.hostinger.com", 465, "ssl"),
+                                              ("smtp", "smtp.hostinger.com", 587, "starttls")])
+        self.assertEqual(correo.cuenta()["smtp"], ("smtp.hostinger.com", 587, "starttls"))
+        # Un puerto dicho a mano se respeta: no se prueba otro.
+        self.s.falla_manera = set()
+        correo.pon("ana@estudio-clima.test", CLAVE, "Ana Ruiz", "imap.hostinger.com", "smtp.hostinger.com:465")
+        self.assertEqual(self.s.pedidas[-1], ("smtp", "smtp.hostinger.com", 465, "ssl"))
+        # Con la clave mala dice cuál es la que vale allí, y un servidor que solo se le parece no es Hostinger.
+        dicho = self.falla("CORREO_CLAVE", correo.pon, "ana@estudio-clima.test", "otra", "", "imap.hostinger.com", "smtp.hostinger.com")
+        self.assertIn("En Hostinger es la contraseña del buzón", dicho)
+        self.assertIn("verificación en dos pasos", dicho)
+        dicho = self.falla("CORREO_CLAVE", correo.pon, "ana@estudio-clima.test", "otra", "", "imap.nohostinger.com", "smtp.x.test")
+        self.assertNotIn("Hostinger", dicho)
+        self.assertIn("suele ser la contraseña de ese buzón", dicho)
 
     def test_a_wrong_password_saves_nothing_and_says_what_kind_of_password_it_needs(self):
         self.buzon.usuario = "ana@gmail.com"

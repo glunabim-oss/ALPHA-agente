@@ -71,6 +71,15 @@ ICLOUD = {"nombre": "iCloud", "imap": ("imap.mail.me.com", 993), "smtp": ("smtp.
                    "se genera en los ajustes de seguridad de tu cuenta de Apple."}
 DOMINIOS = {"gmail.com": GMAIL, "googlemail.com": GMAIL, "ymail.com": YAHOO, "rocketmail.com": YAHOO,
             "icloud.com": ICLOUD, "me.com": ICLOUD, "mac.com": ICLOUD}
+# Quien aloja correo de dominios ajenos: el dominio de la direccion no dice nada, se le reconoce
+# por el servidor. Hostinger: imap.hostinger.com:993 y smtp.hostinger.com:465 (o 587), con la
+# direccion entera y la contrasena del buzon (docs.hostinger.com/emails/setup-devices).
+ALOJADOS = {"hostinger.com": {
+    "nombre": "Hostinger",
+    "ayuda": "En Hostinger es la contraseña del buzón, la misma con la que entras al correo por la web. Si ese "
+             "buzón tiene la verificación en dos pasos, hace falta una contraseña de aplicación de Hostinger."}}
+PROPIO = ("Si es un correo de empresa o de dominio propio, suele ser la contraseña de ese buzón; si tiene "
+          "verificación en dos pasos, hace falta una contraseña de aplicación.")
 # Microsoft ya no deja entrar con usuario y contrasena a programas de fuera: exige su inicio de sesion.
 MICROSOFT = ("outlook", "hotmail", "live", "msn")
 DIRECCION = re.compile(r"[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
@@ -188,9 +197,11 @@ def estado() -> dict:
 def _proveedor(dominio: str):
     marca = dominio.split(".")[0]
     if marca in MICROSOFT:
-        raise Fallo("Las cuentas de Outlook y Hotmail ya no dejan entrar con contraseña a programas como ALPHA: "
-                    "Microsoft exige su propio inicio de sesión, que ALPHA todavía no tiene. De momento el correo "
-                    "funciona con Gmail, Yahoo, iCloud y los correos de empresa con IMAP.", "CORREO_MICROSOFT", 422)
+        raise Fallo("Las cuentas @outlook, @hotmail y @live ya no dejan entrar con contraseña a programas como "
+                    "ALPHA: Microsoft exige su propio inicio de sesión, que ALPHA todavía no tiene. De momento el "
+                    "correo funciona con Gmail, Yahoo, iCloud, Hostinger y los correos de empresa con IMAP. Si lo "
+                    "tuyo es un correo de otro sitio que lees con el programa Outlook, pon esa dirección: sí vale.",
+                    "CORREO_MICROSOFT", 422)
     return YAHOO if marca == "yahoo" else DOMINIOS.get(dominio)
 
 
@@ -221,7 +232,7 @@ def pon(direccion, clave, nombre="", imap="", smtp="") -> dict:
     previo = _proveedor(dominio)
     clave = str(clave or "").strip()
     if not clave:
-        raise Fallo("Falta la contraseña de aplicación.", "CORREO_CLAVE", 422)
+        raise Fallo("Falta la contraseña del correo.", "CORREO_CLAVE", 422)
     if len(clave) > 300:
         raise Fallo("Esa contraseña es demasiado larga para serlo.", "CORREO_CLAVE", 422)
     if previo is None:
@@ -230,12 +241,24 @@ def pon(direccion, clave, nombre="", imap="", smtp="") -> dict:
                         "salida (SMTP): los da quien lleve ese correo.", "CORREO_SERVIDOR", 422)
         entrada = _puerta(imap, 993, "de entrada")
         sitio, puerto = _puerta(smtp, 465, "de salida")
-        previo = {"nombre": dominio, "imap": entrada, "smtp": (sitio, puerto, ""), "ayuda": ""}
+        aloja = next((dato for cola, dato in ALOJADOS.items() if entrada[0].endswith("." + cola)), None)
+        previo = {"nombre": aloja["nombre"] if aloja else dominio, "imap": entrada, "smtp": (sitio, puerto, ""),
+                  "ayuda": aloja["ayuda"] if aloja else PROPIO,
+                  "sin_puerto": not re.search(r":\d+/?$", str(smtp).strip())}
     entrada, salida = previo["imap"], previo["smtp"]
-    # Las dos maneras de cifrar la salida: desde el principio (465) o al empezar (587). Con otro
-    # puerto se prueban las dos, primero la que falla antes si no es la suya.
-    maneras = ([salida[2]] if salida[2] else ["ssl"] if salida[1] == 465
-               else ["starttls"] if salida[1] in (25, 587, 2525) else ["ssl", "starttls"])
+    # Las dos maneras de cifrar la salida: desde el principio (465) o al empezar (587). Sin puerto
+    # dicho se prueba la primera y, si no hay manera de llegar, la segunda; con un puerto que no es
+    # de los de siempre, las dos en ese puerto.
+    if salida[2]:
+        maneras = [(salida[1], salida[2])]
+    elif previo.get("sin_puerto"):
+        maneras = [(465, "ssl"), (587, "starttls")]
+    elif salida[1] == 465:
+        maneras = [(465, "ssl")]
+    elif salida[1] in (25, 587, 2525):
+        maneras = [(salida[1], "starttls")]
+    else:
+        maneras = [(salida[1], "ssl"), (salida[1], "starttls")]
     local = direccion.rsplit("@", 1)[0]
     usuarios = [local, direccion] if previo.get("corto") else [direccion]
     # Las contrasenas de aplicacion se ensenan en grupos separados por espacios, que no cuentan.
@@ -257,10 +280,10 @@ def pon(direccion, clave, nombre="", imap="", smtp="") -> dict:
             break
     if not usuario:
         raise Fallo(str(ultima) + (" " + previo["ayuda"] if previo.get("ayuda") else ""), "CORREO_CLAVE", 401)
-    for i, manera in enumerate(maneras):
+    for i, (puerto, manera) in enumerate(maneras):
         try:
-            with _smtp((salida[0], salida[1], manera), direccion, clave):
-                salida = (salida[0], salida[1], manera)
+            with _smtp((salida[0], puerto, manera), direccion, clave):
+                salida = (salida[0], puerto, manera)
             break
         except Fallo as exc:
             if exc.code in ("CORREO_RED", "CORREO_SIN_CIFRAR") and i + 1 < len(maneras):
@@ -1210,5 +1233,5 @@ def comprueba() -> str:
         _abre(buzon, {"crudo": "INBOX", "lee": "Bandeja de entrada"})
     with _smtp(datos["smtp"], datos["direccion"], _clave(datos)):
         pass
-    conocido = str(datos.get("proveedor") or "") in ("Gmail", "Yahoo", "iCloud")
+    conocido = str(datos.get("proveedor") or "") in ("Gmail", "Yahoo", "iCloud", "Hostinger")
     return "entra a leer y a enviar · " + (datos["proveedor"] if conocido else "servidor propio")

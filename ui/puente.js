@@ -419,29 +419,35 @@ function pideCorreo(){
     return;
   }
   fuerte.textContent='Pon tu correo.';
-  texto.append(fuerte,' ALPHA lo leerá y te preparará respuestas; ningún correo sale sin tu clic. No vale la contraseña '
-    +'de siempre: hace falta una «contraseña de aplicación». En Gmail se crea en myaccount.google.com/apppasswords, '
-    +'con la verificación en dos pasos activada. Se guarda cifrada en este PC y solo viaja a tu servidor de correo. '
-    +'Funciona con Gmail, Yahoo, iCloud y correos de empresa con IMAP; con Outlook y Hotmail todavía no.');
+  texto.append(fuerte,' ALPHA lo leerá y te preparará respuestas; ningún correo sale sin tu clic. Da igual con qué '
+    +'programa lo leas (Outlook, el móvil, la web): ALPHA habla con el servidor de tu correo. Con un correo de tu '
+    +'dominio o de tu empresa (Hostinger y parecidos) vale la contraseña de ese buzón. Con Gmail, Yahoo e iCloud no vale '
+    +'la de siempre: hace falta una «contraseña de aplicación» (en Gmail, myaccount.google.com/apppasswords, con la '
+    +'verificación en dos pasos activada). Se guarda cifrada en este PC y solo viaja a tu servidor de correo. '
+    +'Las cuentas @outlook y @hotmail todavía no.');
   const campo=(tipo,pista,nombre)=>{
     const c=document.createElement('input');
     c.type=tipo;c.placeholder=pista;c.autocomplete='off';c.spellcheck=false;c.setAttribute('aria-label',nombre);
     return c;
   };
   const direccion=campo('email','tu dirección de correo','Dirección de correo');
-  const clave=campo('password','contraseña de aplicación','Contraseña de aplicación');
+  const clave=campo('password','contraseña del correo, o la de aplicación','Contraseña del correo');
   const nombre=campo('text','tu nombre, para firmar','Tu nombre');
   const entra=campo('text','servidor de entrada (IMAP), p. ej. imap.tuempresa.com','Servidor de entrada');
   const sale=campo('text','servidor de salida (SMTP), p. ej. smtp.tuempresa.com','Servidor de salida');
-  // Los dos servidores solo hacen falta si el correo no es de los que ALPHA ya conoce.
+  // Los dos servidores solo hacen falta si el correo no es de los que ALPHA ya conoce. Quien tiene su
+  // dominio en Hostinger no tiene por qué saberse los nombres: un botón los pone.
+  const hostinger=document.createElement('button');
+  hostinger.type='button';hostinger.textContent='mi correo es de Hostinger';
+  hostinger.onclick=()=>{entra.value='imap.hostinger.com';sale.value='smtp.hostinger.com';clave.focus()};
   const servidores=()=>{
     const propio=direccion.value.includes('@')&&!CORREOS_SABIDOS.test(direccion.value.trim());
-    entra.hidden=sale.hidden=!propio;
+    entra.hidden=sale.hidden=hostinger.hidden=!propio;
   };
   direccion.oninput=servidores;servidores();
   const boton=document.createElement('button');
   boton.type='submit';boton.textContent='entrar y guardar';
-  caja.append(texto,direccion,clave,nombre,entra,sale,boton,deja);
+  caja.append(texto,direccion,clave,nombre,hostinger,entra,sale,boton,deja);
   caja.onsubmit=async e=>{
     e.preventDefault();
     boton.disabled=true;boton.textContent='entrando…';

@@ -222,17 +222,21 @@ desde entonces puedes pedirle: «¿qué correo nuevo tengo?», «busca el correo
 de Juan sobre las mediciones», «léeme el segundo», «guarda el adjunto»,
 «contéstale que el jueves me va bien» o «mándale a Luis el informe».
 
-Para ponerlo hace falta una CONTRASEÑA DE APLICACIÓN, no la tuya de siempre:
-es una clave aparte que el correo te da para un programa y que puedes anular
-cuando quieras sin cambiar tu contraseña.
-- Gmail: activa la verificación en dos pasos y créala en
-  myaccount.google.com/apppasswords (son 16 letras). Pégala en el botón
-  "correo" junto a tu dirección.
-- Yahoo e iCloud: igual, con su contraseña de aplicación.
-- El correo de tu empresa o de tu dominio: te pedirá además el servidor de
+Da igual con qué programa leas tu correo (Outlook, el móvil, la web): ALPHA
+habla con el servidor donde está el buzón, no con ese programa.
+- Un correo de tu dominio en Hostinger: escribe tu dirección, pulsa "mi
+  correo es de Hostinger" y pon la contraseña del buzón, la misma con la que
+  entras al correo por la web. Si ese buzón tiene la verificación en dos
+  pasos, hace falta una contraseña de aplicación de Hostinger.
+- El correo de tu empresa o de otro dominio: te pedirá el servidor de
   entrada (IMAP) y el de salida (SMTP); te los da quien lleve el correo.
-- Outlook, Hotmail y Live todavía no: Microsoft exige su propio inicio de
-  sesión y ALPHA aún no lo tiene.
+- Gmail, Yahoo e iCloud: no vale la contraseña de siempre, hace falta una
+  CONTRASEÑA DE APLICACIÓN: una clave aparte que el correo te da para un
+  programa y que puedes anular cuando quieras. En Gmail, activa la
+  verificación en dos pasos y créala en myaccount.google.com/apppasswords
+  (son 16 letras).
+- Las cuentas @outlook, @hotmail y @live todavía no: Microsoft exige su
+  propio inicio de sesión y ALPHA aún no lo tiene.
 Antes de guardar nada ALPHA entra de verdad a leer y a enviar: si la clave no
 vale, lo dice y no guarda nada.
 
@@ -261,8 +265,8 @@ las 9 dime qué correo nuevo tengo»), pero no enviar nada.
 En el modo "fluida" hace falta también la clave de Claude para leer correo.
 
 Sin probar con una cuenta de verdad: está comprobado contra servidores de
-correo de prueba, no contra Gmail, Yahoo ni iCloud. Si al poner la cuenta
-algo falla, COMPROBAR.cmd dice si entra o no.
+correo de prueba, no contra Hostinger, Gmail, Yahoo ni iCloud. Si al poner
+la cuenta algo falla, COMPROBAR.cmd dice si entra o no.
 
 ENCARGOS APARTE
 ---------------
@@ -412,8 +416,8 @@ DÓNDE GUARDA SUS COSAS
 ----------------------
 En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti, los
 avisos, las rutinas, su carácter, tus habilidades y tus conectores. También
-la cuenta de correo (correo.json), con su contraseña de aplicación cifrada
-por Windows para tu usuario: copiada a otro PC no sirve. También
+la cuenta de correo (correo.json), con su contraseña cifrada por Windows
+para tu usuario: copiada a otro PC no sirve. También
 el diario de
 lo hablado (diario.jsonl): lo que le dijiste y lo que contestó, para
 acordarse otro día; borrar ese archivo lo vacía. Y un registro de los
