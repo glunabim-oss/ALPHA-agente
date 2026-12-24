@@ -132,6 +132,8 @@ pliegan y queda solo ella):
   se enseñan aquí: no van a Claude, ni a internet, ni se guardan. Con
   «ocultar» deja de mirarlas, y se acuerda la próxima vez.
 - Ahora: la orden en curso, paso a paso, y en qué se fue el tiempo.
+- Encargos: lo que está haciendo aparte (sale solo cuando hay alguno), por
+  dónde va cada uno y un botón para pararlo.
 - Sentidos: con qué piensa, oye y habla.
 - Últimos archivos: los que ha abierto, leído o escrito. Un clic los abre.
 - Sonido: las teclas de música y volumen del teclado, y cuánto entra por el
@@ -170,6 +172,22 @@ QUÉ SABE HACER
 - Recordar lo que le digas de ti, de una conversación a otra.
 - Avisarte a una hora o dentro de un rato.
 - Ejecutar una orden en el PC, solo si la apruebas en la pantalla.
+
+ENCARGOS APARTE
+---------------
+Un trabajo largo (leer y resumir varios archivos, investigar algo a fondo en
+internet, redactar un documento) ALPHA lo hace aparte: te dice que se pone
+con ello, sigues hablándole de otra cosa, y te avisa en voz alta cuando
+acaba. Pídeselo tal cual: «resume los informes de la carpeta tal y déjamelo
+en un archivo». Lo ves en el panel «Encargos», y lo paras con su botón o
+diciendo «para el encargo».
+
+Como nadie lo está mirando, un encargo solo puede buscar y leer tus
+archivos, buscar en internet y dejar archivos nuevos en Documentos\ALPHA.
+No puede abrir programas, ejecutar órdenes, mirar la pantalla ni cambiar lo
+que ALPHA sabe de ti. Hace dos a la vez como mucho, cada uno con un máximo
+de 30 pasos y de 1 dólar de gasto; al llegar se para y te lo dice.
+Si cierras ALPHA, lo que estuviera a medias se pierde.
 
 QUÉ SALE DE TU PC
 -----------------

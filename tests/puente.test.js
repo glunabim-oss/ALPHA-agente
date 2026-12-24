@@ -111,7 +111,7 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
           ver:()=>({...caja.__.ver()}),llamo:r=>llamadas.filter(c=>c[0]===r)};
 }
 const wav=()=>new Blob(['RIFF'],{type:'audio/wav'});
-const PANELES={sistema:{cpu:23},pendientes:[],accesos:[{nombre:'Descargas',clase:'carpeta'}],ventanas:null,archivos:[]};
+const PANELES={sistema:{cpu:23},pendientes:[],accesos:[{nombre:'Descargas',clase:'carpeta'}],ventanas:null,archivos:[],encargos:[]};
 const FIN={t:'fin',usd:0.01,mes:1.51,segundos:1.2};
 
 test('Al abrir enseña el modelo, el gasto y la tecla, y no pide la clave si ya está',async()=>{
@@ -356,6 +356,49 @@ test('Un aviso que salta se ve y se dice en voz alta',async()=>{
   await new Promise(r=>setTimeout(r,20));
   assert.deepEqual(v.lineas(),[['hace','aviso'],['dice','Llamar a Hidrotec']]);
   assert.deepEqual(dichos,['Aviso. Llamar a Hidrotec']);
+});
+
+test('Un encargo que acaba se ve y se dice en voz alta, y si falló lo dice',async()=>{
+  const dichos=[];
+  const acabados=[{n:1,titulo:'Resumir informes',como:'hecho',dice:'El resumen está en Documentos, ALPHA.'},
+                  {n:2,titulo:'Buscar normativa',como:'fallo',dice:'No hay conexión con Claude.'}];
+  const v=await abre({pulso:()=>({llamada:false,avisos:[],encargos:acabados.splice(0)}),
+                      di:c=>{dichos.push(c.texto);return wav()}});
+  const pintadas=v.llamo('tablero').length;
+  await v.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,30));
+  assert.deepEqual(v.lineas(),[['hace','encargo · Resumir informes'],['dice','El resumen está en Documentos, ALPHA.'],
+                               ['hace','encargo · Buscar normativa · falló'],['dice','No hay conexión con Claude.']]);
+  assert.deepEqual(dichos,['He terminado un encargo: Resumir informes. El resumen está en Documentos, ALPHA.',
+                           'No he podido terminar un encargo: Buscar normativa. No hay conexión con Claude.']);
+  assert.ok(v.llamo('tablero').length>pintadas,'el panel de encargos se refresca al momento');
+  await v.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,10));
+  assert.equal(dichos.length,2,'no lo repite');
+});
+
+test('En plena conversación fluida, el encargo que acaba lo cuenta quien está hablando',async()=>{
+  const acabados=[{n:1,titulo:'Resumir informes',como:'hecho',dice:'El resumen está en Documentos, ALPHA.'}];
+  const {v,a}=await hablando({pulso:()=>({llamada:false,avisos:[],encargos:acabados.splice(0)})});
+  await v.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,20));
+  assert.equal(a.sesion.dichos.length,1);
+  assert.match(a.sesion.dichos[0],/^\[Nota de ALPHA, no de la persona: He terminado un encargo: Resumir informes\. El resumen está en Documentos, ALPHA\. Cuéntaselo/);
+  assert.equal(v.llamo('di').length,0,'no habla encima con otra voz');
+  assert.deepEqual(v.lineas().slice(-2),[['hace','encargo · Resumir informes'],['dice','El resumen está en Documentos, ALPHA.']]);
+});
+
+test('Desde el panel se para un encargo en marcha y se lee lo que sacó uno terminado',async()=>{
+  const pedidos=[];
+  const v=await abre({encargo_para:c=>{pedidos.push(c);if(c.n===9)throw Object.assign(new Error('No hay ningún encargo con ese número.'),{codigo:'ENCARGO_NADA'});
+                                       return {...PANELES,encargos:[{n:1,titulo:'Resumir',como:'parado',paso:'',pasos:2,usd:0.01,segundos:40,dice:'Lo has parado.'}]}}});
+  await v.manos().encargoPara(1);
+  assert.deepEqual(pedidos,[{n:1}]);
+  assert.equal(v.panel('pinta').at(-1).encargos[0].como,'parado');
+  v.manos().encargoVer({n:1,titulo:'Resumir informes',dice:'El resumen está en Documentos, ALPHA.'});
+  assert.deepEqual(v.lineas().slice(-2),[['hace','encargo · Resumir informes'],['dice','El resumen está en Documentos, ALPHA.']]);
+  await v.manos().encargoPara(9);
+  assert.match(v.ids.aviso.textContent,/No hay ningún encargo/);
 });
 
 test('Un aviso sin voz natural, o con la voz rota, se dice con la de Windows',async()=>{

@@ -1316,7 +1316,22 @@ $('salir').onclick=async()=>{
   pon('reposo');
 };
 
-// ───── La tecla y los avisos ─────────────────────
+// ───── La tecla, los avisos y los encargos que acaban ─────────────────────
+// Lo que ALPHA dice sin que le pregunten. Con la voz natural si está; si no está o
+// falla, con la de Windows: un aviso mudo no avisa.
+function anuncia(dicho){
+  callada=false;
+  pista=pista.then(async()=>{
+    let audio=null;
+    if(estado.voz.instalada){
+      try{audio=await (await pide('di',{texto:dicho})).blob()}catch(e){}
+    }
+    if(callada)return;
+    if(audio)await suena(audio);else await vozSistema(dicho);
+  }).then(()=>{if(!viva&&!ocupada)pon('reposo')});
+}
+const ACABO={hecho:'He terminado un encargo: ',medias:'Un encargo se ha quedado a medias: ',
+             tope:'He parado un encargo por el tope de gasto: ',fallo:'No he podido terminar un encargo: '};
 async function late(){
   if(cerrada)return;
   let d;
@@ -1324,19 +1339,16 @@ async function late(){
   for(const a of d.avisos||[]){
     di('aviso'+(a.tarde?' · era para '+a.tarde:''),'hace');
     di(a.texto,'dice');
-    if(!ocupada){
-      callada=false;
-      const dicho='Aviso. '+a.texto;
-      // Con la voz natural si está; si no está o falla, con la de Windows. Un aviso mudo no avisa.
-      pista=pista.then(async()=>{
-        let audio=null;
-        if(estado.voz.instalada){
-          try{audio=await (await pide('di',{texto:dicho})).blob()}catch(e){}
-        }
-        if(callada)return;
-        if(audio)await suena(audio);else await vozSistema(dicho);
-      }).then(()=>{if(!viva&&!ocupada)pon('reposo')});
-    }
+    if(!ocupada)anuncia('Aviso. '+a.texto);
+  }
+  for(const e of d.encargos||[]){
+    di('encargo · '+e.titulo+(e.como==='hecho'?'':' · '+(e.como==='fallo'?'falló':'a medias')),'hace');
+    di(e.dice,'dice');
+    const dicho=(ACABO[e.como]||ACABO.hecho)+e.titulo+'. '+e.dice;
+    // En plena conversación fluida lo cuenta quien está hablando; si no, la voz de ALPHA.
+    if(sesion){try{sesion.sendUserMessage('[Nota de ALPHA, no de la persona: '+dicho+' Cuéntaselo en una o dos frases.]')}catch(err){}}
+    else if(!ocupada)anuncia(dicho);
+    vigila();
   }
   if(d.llamada&&!viva)conversa();
   else if(d.llamada&&sesion)callaYa();                // con la conversación abierta, la tecla de llamada la calla
@@ -1360,6 +1372,9 @@ const MANOS={
   tiempoBusca:ciudad=>dame('tiempo_busca',{ciudad}),
   tiempoPon:async sitio=>{try{AlphaTablero.pinta(await dame('tiempo_pon',sitio))}catch(e){fallo(e)}},
   tiempoQuita:async()=>{try{AlphaTablero.pinta(await dame('tiempo_quita'))}catch(e){fallo(e)}},
+  // Los encargos aparte: parar uno en marcha, o leer lo que sacó uno terminado.
+  encargoPara:async n=>{try{AlphaTablero.pinta(await dame('encargo_para',{n}))}catch(e){fallo(e)}},
+  encargoVer:e=>{di('encargo · '+e.titulo,'hace');di(e.dice,'dice')},
 };
 async function arranca(){
   AlphaTablero.arranca(MANOS);

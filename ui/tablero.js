@@ -4,7 +4,8 @@
    las frases a un clic.
 
    No habla con el servidor: el puente le trae los datos y le presta las manos.
-     AlphaTablero.arranca({abre, tecla, ventanas, di, tiempoBusca, tiempoPon, tiempoQuita})   una vez, al abrir
+     AlphaTablero.arranca({abre, tecla, ventanas, di, tiempoBusca, tiempoPon, tiempoQuita,
+                           encargoPara, encargoVer})                                      una vez, al abrir
      AlphaTablero.pinta(datos)        lo que mide el servidor, cada dos segundos
      AlphaTablero.sentidos(filas)     con que piensa, oye y habla
      AlphaTablero.orden(texto), .paso(p), .fin(ev), .tiempos(partes)   la orden en curso, paso a paso
@@ -192,6 +193,40 @@ function pinta(d){
   ventanas(d.ventanas || null);
   archivos(d.archivos || [], ahora);
   tiempo(d.tiempo || null);
+  encargos(d.encargos || []);
+}
+
+/* ---------- encargos aparte ----------
+   Lo que ALPHA esta haciendo en segundo plano mientras se habla con ella. El panel
+   solo existe si hay alguno: en marcha (con por donde va y un boton para pararlo)
+   o terminado (con lo que saco, a un clic). */
+const COMO = {marcha:'en marcha', hecho:'hecho', medias:'a medias', parado:'parado', tope:'tope de gasto', fallo:'falló'};
+const rato = s => s < 90 ? Math.round(s) + ' s' : Math.round(s/60) + ' min';
+function encargos(lista){
+  $('pEncargos').hidden = !lista.length;
+  // El tiempo de uno en marcha se repinta cada diez segundos, no cada dos: el boton de parar no baila.
+  if(!cambia('encargos', lista.map(e => [e.n, e.como, e.paso, e.pasos, e.como === 'marcha' ? Math.floor(e.segundos/10) : 0]))) return;
+  const vivos = lista.filter(e => e.como === 'marcha').length;
+  $('nEncargos').textContent = vivos ? vivos + ' en marcha' : 'terminados';
+  $('encargos').replaceChildren(...lista.map(e => {
+    const li = crea('li', 'encargo ' + e.como), va = crea('div', 'va'), b = boton('mas', '');
+    const marca = e.como === 'marcha' ? ['ya', '●'] : e.como === 'hecho' ? ['ok', '✓'] : ['mal', '✕'];
+    const cuenta = [COMO[e.como] || e.como, rato(e.segundos)];
+    if(e.usd >= 0.005) cuenta.push(coma(e.usd, 2) + ' $');
+    li.title = 'Encargo ' + e.n + ' · ' + e.pasos + (e.pasos === 1 ? ' paso' : ' pasos');
+    li.append(crea('span', marca[0], marca[1]), crea('span', 'que', e.titulo), crea('em', '', cuenta.join(' · ')));
+    if(e.como === 'marcha'){
+      b.textContent = 'parar'; b.title = 'Parar este encargo';
+      b.onclick = () => manos.encargoPara(e.n);
+      va.append(crea('span', '', e.paso || 'empezando'), b);
+    } else {
+      b.textContent = 'ver'; b.title = 'Ver lo que sacó';
+      b.onclick = () => manos.encargoVer({n:e.n, titulo:e.titulo, dice:e.dice});
+      va.append(crea('span', '', e.dice), b);
+    }
+    li.append(va);
+    return li;
+  }));
 }
 
 /* ---------- el tiempo ----------

@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, avisos, conectores, fluida, habilidades, instala, lugar, maquina, nube, registro, tablero,
+from . import (VERSION, avisos, conectores, encargos, fluida, habilidades, instala, lugar, maquina, nube, registro, tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
 from .errores import Fallo
@@ -184,6 +184,8 @@ class Alpha:
         self.salir = threading.Event()
         self.pulso = 0.0
         self.hablador = None
+        # Los encargos aparte trabajan con la clave, el modelo y los conectores de este agente.
+        encargos.conecta(self.agente)
 
     def agente(self) -> Agente:
         if self._agente is None:
@@ -418,7 +420,11 @@ class Puerta(BaseHTTPRequestHandler):
             tocan = avisos.vencidos()
             for aviso in tocan:
                 a.agente().anota(f"[Saltó un aviso y ya se lo has dicho: {aviso['texto']}]")
-            self._responde(_json({"llamada": llamada, "avisos": tocan}))
+            hechos = encargos.acabados()
+            for hecho in hechos:
+                a.agente().anota(f"[El encargo {hecho['n']} «{hecho['titulo']}» ha acabado "
+                                 f"({encargos.COMO[hecho['como']]}) y ALPHA ya se lo ha dicho: {hecho['dice'][:340]}]")
+            self._responde(_json({"llamada": llamada, "avisos": tocan, "encargos": hechos}))
         elif ruta == "calla":
             if a.hablador is not None:
                 a.hablador.calla()
@@ -459,7 +465,11 @@ class Puerta(BaseHTTPRequestHandler):
             finally:
                 a.agente().cerrojo.release()
             self._responde(_json({"nueva": True}))
+        elif ruta == "encargo_para":
+            encargos.para(dato.get("n"))
+            self._responde(_json(tablero.vivo()))
         elif ruta == "salir":
+            encargos.cierra()                      # que nada siga gastando con ALPHA cerrada
             self._responde(_json({"adios": True}))
             a.salir.set()
         else:

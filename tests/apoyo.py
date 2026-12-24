@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from nucleo import lugar, tiempo
+from nucleo import encargos, lugar, tiempo
 
 
 def _http():
@@ -39,6 +39,12 @@ def casa_de_prueba(caso):
         parche = mock.patch.object(lugar, nombre, valor)
         parche.start()
         caso.addCleanup(parche.stop)
+    # Los encargos aparte: los de otra prueba no cuentan, y al acabar esta se paran los suyos.
+    for nombre, valor in (("TODOS", []), ("_NUMERO", [0]), ("_PRINCIPAL", [None])):
+        parche = mock.patch.object(encargos, nombre, valor)
+        parche.start()
+        caso.addCleanup(parche.stop)
+    caso.addCleanup(encargos.cierra)
     # El tiempo: lo que se tenga leido es de otra prueba, y ninguna sale a internet por descuido.
     for nombre, valor in (("ESTADO", tiempo._Estado()), ("_pide", mock.Mock(side_effect=AssertionError(
             "una prueba ha intentado salir a internet a por el tiempo")))):

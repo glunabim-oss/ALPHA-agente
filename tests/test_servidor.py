@@ -9,7 +9,7 @@ from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 
-from nucleo import agente, avisos, lugar, nube, pc, servidor, tablero, tiempo
+from nucleo import agente, avisos, encargos, lugar, nube, pc, servidor, tablero, tiempo
 from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
 from tests.test_tiempo import REAL
@@ -287,7 +287,8 @@ class PanelesTests(Caso):
         avisos.pon("Llamar al proveedor", en_minutos=30)
         codigo, visto = self.dice("tablero")
         self.assertEqual(codigo, 200)
-        self.assertEqual(set(visto), {"sistema", "pendientes", "accesos", "ventanas", "archivos", "tiempo"})
+        self.assertEqual(set(visto), {"sistema", "pendientes", "accesos", "ventanas", "archivos", "tiempo", "encargos"})
+        self.assertEqual(visto["encargos"], [])
         self.assertIsNone(visto["tiempo"], "sin ciudad puesta no hay tiempo, ni se pide")
         self.assertEqual(visto["pendientes"][0]["texto"], "Llamar al proveedor")
         self.assertIn("mem", visto["sistema"])
@@ -328,6 +329,61 @@ class PanelesTests(Caso):
             self.assertEqual(self.dice("tablero")[1]["ventanas"], {"ver": False})
             visto = self.dice("tablero_ventanas", {"ver": True})[1]["ventanas"]
             self.assertEqual((visto["delante"], visto["otras"], visto["cuantas"]), ("Excel", ["Bloc"], 2))
+
+    def test_an_errand_runs_apart_is_seen_in_the_panels_and_announced_once(self):
+        encarga = {"type": "tool_use", "id": "toolu_e", "name": "encargar",
+                   "input": {"encargo": "Resume los informes de Documentos en un archivo.", "titulo": "Resumir informes"}}
+        self.abre(respuesta([encarga], "tool_use"),                              # la conversación: lo encarga
+                  respuesta([{"type": "text", "text": "Me pongo con ello y te aviso."}]),
+                  respuesta([{"type": "text", "text": "Sí, salió bien."}]))
+        # El encargo habla con Claude a la vez que la conversación: aquí, cada uno con su red de mentira.
+        aparte, de_verdad = Red(respuesta([{"type": "text", "text": "Resumen hecho: está en Documentos, ALPHA."}])), encargos._obrero
+
+        def obrero(principal):
+            hecho = de_verdad(principal)
+            hecho._cliente = aparte.cliente()
+            return hecho
+        parche = mock.patch.object(encargos, "_obrero", obrero)
+        parche.start()
+        self.addCleanup(parche.stop)
+        eventos = self.turno(dato={"texto": "resume los informes"})
+        self.assertEqual([e["ve"] for e in eventos if e["t"] == "accion"], ["encargo aparte · Resumir informes"])
+        self.assertEqual(eventos[-1]["t"], "fin")
+        for _ in range(300):
+            visto = self.dice("tablero")[1]["encargos"]
+            if visto and visto[0]["como"] != "marcha":
+                break
+            time.sleep(0.01)
+        self.assertEqual((visto[0]["n"], visto[0]["titulo"], visto[0]["como"]), (1, "Resumir informes", "hecho"))
+        codigo, pulso = self.dice("pulso")
+        self.assertEqual(pulso["encargos"], [{"n": 1, "titulo": "Resumir informes", "como": "hecho",
+                                              "dice": "Resumen hecho: está en Documentos, ALPHA."}])
+        self.assertEqual(self.dice("pulso")[1]["encargos"], [], "se anuncia una sola vez")
+        # Y el modelo se entera en el turno siguiente, sin que nadie se lo repita.
+        self.turno(dato={"texto": "¿salió bien?"})
+        llego = json.dumps(self.red.pedidos[-1]["messages"][-1], ensure_ascii=False)
+        self.assertIn("El encargo 1 «Resumir informes» ha acabado (terminado)", llego)
+        self.assertIn("Resumen hecho", llego)
+        self.assertIn("ENCARGO APARTE", aparte.pedidos[0]["messages"][0]["content"][0]["text"])
+
+    def test_an_errand_is_stopped_from_the_window_and_closing_stops_them_all(self):
+        self.abre()
+        codigo, _, crudo = self.pide("/api/encargo_para", {"n": 1}, llave=False)
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (403, "SIN_LLAVE"))
+        self.assertEqual((self.dice("encargo_para", {"n": 9})[0], self.dice("encargo_para", {"n": 9})[1]["codigo"]),
+                         (404, "ENCARGO_NADA"))
+        suelta = threading.Event()
+        en_marcha = encargos.Encargo(1, "Uno lento", "Un encargo que no acaba.", 1.0)
+        encargos.TODOS.append(en_marcha)
+        codigo, visto = self.dice("encargo_para", {"n": 1})
+        self.assertEqual(codigo, 200)
+        self.assertTrue(en_marcha.para.is_set())
+        self.assertEqual(visto["encargos"][0]["titulo"], "Uno lento")
+        otro = encargos.Encargo(2, "Otro", "Otro encargo que no acaba.", 1.0)
+        encargos.TODOS.append(otro)
+        self.dice("salir")
+        self.assertTrue(otro.para.is_set(), "con ALPHA cerrada nada sigue gastando")
+        suelta.set()
 
     def test_the_weather_needs_the_key_and_refuses_nonsense(self):
         self.abre()

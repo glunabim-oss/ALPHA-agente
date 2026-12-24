@@ -363,6 +363,19 @@ class ManosTests(Caso):
         self.assertFalse(dicho["hecho"])
         self.assertIn("ha dicho que NO", dicho["nota"])
 
+    def test_errands_apart_need_alphas_own_claude(self):
+        de_verdad = agente.Agente()
+        sin = fluida.manos(de_verdad)
+        self.assertNotIn("encargar", sin)
+        self.assertNotIn("encargos", sin)
+        self.assertIn("ni hacer encargos aparte", fluida.instrucciones())
+        with mock.patch.object(fluida, "_con_claude", return_value=True):
+            con = fluida.manos(de_verdad)
+            self.assertIn("encargar", con)
+            self.assertIn("encargos", con)
+            self.assertIn("encárgalo con `encargar`", fluida.instrucciones())
+            self.assertEqual(fluida._config(con["encargar"])["name"], "encargar")
+
     def test_the_weather_is_read_from_the_panel_without_the_name_of_the_city(self):
         # Aquí quien piensa es el modelo de ElevenLabs: le llegan los grados, no dónde vive la persona.
         from tests.test_tiempo import REAL

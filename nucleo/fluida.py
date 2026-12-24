@@ -91,11 +91,13 @@ CON_CLAUDE = """
 
 Para saber algo actual —noticias, un precio, un dato que puede haber cambiado, o el tiempo \
 de un sitio que no sea el del panel— usa `buscar_en_internet` en vez de contestar de memoria. \
-Para saber qué tiene delante, `ver_pantalla`. Las dos tardan unos segundos: avisa con dos palabras antes de usarlas."""
+Para saber qué tiene delante, `ver_pantalla`. Las dos tardan unos segundos: avisa con dos palabras antes de usarlas. \
+Un trabajo largo —leer muchos archivos, investigar algo a fondo, redactar un documento— \
+encárgalo con `encargar`: se hace aparte y tú sigues la conversación."""
 SIN_CLAUDE = """
 
-No puedes buscar en internet ni ver la pantalla en esta conversación: si te lo pide, dile \
-que para eso hace falta la clave de Claude puesta en ALPHA."""
+No puedes buscar en internet, ver la pantalla ni hacer encargos aparte en esta conversación: \
+si te lo pide, dile que para eso hace falta la clave de Claude puesta en ALPHA."""
 
 CERROJO = threading.Lock()
 PENDIENTES: dict[int, tuple] = {}
@@ -195,6 +197,8 @@ def manos(agente) -> dict:
     lista = {}
     claude = _con_claude()
     for mano in agente.catalogo:
+        if mano.nombre in ("encargar", "encargos") and not claude:
+            continue                         # los encargos los hace el Claude de ALPHA
         if mano.nombre == "ver_pantalla":
             if not claude:
                 continue                     # la imagen solo la entiende el Claude de ALPHA

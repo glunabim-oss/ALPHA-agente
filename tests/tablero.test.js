@@ -42,7 +42,8 @@ function abre(){
                ventanas:v=>hecho.push(['ventanas',v]),di:f=>hecho.push(['di',f]),
                // El tiempo: lo que la búsqueda contesta lo pone cada prueba en `ciudades`.
                tiempoBusca:async c=>{hecho.push(['busca',c]);if(caja.ciudades instanceof Error)throw caja.ciudades;return {lugares:caja.ciudades||[]}},
-               tiempoPon:s=>hecho.push(['pon',JSON.parse(JSON.stringify(s))]),tiempoQuita:()=>hecho.push(['quita'])};
+               tiempoPon:s=>hecho.push(['pon',JSON.parse(JSON.stringify(s))]),tiempoQuita:()=>hecho.push(['quita']),
+               encargoPara:n=>hecho.push(['para',n]),encargoVer:e=>hecho.push(['ver',e])};
   let reloj=1000;
   const caja={
     document:{getElementById:id=>ids[id],createElement:tag=>new El(tag),createElementNS:(_,tag)=>new El(tag),hidden:false},
@@ -427,4 +428,48 @@ test('Cada día del pronóstico lleva su nombre, y el de hoy dice «hoy»',()=>{
   assert.equal(que_dia(iso(d)),'hoy');
   assert.equal(que_dia('2026-12-25'),'vie');
   assert.equal(que_dia('2026-12-27'),'dom');
+});
+
+// ---------- encargos aparte ----------
+const ENCARGOS=()=>[
+  {n:2,titulo:'Buscar normativa',como:'marcha',paso:'archivo enviado a Claude · RITE.pdf',pasos:4,usd:0.031,segundos:75,dice:''},
+  {n:1,titulo:'Resumir informes',como:'hecho',paso:'',pasos:7,usd:0.12,segundos:190,dice:'El resumen está en Documentos, ALPHA.'}];
+
+test('Sin encargos el panel no existe; con ellos enseña por dónde va cada uno',()=>{
+  const v=abre();
+  v.T.pinta(VIVO());
+  assert.equal(v.ids.pEncargos.hidden,true);
+  v.T.pinta({...VIVO(),encargos:ENCARGOS()});
+  assert.equal(v.ids.pEncargos.hidden,false);
+  assert.equal(v.ids.nEncargos.textContent,'1 en marcha');
+  const [marcha,hecho]=v.ids.encargos.children;
+  assert.equal(marcha.className,'encargo marcha');
+  assert.equal(marcha.textContent,'●Buscar normativaen marcha · 75 s · 0,03 $archivo enviado a Claude · RITE.pdfparar');
+  assert.equal(marcha.title,'Encargo 2 · 4 pasos');
+  assert.equal(hecho.textContent,'✓Resumir informeshecho · 3 min · 0,12 $El resumen está en Documentos, ALPHA.ver');
+});
+
+test('Un encargo en marcha se para con su botón, y de uno terminado se ve lo que sacó',()=>{
+  const v=abre();
+  v.T.pinta({...VIVO(),encargos:ENCARGOS()});
+  const boton=li=>li.children.at(-1).children.at(-1);
+  boton(v.ids.encargos.children[0]).onclick();
+  boton(v.ids.encargos.children[1]).onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(v.hecho)),[['para',2],['ver',{n:1,titulo:'Resumir informes',dice:'El resumen está en Documentos, ALPHA.'}]]);
+});
+
+test('El panel de encargos no se repinta cada dos segundos: el botón de parar no baila',()=>{
+  const v=abre();
+  v.T.pinta({...VIVO(),encargos:ENCARGOS()});
+  const antes=v.ids.encargos.children[0];
+  const mas=ENCARGOS(); mas[0].segundos=79; mas[0].usd=0.033;
+  v.T.pinta({...VIVO(),encargos:mas});
+  assert.equal(v.ids.encargos.children[0],antes,'cuatro segundos después, el mismo');
+  mas[0].paso='buscar archivos · norma';
+  v.T.pinta({...VIVO(),encargos:mas});
+  assert.notEqual(v.ids.encargos.children[0],antes,'un paso nuevo sí se enseña');
+  const fallo=[{n:3,titulo:'Otro',como:'fallo',paso:'',pasos:0,usd:0,segundos:2,dice:'No hay conexión.'}];
+  v.T.pinta({...VIVO(),encargos:fallo});
+  assert.equal(v.ids.encargos.children[0].textContent,'✕Otrofalló · 2 sNo hay conexión.ver');
+  assert.equal(v.ids.nEncargos.textContent,'terminados');
 });

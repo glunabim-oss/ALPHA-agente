@@ -13,7 +13,7 @@ import base64
 from dataclasses import dataclass
 from typing import Callable
 
-from . import archivos, avisos, habilidades, memoria, pc, personalidad, tablero, tiempo
+from . import archivos, avisos, encargos, habilidades, memoria, pc, personalidad, tablero, tiempo
 
 
 @dataclass(frozen=True)
@@ -58,6 +58,15 @@ EQUIPO = {"subir_volumen": "subir el volumen", "bajar_volumen": "bajar el volume
 def _equipo(args) -> str:
     accion = str(args.get("accion", ""))
     return pc.bloquear() if accion == "bloquear" else pc.tecla(accion, args.get("veces") or 1)
+
+
+def _encargos(args) -> str:
+    accion = str(args.get("accion") or "ver")
+    if accion == "parar":
+        return encargos.para(args.get("numero"))
+    if accion == "resultado":
+        return encargos.resultado(args.get("numero"))
+    return encargos.lista()
 
 
 TEXTO = {"type": "string"}
@@ -202,6 +211,31 @@ CATALOGO = (
         "nombrar otro sitio. Si pregunta por otra ciudad, o esta falla o dice que no hay ciudad "
         "puesta, búscalo en internet.",
         {}, lambda a: tiempo.dicho(), lambda a: "el tiempo · del panel", sale=True),
+    Herramienta(
+        "encargar",
+        "Pone en marcha un trabajo largo APARTE, en segundo plano, y vuelve al momento: tú "
+        "sigues atendiendo a la persona y ALPHA le avisa cuando acabe. Úsala para lo que lleva "
+        "muchos pasos: leer y resumir varios archivos, investigar algo a fondo en internet, "
+        "redactar un documento. No la uses para lo que se hace en una o dos acciones. Quien hace "
+        "el encargo no ha oído esta conversación: escribe en `encargo` TODO lo que necesita saber "
+        "(qué hacer, con qué archivos o carpetas, qué resultado quieres y en qué forma). Puede "
+        "buscar y leer archivos, buscar en internet y dejar archivos nuevos en Documentos\\ALPHA; "
+        "no puede abrir programas, ejecutar órdenes, ver la pantalla ni preguntar.",
+        {"encargo": {**TEXTO, "description": "Las instrucciones completas, que se entiendan solas."},
+         "titulo": {**TEXTO, "description": "De tres a seis palabras, para enseñarlo en pantalla."}},
+        lambda a: encargos.encarga(a.get("encargo", ""), a.get("titulo") or ""),
+        lambda a: "encargo aparte · " + _corta(a.get("titulo") or a.get("encargo"), 50), ("encargo", "titulo")),
+    Herramienta(
+        "encargos",
+        "Los encargos que has puesto aparte: con `ver`, la lista y por dónde va cada uno; con "
+        "`resultado`, lo que sacó uno ya terminado; con `parar`, detiene uno en marcha. El "
+        "número es el de la lista; si solo hay uno no hace falta.",
+        {"accion": {**TEXTO, "enum": ["ver", "resultado", "parar"]},
+         "numero": {"type": "integer", "description": "El número del encargo."}},
+        _encargos,
+        lambda a: {"parar": "parar el encargo", "resultado": "resultado del encargo"}.get(
+            str(a.get("accion")), "ver los encargos") + (f" {a.get('numero')}" if a.get("numero") else ""),
+        ("accion",)),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.

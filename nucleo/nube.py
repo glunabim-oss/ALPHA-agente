@@ -11,6 +11,7 @@ import importlib.util
 import os
 import subprocess
 import sys
+import threading
 import time
 
 from . import lugar
@@ -249,18 +250,22 @@ def coste(uso, modelo: str) -> dict:
             "escribe": escribe, "busquedas": busca}
 
 
+_SUMA = threading.Lock()
+
+
 def apunta(usd: float) -> dict:
     """Sumar al gasto del mes. Es una cuenta de ALPHA: la factura la da Anthropic."""
     mes = time.strftime("%Y-%m")
-    got = lugar.lee(lugar.GASTO, {})
-    if not isinstance(got, dict) or got.get("mes") != mes:
-        got = {"mes": mes, "usd": 0.0, "llamadas": 0}
-    got["usd"] = round(float(got.get("usd", 0.0)) + float(usd), 6)
-    got["llamadas"] = int(got.get("llamadas", 0)) + 1
-    try:
-        lugar.guarda(lugar.GASTO, got)
-    except OSError:
-        pass                      # No poder apuntar no es motivo para no contestar.
+    with _SUMA:                   # leer, sumar y guardar de una vez: los encargos tambien apuntan
+        got = lugar.lee(lugar.GASTO, {})
+        if not isinstance(got, dict) or got.get("mes") != mes:
+            got = {"mes": mes, "usd": 0.0, "llamadas": 0}
+        got["usd"] = round(float(got.get("usd", 0.0)) + float(usd), 6)
+        got["llamadas"] = int(got.get("llamadas", 0)) + 1
+        try:
+            lugar.guarda(lugar.GASTO, got)
+        except OSError:
+            pass                  # No poder apuntar no es motivo para no contestar.
     return got
 
 

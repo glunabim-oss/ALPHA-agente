@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 
 # La misma raiz que usan el oido y la voz ya instalados: no hay que reinstalarlos.
@@ -34,12 +35,19 @@ def lee(ruta: Path, defecto):
         return defecto
 
 
+_ESCRIBE = threading.Lock()
+
+
 def guarda(ruta: Path, dato) -> None:
-    """Escribir entero o no escribir: primero a un archivo al lado, luego se cambia."""
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    nuevo = ruta.with_suffix(ruta.suffix + ".nuevo")
-    nuevo.write_text(json.dumps(dato, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(nuevo, ruta)
+    """Escribir entero o no escribir: primero a un archivo al lado, luego se cambia.
+
+    De uno en uno: un encargo aparte y la conversacion pueden querer guardar a la vez.
+    """
+    with _ESCRIBE:
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        nuevo = ruta.with_suffix(ruta.suffix + ".nuevo")
+        nuevo.write_text(json.dumps(dato, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(nuevo, ruta)
 
 
 def ajustes() -> dict:
