@@ -163,13 +163,13 @@ class MemoriaTests(unittest.TestCase):
         casa_de_prueba(self)
 
     def test_it_remembers_across_openings_and_not_twice(self):
-        self.assertEqual(memoria.recuerda("Se llama Gabriel."), "Apuntado.")
-        self.assertEqual(memoria.recuerda("  se llama   GABRIEL. "), "Eso ya lo tenia apuntado.")
-        self.assertEqual([d["texto"] for d in memoria.todo()], ["Se llama Gabriel."])
-        self.assertIn("- Se llama Gabriel.", memoria.para_el_modelo())
+        self.assertEqual(memoria.recuerda("Se llama Alberto."), "Apuntado.")
+        self.assertEqual(memoria.recuerda("  se llama   ALBERTO. "), "Eso ya lo tenia apuntado.")
+        self.assertEqual([d["texto"] for d in memoria.todo()], ["Se llama Alberto."])
+        self.assertIn("- Se llama Alberto.", memoria.para_el_modelo())
 
     def test_forgetting_says_what_it_removed(self):
-        memoria.recuerda("Se llama Gabriel.")
+        memoria.recuerda("Se llama Alberto.")
         memoria.recuerda("Le gusta el café solo.")
         self.assertEqual(memoria.olvida("cafe"), "Olvidado: Le gusta el café solo.")
         self.assertEqual(memoria.olvida("perro"), "No tenia nada apuntado sobre eso.")

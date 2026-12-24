@@ -33,7 +33,7 @@ class Caso(unittest.TestCase):
 
 class UnaRespuestaTests(Caso):
     def test_the_request_is_what_the_api_documents(self):
-        a = self.agente(respuesta([{"type": "text", "text": "Hola, Gabriel."}]))
+        a = self.agente(respuesta([{"type": "text", "text": "Hola, Alberto."}]))
         fin = a.turno("hola", self.visto.append)
         pedido = self.red.pedidos[0]
         self.assertEqual(pedido["model"], "claude-opus-5-6")
@@ -50,7 +50,7 @@ class UnaRespuestaTests(Caso):
         self.assertEqual(len(pedido["messages"]), 1)
         dicho = pedido["messages"][0]["content"][0]["text"]
         self.assertRegex(dicho, r"^\[\w+ \d+ de \w+ de \d{4}, \d\d:\d\d\]\nhola$")
-        self.assertEqual(fin["dijo"], "Hola, Gabriel.")
+        self.assertEqual(fin["dijo"], "Hola, Alberto.")
 
     def test_the_text_arrives_in_pieces_as_it_is_written(self):
         a = self.agente(respuesta([{"type": "text", "text": "Son las tres y diez."}]))
@@ -69,10 +69,10 @@ class UnaRespuestaTests(Caso):
         self.assertAlmostEqual(nube.gasto()["usd"], fin["usd"], places=5)
 
     def test_what_is_known_about_the_person_travels_in_the_instructions(self):
-        memoria.recuerda("Se llama Gabriel y es ingeniero de climatización.")
+        memoria.recuerda("Se llama Alberto y es ingeniero de climatización.")
         a = self.agente(respuesta([{"type": "text", "text": "Hola."}]))
         a.turno("hola", self.visto.append)
-        self.assertIn("Se llama Gabriel", self.red.pedidos[0]["system"])
+        self.assertIn("Se llama Alberto", self.red.pedidos[0]["system"])
 
 
 class HerramientasTests(Caso):
@@ -227,11 +227,11 @@ class SoloCreceTests(Caso):
 
     def test_instructions_and_tools_never_change_and_messages_only_grow(self):
         a = self.agente(
-            respuesta([PIENSA, usa("recordar", {"dato": "Se llama Gabriel."})], "tool_use"),
-            respuesta([{"type": "text", "text": "Encantada, Gabriel."}]),
+            respuesta([PIENSA, usa("recordar", {"dato": "Se llama Alberto."})], "tool_use"),
+            respuesta([{"type": "text", "text": "Encantada, Alberto."}]),
             respuesta([{"type": "text", "text": "Las cinco."}]),
             respuesta([{"type": "text", "text": "De nada."}]))
-        a.turno("me llamo Gabriel", self.visto.append)
+        a.turno("me llamo Alberto", self.visto.append)
         a.anota("[Saltó un aviso a las 17:00: llamar a Hidrotec]")
         a.turno("qué hora es", self.visto.append)
         a.turno("gracias", self.visto.append)

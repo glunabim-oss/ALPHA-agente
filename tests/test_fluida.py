@@ -163,7 +163,7 @@ class Caso(unittest.TestCase):
 
 class PrepararTests(Caso):
     def test_the_first_time_it_creates_one_client_tool_per_hand_and_a_private_spanish_agent(self):
-        memoria.recuerda("Se llama Gabriel y es ingeniero de climatización.")
+        memoria.recuerda("Se llama Alberto y es ingeniero de climatización.")
         dado = fluida.pase(self.agente)
         self.assertEqual(dado["pase"], "pase-agent_1")
         self.assertEqual(dado["manos"], ["sumar", "ejecutar", "rota", "fecha_y_hora"])

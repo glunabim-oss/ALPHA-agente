@@ -50,7 +50,7 @@ def main() -> int:
         except Exception as fallo:                                    # noqa: BLE001
             dicho = f"FALLO: {fallo!r}"
         tardo = time.monotonic() - empezo
-        entiende = all(palabra in dicho.lower() for palabra in ("gabriel", "reuni", "martes"))
+        entiende = all(palabra in dicho.lower() for palabra in ("reuni", "martes"))
         mira(f"Entiende 9 s de habla ({vuelta}) en {tardo:.1f} s", entiende, dicho)
     mira("Oye con el procesador", voice.chosen_device() == "cpu", voice.chosen_device())
     mira("Ya cargado, tarda menos de lo que dura el audio", tardo < 9, f"{tardo:.1f} s")

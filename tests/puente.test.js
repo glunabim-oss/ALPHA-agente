@@ -203,14 +203,14 @@ test('Una clave que el servidor rechaza se dice y la caja sigue',async()=>{
 test('Un turno escrito: se ve lo pedido, lo hecho y lo dicho, y suena cada frase en orden',async()=>{
   const pedidas=[];
   const v=await abre({
-    turno:()=>[{t:'accion',ve:'recordar · Se llama Gabriel.',ok:true,sale:false},
-               {t:'texto',d:'Encantada, '},{t:'texto',d:'Gabriel.'},{t:'voz',n:1},
+    turno:()=>[{t:'accion',ve:'recordar · Se llama Alberto.',ok:true,sale:false},
+               {t:'texto',d:'Encantada, '},{t:'texto',d:'Alberto.'},{t:'voz',n:1},
                {t:'texto',d:' Dime.'},{t:'voz',n:2},FIN],
     voz:c=>{pedidas.push(c.n);return wav()}});
-  await v.escribe('me llamo Gabriel');
-  assert.deepEqual(v.llamo('turno')[0][1],{texto:'me llamo Gabriel'});
-  assert.deepEqual(v.lineas(),[['pides','me llamo Gabriel'],['hace','recordar · Se llama Gabriel.'],
-                               ['dice','Encantada, Gabriel. Dime.']]);
+  await v.escribe('me llamo Alberto');
+  assert.deepEqual(v.llamo('turno')[0][1],{texto:'me llamo Alberto'});
+  assert.deepEqual(v.lineas(),[['pides','me llamo Alberto'],['hace','recordar · Se llama Alberto.'],
+                               ['dice','Encantada, Alberto. Dime.']]);
   assert.deepEqual(pedidas,[1,2]);
   assert.equal(v.caja.sonidos.length,2);
   assert.equal(v.ids.gasto.textContent,'Claude 1,51 $ este mes');
@@ -642,14 +642,14 @@ test('Sin el oído instalado manda a un solo archivo, que reconoce el PC',async(
 });
 
 test('Las voces de Windows llegan tarde: las espera en vez de quedarse callada',async()=>{
-  const v=await abre({turno:()=>[{t:'texto',d:'Hola, Gabriel.'},{t:'muda',d:'Hola, Gabriel.'},FIN]});
+  const v=await abre({turno:()=>[{t:'texto',d:'Hola, Alberto.'},{t:'muda',d:'Hola, Alberto.'},FIN]});
   // Como en Edge: la primera vez la lista viene vacía, y llega después.
   let lista=[];
   v.caja.speechSynthesis.getVoices=()=>lista;
   vm.runInContext('vocesWin=[]',v.caja);
   setTimeout(()=>{lista=[{lang:'es-ES'}]},250);
   await v.escribe('hola');
-  assert.deepEqual(v.dichoSistema,['Hola, Gabriel.']);
+  assert.deepEqual(v.dichoSistema,['Hola, Alberto.']);
 });
 
 test('Sin voz en español usa la que haya, y sin ninguna lo dice',async()=>{

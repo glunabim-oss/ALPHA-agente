@@ -27,13 +27,13 @@ def habla(trozos, di=None, cortes=()):
 
 class FrasesTests(unittest.TestCase):
     def test_each_sentence_is_said_once_and_in_order(self):
-        dichas, _ = habla(["Hola, Gab", "riel. Son las ci", "nco y diez. ¿Algo", " más?"])
-        self.assertEqual(dichas, ["Hola, Gabriel.", "Son las cinco y diez.", "¿Algo más?"])
+        dichas, _ = habla(["Hola, Alb", "erto. Son las ci", "nco y diez. ¿Algo", " más?"])
+        self.assertEqual(dichas, ["Hola, Alberto.", "Son las cinco y diez.", "¿Algo más?"])
 
     def test_the_first_sentence_does_not_wait_for_the_rest(self):
         primera = threading.Event()
         h = Hablador(lambda ev: None, lambda t: primera.set() or b"wav", lambda a: 1)
-        h.alimenta("Ya está hecho, Gabriel. Y además ")
+        h.alimenta("Ya está hecho, Alberto. Y además ")
         self.assertTrue(primera.wait(2), "esperó a tener la respuesta entera")
         h.cierra()
 

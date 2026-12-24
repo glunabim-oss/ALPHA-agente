@@ -108,11 +108,11 @@ class SpeakTests(unittest.TestCase):
     def test_a_phrase_comes_back_with_its_audio(self):
         fake = self._engine(FakeProcess(answers=[
             json.dumps({"ok": True, "wav": "C:/tmp/1.wav", "seconds": 2.4}) + "\n"]))
-        said = voice.say("Buenos días, Gabriel.")
+        said = voice.say("Buenos días, Alberto.")
         self.assertEqual(said["wav"], "C:/tmp/1.wav")
         self.assertEqual(said["where"], "cuda")
         # El texto viaja como JSON por la entrada, nunca por la linea de ordenes.
-        self.assertEqual(json.loads(fake.written[0])["text"], "Buenos días, Gabriel.")
+        self.assertEqual(json.loads(fake.written[0])["text"], "Buenos días, Alberto.")
 
     def test_the_process_is_reused_not_restarted(self):
         fake = self._engine(FakeProcess(answers=[

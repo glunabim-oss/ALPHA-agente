@@ -113,9 +113,9 @@ class MotorDeVozTests(unittest.TestCase):
         self.assertNotIn("ALPHA_VRAM", hecho.stderr)
 
     def test_on_the_card_it_says_a_phrase_before_saying_it_is_ready(self):
-        hecho, apuntes, respuestas = self._corre(["Hola, Gabriel."], cuda=True)
+        hecho, apuntes, respuestas = self._corre(["Hola, Alberto."], cuda=True)
         self.assertEqual(hecho.returncode, 0, hecho.stderr)
-        self.assertEqual([a["frase"] for a in apuntes if "frase" in a], ["Hola.", "Hola, Gabriel."])
+        self.assertEqual([a["frase"] for a in apuntes if "frase" in a], ["Hola.", "Hola, Alberto."])
         avisos = [linea.split()[0] for linea in hecho.stderr.splitlines() if linea.startswith("ALPHA_")]
         self.assertLess(avisos.index("ALPHA_WARM"), avisos.index("ALPHA_SPEAK_READY"))
         self.assertIn("ALPHA_VRAM 9000 12288", hecho.stderr)
