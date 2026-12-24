@@ -47,7 +47,7 @@ class SolaTests(Caso):
         self.instalador("""
             import os, sys, time
             print("Collecting faster-whisper==1.2.1", flush=True)
-            print("sin voz natural:", os.environ.get("ALPHA_SIN_VOZ_NATURAL"), "· sin preguntas:", os.environ.get("ALPHA_SIN_PREGUNTAS"), flush=True)
+            print("sin voz natural:", os.environ.get("ALPHA_SIN_VOZ_NATURAL"), "- sin preguntas:", os.environ.get("ALPHA_SIN_PREGUNTAS"), flush=True)
             sys.stdout.write("bajando 10%\\rbajando 55%\\rbajando 100%\\n"); sys.stdout.flush()
             time.sleep(0.4)
             print("Oido listo.", flush=True)
@@ -71,7 +71,7 @@ class SolaTests(Caso):
         self.assertIn("Instalando el oído para este PC", self.dicho[0])
         self.assertEqual(self.dicho[-1], "Instalacion terminada: el oído.")
         apunte = (lugar.AGENTE / "instalacion.txt").read_text(encoding="utf-8")
-        self.assertIn("sin voz natural: 1 · sin preguntas: 1", apunte, "bajaría 9 GB sin que nadie lo pida")
+        self.assertIn("sin voz natural: 1 - sin preguntas: 1", apunte, "bajaría 9 GB sin que nadie lo pida")
 
     def test_a_failed_install_says_why_and_leaves_the_log(self):
         self.instalador("""
