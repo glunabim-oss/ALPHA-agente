@@ -43,7 +43,8 @@ function abre(){
                // El tiempo: lo que la búsqueda contesta lo pone cada prueba en `ciudades`.
                tiempoBusca:async c=>{hecho.push(['busca',c]);if(caja.ciudades instanceof Error)throw caja.ciudades;return {lugares:caja.ciudades||[]}},
                tiempoPon:s=>hecho.push(['pon',JSON.parse(JSON.stringify(s))]),tiempoQuita:()=>hecho.push(['quita']),
-               encargoPara:n=>hecho.push(['para',n]),encargoVer:e=>hecho.push(['ver',e])};
+               encargoPara:n=>hecho.push(['para',n]),encargoVer:e=>hecho.push(['ver',e]),
+               rutinaQuita:n=>hecho.push(['quita-rutina',n])};
   let reloj=1000;
   const caja={
     document:{getElementById:id=>ids[id],createElement:tag=>new El(tag),createElementNS:(_,tag)=>new El(tag),hidden:false},
@@ -472,4 +473,46 @@ test('El panel de encargos no se repinta cada dos segundos: el botón de parar n
   v.T.pinta({...VIVO(),encargos:fallo});
   assert.equal(v.ids.encargos.children[0].textContent,'✕Otrofalló · 2 sNo hay conexión.ver');
   assert.equal(v.ids.nEncargos.textContent,'terminados');
+});
+
+// ---------- lo que hace sola ----------
+const RUTINAS=()=>[{n:1,tipo:'hora',titulo:'Parte de la mañana',cuando:'de lunes a viernes · 9:00'},
+                   {n:2,tipo:'carpeta',titulo:'Descargas',cuando:'vigilo · *.pdf'}];
+
+test('Sin rutinas el panel no existe; con ellas dice cuándo salta cada una y qué carpeta vigila',()=>{
+  const v=abre();
+  v.T.pinta(VIVO());
+  assert.equal(v.ids.pRutinas.hidden,true);
+  v.T.pinta({...VIVO(),rutinas:RUTINAS()});
+  assert.equal(v.ids.pRutinas.hidden,false);
+  assert.equal(v.ids.nRutinas.textContent,'1 rutina · 1 vigilancia');
+  const [hora,carpeta]=v.ids.rutinas.children;
+  assert.equal(hora.textContent,'↻Parte de la mañanade lunes a viernes · 9:00×');
+  assert.equal(carpeta.textContent,'◉Descargasvigilo · *.pdf×');
+  assert.equal(hora.title,'Rutina 1 · solo con ALPHA abierta');
+  assert.equal(carpeta.title,'Vigilancia 2 · solo con ALPHA abierta');
+});
+
+test('Cada rutina se quita con su botón, y el panel no se repinta si nada cambia',()=>{
+  const v=abre();
+  v.T.pinta({...VIVO(),rutinas:RUTINAS()});
+  const antes=v.ids.rutinas.children[1];
+  v.T.pinta({...VIVO(),rutinas:RUTINAS()});
+  assert.equal(v.ids.rutinas.children[1],antes);
+  antes.children.at(-1).onclick();
+  assert.deepEqual(JSON.parse(JSON.stringify(v.hecho)),[['quita-rutina',2]]);
+  assert.equal(antes.children.at(-1).title,'Quitar «Descargas»');
+  v.T.pinta({...VIVO(),rutinas:[RUTINAS()[0],RUTINAS()[0]].map((r,n)=>({...r,n:n+5}))});
+  assert.equal(v.ids.nRutinas.textContent,'2 rutinas');
+});
+
+test('Los paneles de encargos y de rutinas no crecen sin fin',()=>{
+  const v=abre();
+  const muchos=[...Array(9)].map((_,n)=>({n:n+1,tipo:n%2?'carpeta':'hora',titulo:'Cosa '+(n+1),cuando:'cada día · 9:00'}));
+  const hechos=[...Array(6)].map((_,n)=>({n:9-n,titulo:'Encargo '+(9-n),como:n===3?'marcha':'hecho',paso:'',pasos:1,usd:0,segundos:5,dice:'Hecho.'}));
+  v.T.pinta({...VIVO(),rutinas:muchos,encargos:hechos});
+  assert.equal(v.ids.rutinas.children.length,6);
+  assert.equal(v.ids.rutinas.children.at(-1).textContent,'y 4 más · pregúntame «¿qué rutinas tengo?»');
+  assert.equal(v.ids.nRutinas.textContent,'5 rutinas · 4 vigilancias','la cuenta sí es de todas');
+  assert.deepEqual(v.ids.encargos.children.map(li=>li.title.split(' · ')[0]),['Encargo 6','Encargo 9','Encargo 8'],'el que está en marcha, y los dos últimos');
 });

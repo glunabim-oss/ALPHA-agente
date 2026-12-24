@@ -134,6 +134,8 @@ pliegan y queda solo ella):
 - Ahora: la orden en curso, paso a paso, y en qué se fue el tiempo.
 - Encargos: lo que está haciendo aparte (sale solo cuando hay alguno), por
   dónde va cada uno y un botón para pararlo.
+- Rutinas: lo que hace sola a su hora y las carpetas que vigila (sale solo
+  cuando hay alguna). Cada una se quita con su ×.
 - Sentidos: con qué piensa, oye y habla.
 - Últimos archivos: los que ha abierto, leído o escrito. Un clic los abre.
 - Sonido: las teclas de música y volumen del teclado, y cuánto entra por el
@@ -172,6 +174,8 @@ QUÉ SABE HACER
 - Recordar lo que le digas de ti, de una conversación a otra.
 - Acordarse de lo que hablasteis otros días: «¿en qué quedamos de…?».
 - Hacer aparte un trabajo largo y avisarte cuando acabe.
+- Hacer algo ella sola a una hora: «cada mañana a las 9 dime…».
+- Avisarte cuando llega un archivo a una carpeta.
 - Avisarte a una hora o dentro de un rato.
 - Ejecutar una orden en el PC, solo si la apruebas en la pantalla.
 
@@ -190,6 +194,24 @@ No puede abrir programas, ejecutar órdenes, mirar la pantalla ni cambiar lo
 que ALPHA sabe de ti. Hace dos a la vez como mucho, cada uno con un máximo
 de 30 pasos y de 1 dólar de gasto; al llegar se para y te lo dice.
 Si cierras ALPHA, lo que estuviera a medias se pierde.
+
+LO QUE HACE SOLA
+----------------
+Rutinas. «Cada mañana a las 9 dime el tiempo y lo que tengo pendiente»: a
+esa hora, los días que digas, lo hace con un encargo aparte y te lo dice en
+voz alta. Antes de ponerla te enseña en pantalla qué hará y cuándo, y tú la
+apruebas. Cada vez que salta gasta créditos de Claude: como mucho 1 dólar
+por vez y 2 dólares al día entre todas; al llegar al tope lo dice y ese día
+no hace más. Si abres ALPHA hasta cuatro horas después de su hora, la hace
+entonces; más tarde, ese día se la salta.
+
+Vigilancias. «Avísame cuando llegue algo a Descargas», o «un PDF a la
+carpeta tal»: mira la carpeta cada veinte segundos y te dice cuándo llega un
+archivo nuevo, también lo que llegó con ALPHA cerrada. No gasta: para
+vigilar no usa Claude.
+
+Las dos funcionan solo con ALPHA abierta. Están en el panel «Rutinas» y se
+quitan con su ×, o diciéndole «quita la rutina de…».
 
 LO QUE RECUERDA
 ---------------
@@ -225,6 +247,10 @@ El diario de lo hablado se guarda en tu PC. A Claude le llegan, al empezar
 una conversación, los cuatro últimos intercambios; y cuando le preguntas por
 algo de otro día, lo que encuentra al buscarlo (sale marcado con la flecha).
 En el modo "fluida", lo que busca en el diario lo lee el modelo de ElevenLabs.
+Cuando llega un archivo a una carpeta vigilada, ALPHA lo dice con la voz
+que tengas puesta, y su nombre y su ruta le llegan al modelo (Claude, o el
+de ElevenLabs en el modo "fluida") la próxima vez que le hablas, para que
+«ábrelo» se entienda. El contenido del archivo no sale.
 
 CUÁNTO CUESTA
 -------------
@@ -293,7 +319,8 @@ y vuelve a abrir ALPHA. La primera vez instala el cliente de conectores.
 DÓNDE GUARDA SUS COSAS
 ----------------------
 En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti, los
-avisos, su carácter, tus habilidades y tus conectores. También el diario de
+avisos, las rutinas, su carácter, tus habilidades y tus conectores. También
+el diario de
 lo hablado (diario.jsonl): lo que le dijiste y lo que contestó, para
 acordarse otro día; borrar ese archivo lo vacía. Y un registro de los
 últimos 300 turnos (turnos.jsonl): lo

@@ -5,7 +5,7 @@
 
    No habla con el servidor: el puente le trae los datos y le presta las manos.
      AlphaTablero.arranca({abre, tecla, ventanas, di, tiempoBusca, tiempoPon, tiempoQuita,
-                           encargoPara, encargoVer})                                      una vez, al abrir
+                           encargoPara, encargoVer, rutinaQuita})                         una vez, al abrir
      AlphaTablero.pinta(datos)        lo que mide el servidor, cada dos segundos
      AlphaTablero.sentidos(filas)     con que piensa, oye y habla
      AlphaTablero.orden(texto), .paso(p), .fin(ev), .tiempos(partes)   la orden en curso, paso a paso
@@ -194,6 +194,28 @@ function pinta(d){
   archivos(d.archivos || [], ahora);
   tiempo(d.tiempo || null);
   encargos(d.encargos || []);
+  rutinas(d.rutinas || []);
+}
+
+/* ---------- lo que hace sola ----------
+   Las rutinas (a una hora, los dias que toque) y las carpetas que vigila. El panel
+   solo existe si hay alguna; cada una se quita con su boton. */
+function rutinas(lista){
+  $('pRutinas').hidden = !lista.length;
+  if(!cambia('rutinas', lista)) return;
+  const horas = lista.filter(r => r.tipo === 'hora').length, carpetas = lista.length - horas;
+  $('nRutinas').textContent = [horas ? horas + (horas === 1 ? ' rutina' : ' rutinas') : '',
+                               carpetas ? carpetas + (carpetas === 1 ? ' vigilancia' : ' vigilancias') : ''].filter(Boolean).join(' · ');
+  // Caben cinco: el resto se le pregunta («¿qué rutinas tengo?»).
+  const sobran = lista.length - 5;
+  $('rutinas').replaceChildren(...lista.slice(0, 5).map(r => {
+    const li = crea('li', 'rutina'), b = boton('quita', 'Quitar «' + r.titulo + '»');
+    b.textContent = '×';
+    b.onclick = () => manos.rutinaQuita(r.n);
+    li.title = (r.tipo === 'hora' ? 'Rutina ' : 'Vigilancia ') + r.n + ' · solo con ALPHA abierta';
+    li.append(crea('span', 'p', r.tipo === 'hora' ? '↻' : '◉'), crea('span', 'que', r.titulo), crea('em', '', r.cuando), b);
+    return li;
+  }), ...(sobran > 0 ? [vacio('y ' + sobran + ' más · pregúntame «¿qué rutinas tengo?»')] : []));
 }
 
 /* ---------- encargos aparte ----------
@@ -203,6 +225,8 @@ function pinta(d){
 const COMO = {marcha:'en marcha', hecho:'hecho', medias:'a medias', parado:'parado', tope:'tope de gasto', fallo:'falló'};
 const rato = s => s < 90 ? Math.round(s) + ' s' : Math.round(s/60) + ' min';
 function encargos(lista){
+  // Los que están en marcha y los dos últimos terminados: el resto ya se dijo.
+  lista = lista.filter(e => e.como === 'marcha').concat(lista.filter(e => e.como !== 'marcha').slice(0, 2));
   $('pEncargos').hidden = !lista.length;
   // El tiempo de uno en marcha se repinta cada diez segundos, no cada dos: el boton de parar no baila.
   if(!cambia('encargos', lista.map(e => [e.n, e.como, e.paso, e.pasos, e.como === 'marcha' ? Math.floor(e.segundos/10) : 0]))) return;

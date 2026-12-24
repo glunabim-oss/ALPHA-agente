@@ -26,7 +26,7 @@ PASOS = 30                 # vueltas de herramientas por encargo, como mucho
 TOPE = 1.00                # dolares por encargo, si la persona no ha dicho otro
 GUARDA = 12                # encargos de los que se acuerda la sesion
 LARGO = 4000               # letras de un encargo
-PUEDE = ("buscar_archivos", "leer_archivo", "escribir_archivo", "habilidad", "tiempo_que_hace")
+PUEDE = ("buscar_archivos", "leer_archivo", "escribir_archivo", "habilidad", "tiempo_que_hace", "avisos_puestos")
 ANTES = ("[ENCARGO APARTE. La persona te lo ha encargado y sigue con otra cosa: no puedes "
          "preguntarle ni pedirle permiso, y no puedes abrir programas ni ejecutar órdenes. Hazlo "
          "entero con las herramientas que tienes. Si el resultado es largo (un resumen, una lista, "
@@ -38,8 +38,10 @@ COMO = {"marcha": "en marcha", "hecho": "terminado", "medias": "a medias", "para
 
 
 class Encargo:
-    def __init__(self, numero: int, titulo: str, encargo: str, tope: float):
+    def __init__(self, numero: int, titulo: str, encargo: str, tope: float, origen: str = "", al_acabar=None):
         self.numero, self.titulo, self.encargo, self.tope = numero, titulo, encargo, tope
+        self.origen = origen               # «rutina» si lo ha puesto en marcha una rutina; si no, la persona
+        self.al_acabar = al_acabar
         self.como = "marcha"
         self.paso = "empezando"            # lo ultimo que ha hecho
         self.pasos = 0
@@ -146,9 +148,14 @@ def _corre(e: Encargo, obrero) -> None:
         e.usd = max(e.usd, float(getattr(obrero, "gastado", 0.0) or 0.0))
     registro.apunta({"encargo": e.titulo, "fin": como, "pasos": e.pasos, "usd": round(e.usd, 5),
                      "segundos": round(e.acabo - e.empezo, 1)})
+    if e.al_acabar:
+        try:
+            e.al_acabar(e)
+        except Exception:                      # noqa: BLE001 - llevar la cuenta no tumba el encargo
+            pass
 
 
-def encarga(encargo: str, titulo: str = "") -> str:
+def encarga(encargo: str, titulo: str = "", origen: str = "", al_acabar=None) -> str:
     """Poner en marcha un encargo. Devuelve lo que se le dice al modelo."""
     encargo = str(encargo or "").strip()[:LARGO]
     if len(encargo) < 10:
@@ -162,7 +169,7 @@ def encarga(encargo: str, titulo: str = "") -> str:
             raise Fallo(f"Ya hay {A_LA_VEZ} encargos en marcha. Espera a que acabe uno, o para alguno.",
                         "ENCARGO_MUCHOS", 409)
         _NUMERO[0] += 1
-        e = Encargo(_NUMERO[0], titulo, encargo, tope())
+        e = Encargo(_NUMERO[0], titulo, encargo, tope(), origen, al_acabar)
         TODOS.append(e)
         acabados = [x for x in TODOS if x.como != "marcha"]
         for viejo in acabados[:max(0, len(TODOS) - GUARDA)]:
@@ -235,7 +242,7 @@ def vistos() -> list[dict]:
     with CERROJO:
         return [{"n": e.numero, "titulo": e.titulo, "como": e.como, "paso": e.paso if e.como == "marcha" else "",
                  "pasos": e.pasos, "usd": round(e.usd, 4), "segundos": int((e.acabo or time.time()) - e.empezo),
-                 "dice": e.dice[:900]} for e in reversed(TODOS)]
+                 "dice": e.dice[:900], "origen": e.origen} for e in reversed(TODOS)]
 
 
 def acabados() -> list[dict]:
@@ -246,5 +253,6 @@ def acabados() -> list[dict]:
             if e.como != "marcha" and not e.contado:
                 e.contado = True
                 if e.como != "parado":         # el que lo paro ya lo sabe
-                    out.append({"n": e.numero, "titulo": e.titulo, "como": e.como, "dice": e.dice[:900]})
+                    out.append({"n": e.numero, "titulo": e.titulo, "como": e.como, "dice": e.dice[:900],
+                                "origen": e.origen})
     return out

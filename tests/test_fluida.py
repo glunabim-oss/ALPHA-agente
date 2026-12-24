@@ -368,13 +368,30 @@ class ManosTests(Caso):
         sin = fluida.manos(de_verdad)
         self.assertNotIn("encargar", sin)
         self.assertNotIn("encargos", sin)
-        self.assertIn("ni hacer encargos aparte", fluida.instrucciones())
+        self.assertIn("hacer encargos aparte ni poner rutinas", fluida.instrucciones())
         with mock.patch.object(fluida, "_con_claude", return_value=True):
             con = fluida.manos(de_verdad)
             self.assertIn("encargar", con)
             self.assertIn("encargos", con)
             self.assertIn("encárgalo con `encargar`", fluida.instrucciones())
             self.assertEqual(fluida._config(con["encargar"])["name"], "encargar")
+
+    def test_watching_a_folder_is_free_and_a_routine_needs_alphas_own_claude(self):
+        sin = fluida.manos(agente.Agente())
+        self.assertIn("vigilar_carpeta", sin)
+        self.assertIn("rutinas", sin)
+        self.assertNotIn("rutina", sin)
+        self.assertIn("ni poner rutinas", fluida.instrucciones())
+        with mock.patch.object(fluida, "_con_claude", return_value=True):
+            con = fluida.manos(agente.Agente())
+            self.assertIn("rutina", con)
+            self.assertIn("ponle una `rutina`", fluida.instrucciones())
+            mala = fluida.usa(agente.Agente(), "rutina", {"que": "Dime el tiempo de hoy.", "hora": "luego", "titulo": "Parte"})
+            self.assertEqual((mala["ok"], "permiso" in mala), (False, False), "lo imposible no se pide aprobar")
+            self.assertIn("No entiendo esa hora", mala["dice"])
+            self.assertEqual(fluida.PENDIENTES, {})
+            buena = fluida.usa(agente.Agente(), "rutina", {"que": "Dime el tiempo de hoy.", "hora": "9:00", "titulo": "Parte"})
+            self.assertIn("Cada vez que salte gasta créditos", buena["detalle"])
 
     def test_the_diary_can_be_searched_and_erasing_it_waits_for_a_click(self):
         con = fluida.manos(agente.Agente())                          # sin la clave de Claude: el diario es del PC

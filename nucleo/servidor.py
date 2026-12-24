@@ -17,7 +17,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, avisos, conectores, diario, encargos, fluida, habilidades, instala, lugar, maquina, nube, registro, tablero,
+from . import (VERSION, avisos, conectores, diario, encargos, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas,
+               tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
 from .errores import Fallo
@@ -433,11 +434,20 @@ class Puerta(BaseHTTPRequestHandler):
             tocan = avisos.vencidos()
             for aviso in tocan:
                 a.agente().anota(f"[Saltó un aviso y ya se lo has dicho: {aviso['texto']}]")
+            # Lo que hace sola: las rutinas a las que les llega la hora y las carpetas que vigila.
+            try:
+                novedades = rutinas.toca()
+            except Exception:                  # noqa: BLE001 - lo que hace sola no tumba la tecla ni los avisos
+                novedades = []
+            for novedad in novedades:
+                a.agente().anota(novedad.pop("nota", "") or f"[ALPHA le ha dicho por su cuenta: {novedad['texto']}]")
             hechos = encargos.acabados()
             for hecho in hechos:
-                a.agente().anota(f"[El encargo {hecho['n']} «{hecho['titulo']}» ha acabado "
-                                 f"({encargos.COMO[hecho['como']]}) y ALPHA ya se lo ha dicho: {hecho['dice'][:340]}]")
-            self._responde(_json({"llamada": llamada, "avisos": tocan, "encargos": hechos}))
+                que = (f"La rutina «{hecho['titulo']}» ha saltado" if hecho.get("origen") == "rutina"
+                       else f"El encargo {hecho['n']} «{hecho['titulo']}» ha acabado")
+                a.agente().anota(f"[{que} ({encargos.COMO[hecho['como']]}) y ALPHA ya se lo ha dicho: "
+                                 f"{hecho['dice'][:340]}]")
+            self._responde(_json({"llamada": llamada, "avisos": tocan, "encargos": hechos, "novedades": novedades}))
         elif ruta == "calla":
             if a.hablador is not None:
                 a.hablador.calla()
@@ -478,6 +488,9 @@ class Puerta(BaseHTTPRequestHandler):
             finally:
                 a.agente().cerrojo.release()
             self._responde(_json({"nueva": True}))
+        elif ruta == "rutina_quita":
+            rutinas.quita(dato.get("n"))
+            self._responde(_json(tablero.vivo()))
         elif ruta == "encargo_para":
             encargos.para(dato.get("n"))
             self._responde(_json(tablero.vivo()))

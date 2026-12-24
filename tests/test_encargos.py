@@ -51,7 +51,8 @@ class HacerTests(Caso):
         self.assertEqual((hecho["como"], hecho["pasos"], hecho["titulo"]), ("hecho", 1, "Resumir informes"))
         self.assertEqual(hecho["dice"], "He resumido tres informes; el resumen está en Documentos, ALPHA.")
         self.assertGreater(hecho["usd"], 0)
-        self.assertEqual(encargos.acabados(), [{"n": 1, "titulo": "Resumir informes", "como": "hecho", "dice": hecho["dice"]}])
+        self.assertEqual(encargos.acabados(), [{"n": 1, "titulo": "Resumir informes", "como": "hecho", "dice": hecho["dice"],
+                                                "origen": ""}])
         self.assertEqual(encargos.acabados(), [], "se cuenta una sola vez")
         # Quien lo hace no ha oído la conversación: recibe el encargo entero, y sabe que está solo.
         pregunta = self.red.pedidos[0]["messages"][0]["content"][0]["text"]
@@ -68,9 +69,10 @@ class HacerTests(Caso):
         manos["encargar"].hace(PIDE)
         self.acaba()
         dadas = [t["name"] for t in self.red.pedidos[0]["tools"]]
-        self.assertEqual(dadas, ["buscar_archivos", "leer_archivo", "escribir_archivo", "habilidad",
+        self.assertEqual(dadas, ["buscar_archivos", "leer_archivo", "escribir_archivo", "avisos_puestos", "habilidad",
                                  "tiempo_que_hace", "mcp_leer", "web_search"])
-        for prohibida in ("ejecutar", "abrir", "equipo", "ver_pantalla", "recordar", "olvidar", "encargar",
+        for prohibida in ("ejecutar", "abrir", "equipo", "ver_pantalla", "recordar", "olvidar", "encargar", "avisar",
+                          "quitar_aviso", "rutina", "vigilar_carpeta", "rutinas", "lo_hablado", "borrar_lo_hablado",
                           "cambiar_caracter", "guardar_habilidad", "mcp_borrar"):
             self.assertNotIn(prohibida, dadas)
         todas = herramientas.por_nombre()

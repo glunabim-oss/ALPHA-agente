@@ -90,7 +90,8 @@ Para el tiempo que hace usa `tiempo_que_hace`, que lee el panel de la persona al
 
 Lo que habéis hablado otros días se guarda en un diario. Si pregunta por algo de una \
 conversación anterior —«¿qué quedamos de…?», «¿qué te dije de…?»— búscalo con `lo_hablado` \
-antes de decir que no lo sabes."""
+antes de decir que no lo sabes. Si quiere enterarse de cuándo llega un archivo a una \
+carpeta, usa `vigilar_carpeta`."""
 CON_CLAUDE = """
 
 Para saber algo actual —noticias, un precio, un dato que puede haber cambiado, o el tiempo \
@@ -99,10 +100,11 @@ Para saber qué tiene delante, `ver_pantalla`. Las dos tardan unos segundos: avi
 Un trabajo largo —leer muchos archivos, investigar algo a fondo, redactar un documento— \
 encárgalo con `encargar`: se hace aparte y tú sigues la conversación. Lo que pide pensar \
 despacio —un cálculo o un criterio de ingeniería, normativa, un análisis con números— no lo \
-improvises: consúltalo antes con `pensar_a_fondo`."""
+improvises: consúltalo antes con `pensar_a_fondo`. Si quiere que hagas algo tú sola a una \
+hora («cada mañana dime…»), ponle una `rutina`."""
 SIN_CLAUDE = """
 
-No puedes buscar en internet, ver la pantalla ni hacer encargos aparte en esta conversación: \
+No puedes buscar en internet, ver la pantalla, hacer encargos aparte ni poner rutinas en esta conversación: \
 si te lo pide, dile que para eso hace falta la clave de Claude puesta en ALPHA."""
 
 CERROJO = threading.Lock()
@@ -203,8 +205,8 @@ def manos(agente) -> dict:
     lista = {}
     claude = _con_claude()
     for mano in agente.catalogo:
-        if mano.nombre in ("encargar", "encargos", "pensar_a_fondo") and not claude:
-            continue                         # los encargos y las consultas los hace el Claude de ALPHA
+        if mano.nombre in ("encargar", "encargos", "pensar_a_fondo", "rutina") and not claude:
+            continue                         # los encargos, las consultas y las rutinas los hace el Claude de ALPHA
         if mano.nombre == "ver_pantalla":
             if not claude:
                 continue                     # la imagen solo la entiende el Claude de ALPHA
@@ -436,7 +438,11 @@ def usa(agente, nombre, args) -> dict:
     if mano.permiso:
         _NUMERO[0] += 1
         PENDIENTES[_NUMERO[0]] = (mano, args)
-        detalle = mano.detalle(args) if mano.detalle else str(args.get("orden") or "")
+        try:
+            detalle = mano.detalle(args) if mano.detalle else str(args.get("orden") or "")
+        except Fallo as exc:                 # lo que no se podria hacer ni con permiso no se pide aprobar
+            del PENDIENTES[_NUMERO[0]]
+            return {"ok": False, "ve": ve, "dice": str(exc)}
         return {"ok": True, "ve": ve, "dice": PIDE_PERMISO, "permiso": _NUMERO[0], "detalle": detalle[:2000]}
     return _hace(mano, args, ve)
 

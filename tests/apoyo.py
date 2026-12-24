@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from nucleo import encargos, lugar, tiempo
+from nucleo import encargos, lugar, rutinas, tiempo
 
 
 def _http():
@@ -31,7 +31,7 @@ def casa_de_prueba(caso):
     for nombre, valor in (("AGENTE", raiz), ("CLAVE", raiz / "clave.txt"), ("CLAVE_VOZ", raiz / "clave-voz.txt"),
                           ("MEMORIA", raiz / "memoria.json"), ("AVISOS", raiz / "avisos.json"),
                           ("AJUSTES", raiz / "ajustes.json"), ("GASTO", raiz / "gasto.json"), ("TURNOS", raiz / "turnos.jsonl"),
-                          ("DIARIO", raiz / "diario.jsonl"),
+                          ("DIARIO", raiz / "diario.jsonl"), ("RUTINAS", raiz / "rutinas.json"),
                           ("PERSONALIDAD", raiz / "personalidad.txt"), ("HABILIDADES", raiz / "habilidades"),
                           ("MCP", raiz / "mcp.json"),
                           ("CAPTURAS", raiz / "capturas"), ("VENTANA", raiz / "ventana"),
@@ -46,6 +46,11 @@ def casa_de_prueba(caso):
         parche.start()
         caso.addCleanup(parche.stop)
     caso.addCleanup(encargos.cierra)
+    # Las rutinas y vigilancias: lo cargado y lo que esperaba de otra prueba no vale aqui.
+    for nombre, valor in (("_CACHE", [None, None]), ("_ESPERA", {}), ("_MIRADA", [0.0])):
+        parche = mock.patch.object(rutinas, nombre, valor)
+        parche.start()
+        caso.addCleanup(parche.stop)
     # El tiempo: lo que se tenga leido es de otra prueba, y ninguna sale a internet por descuido.
     for nombre, valor in (("ESTADO", tiempo._Estado()), ("_pide", mock.Mock(side_effect=AssertionError(
             "una prueba ha intentado salir a internet a por el tiempo")))):

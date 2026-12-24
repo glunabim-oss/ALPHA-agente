@@ -1,4 +1,5 @@
 """La puerta, por HTTP de verdad: quién entra, qué se sirve y cómo se cuenta un turno."""
+import datetime
 import json
 import re
 import threading
@@ -9,13 +10,15 @@ from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 
-from nucleo import agente, avisos, diario, encargos, lugar, nube, pc, servidor, tablero, tiempo
+from nucleo import agente, avisos, diario, encargos, lugar, nube, pc, rutinas, servidor, tablero, tiempo
 from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
 from tests.test_tiempo import REAL
 
 RAIZ = Path(__file__).resolve().parents[1]
 
+
+rutinas._toca_de_verdad = rutinas.toca            # la de verdad, para las pruebas que cambian la hora
 
 class Falsos:
     """El oído y la voz de mentira. Tienen que parecerse a los de verdad: ver abajo."""
@@ -299,8 +302,9 @@ class PanelesTests(Caso):
         avisos.pon("Llamar al proveedor", en_minutos=30)
         codigo, visto = self.dice("tablero")
         self.assertEqual(codigo, 200)
-        self.assertEqual(set(visto), {"sistema", "pendientes", "accesos", "ventanas", "archivos", "tiempo", "encargos"})
-        self.assertEqual(visto["encargos"], [])
+        self.assertEqual(set(visto), {"sistema", "pendientes", "accesos", "ventanas", "archivos", "tiempo", "encargos",
+                                      "rutinas"})
+        self.assertEqual((visto["encargos"], visto["rutinas"]), ([], []))
         self.assertIsNone(visto["tiempo"], "sin ciudad puesta no hay tiempo, ni se pide")
         self.assertEqual(visto["pendientes"][0]["texto"], "Llamar al proveedor")
         self.assertIn("mem", visto["sistema"])
@@ -369,7 +373,7 @@ class PanelesTests(Caso):
         self.assertEqual((visto[0]["n"], visto[0]["titulo"], visto[0]["como"]), (1, "Resumir informes", "hecho"))
         codigo, pulso = self.dice("pulso")
         self.assertEqual(pulso["encargos"], [{"n": 1, "titulo": "Resumir informes", "como": "hecho",
-                                              "dice": "Resumen hecho: está en Documentos, ALPHA."}])
+                                              "dice": "Resumen hecho: está en Documentos, ALPHA.", "origen": ""}])
         self.assertEqual(self.dice("pulso")[1]["encargos"], [], "se anuncia una sola vez")
         # Y el modelo se entera en el turno siguiente, sin que nadie se lo repita.
         self.turno(dato={"texto": "¿salió bien?"})
@@ -396,6 +400,66 @@ class PanelesTests(Caso):
         self.dice("salir")
         self.assertTrue(otro.para.is_set(), "con ALPHA cerrada nada sigue gastando")
         suelta.set()
+
+    def test_a_watched_folder_speaks_up_through_the_pulse_and_the_model_is_told(self):
+        self.abre(respuesta([{"type": "text", "text": "Lo abro."}]))
+        nueva = {"clase": "vigila", "titulo": "Descargas", "texto": "Ha llegado un archivo a Descargas: oferta.pdf.",
+                 "nota": "[Ha llegado un archivo nuevo a una carpeta que vigilas, y ALPHA ya se lo ha dicho: C:\\Descargas\\oferta.pdf]"}
+        with mock.patch.object(rutinas, "toca", side_effect=[[dict(nueva)], []]):
+            codigo, pulso = self.dice("pulso")
+            self.assertEqual(pulso["novedades"], [{"clase": "vigila", "titulo": "Descargas",
+                                                   "texto": "Ha llegado un archivo a Descargas: oferta.pdf."}])
+            self.assertEqual(self.dice("pulso")[1]["novedades"], [])
+        self.turno(dato={"texto": "ábrelo"})
+        llego = json.dumps(self.red.pedidos[0]["messages"][-1], ensure_ascii=False)
+        self.assertIn("oferta.pdf]", llego, "la nota lleva la ruta, para que «ábrelo» se entienda")
+
+    def test_a_broken_routine_does_not_take_the_pulse_down(self):
+        self.abre()
+        avisos.pon("llamar al proveedor", en_minutos=0.0001)
+        time.sleep(0.05)
+        with mock.patch.object(rutinas, "toca", side_effect=RuntimeError("roto")):
+            codigo, pulso = self.dice("pulso")
+        self.assertEqual((codigo, pulso["novedades"]), (200, []))
+        self.assertEqual([a["texto"] for a in pulso["avisos"]], ["llamar al proveedor"], "los avisos siguen saltando")
+
+    def test_a_routine_is_shown_in_the_panels_and_removed_from_the_window(self):
+        self.abre()
+        rutinas.pon("Dime el tiempo de hoy y los avisos puestos.", "9:00", "laborables", "Parte de la mañana")
+        visto = self.dice("tablero")[1]["rutinas"]
+        self.assertEqual(visto, [{"n": 1, "tipo": "hora", "titulo": "Parte de la mañana", "cuando": "de lunes a viernes · 9:00"}])
+        codigo, _, crudo = self.pide("/api/rutina_quita", {"n": 1}, llave=False)
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (403, "SIN_LLAVE"))
+        self.assertEqual(self.dice("rutina_quita", {"n": 7})[1]["codigo"], "RUTINA_NADA")
+        codigo, queda = self.dice("rutina_quita", {"n": 1})
+        self.assertEqual((codigo, queda["rutinas"]), (200, []))
+
+    def test_a_routine_that_fires_is_told_as_a_routine(self):
+        self.abre(respuesta([{"type": "text", "text": "De nada."}]))
+        aparte = Red(respuesta([{"type": "text", "text": "Hoy hay 8 grados y tienes un aviso a las 12."}]))
+        de_verdad = encargos._obrero
+
+        def obrero(principal):
+            hecho = de_verdad(principal)
+            hecho._cliente = aparte.cliente()
+            return hecho
+        parche = mock.patch.object(encargos, "_obrero", obrero)
+        parche.start()
+        self.addCleanup(parche.stop)
+        ayer = datetime.datetime.now() - datetime.timedelta(days=1)
+        rutinas.pon("Dime el tiempo de hoy y los avisos puestos.", "0:00", "", "Parte de la mañana", ahora=ayer)
+        hora = datetime.datetime.now().replace(hour=0, minute=30)
+        with mock.patch.object(rutinas, "toca", side_effect=lambda: rutinas.__dict__["_toca_de_verdad"](hora, mira=False)):
+            self.dice("pulso")                                      # le llega la hora: se pone en marcha
+        for _ in range(300):
+            if encargos.vistos() and encargos.vistos()[0]["como"] != "marcha":
+                break
+            time.sleep(0.01)
+        acabado = self.dice("pulso")[1]["encargos"]
+        self.assertEqual([(e["titulo"], e["como"], e["origen"]) for e in acabado], [("Parte de la mañana", "hecho", "rutina")])
+        self.turno(dato={"texto": "gracias"})
+        llego = json.dumps(self.red.pedidos[0]["messages"][-1], ensure_ascii=False)
+        self.assertIn("La rutina «Parte de la mañana» ha saltado (terminado) y ALPHA ya se lo ha dicho: Hoy hay 8 grados", llego)
 
     def test_what_is_said_is_kept_and_found_another_day(self):
         self.abre(respuesta([{"type": "text", "text": "Apuntado: la planta 2 va con conducto de fibra."}]),

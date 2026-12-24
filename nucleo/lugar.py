@@ -16,6 +16,7 @@ AJUSTES = AGENTE / "ajustes.json"
 GASTO = AGENTE / "gasto.json"
 TURNOS = AGENTE / "turnos.jsonl"
 DIARIO = AGENTE / "diario.jsonl"          # lo hablado, para recordarlo otro dia
+RUTINAS = AGENTE / "rutinas.json"         # lo que hace sola a su hora, y las carpetas que vigila
 PERSONALIDAD = AGENTE / "personalidad.txt"
 HABILIDADES = AGENTE / "habilidades"
 MCP = AGENTE / "mcp.json"

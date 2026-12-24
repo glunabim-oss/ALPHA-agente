@@ -111,7 +111,7 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
           ver:()=>({...caja.__.ver()}),llamo:r=>llamadas.filter(c=>c[0]===r)};
 }
 const wav=()=>new Blob(['RIFF'],{type:'audio/wav'});
-const PANELES={sistema:{cpu:23},pendientes:[],accesos:[{nombre:'Descargas',clase:'carpeta'}],ventanas:null,archivos:[],encargos:[]};
+const PANELES={sistema:{cpu:23},pendientes:[],accesos:[{nombre:'Descargas',clase:'carpeta'}],ventanas:null,archivos:[],encargos:[],rutinas:[]};
 const FIN={t:'fin',usd:0.01,mes:1.51,segundos:1.2};
 
 test('Al abrir enseña el modelo, el gasto y la tecla, y no pide la clave si ya está',async()=>{
@@ -407,6 +407,50 @@ test('En plena conversación fluida, el encargo que acaba lo cuenta quien está 
   assert.match(a.sesion.dichos[0],/^\[Nota de ALPHA, no de la persona: He terminado un encargo: Resumir informes\. El resumen está en Documentos, ALPHA\. Cuéntaselo/);
   assert.equal(v.llamo('di').length,0,'no habla encima con otra voz');
   assert.deepEqual(v.lineas().slice(-2),[['hace','encargo · Resumir informes'],['dice','El resumen está en Documentos, ALPHA.']]);
+});
+
+test('Un archivo que llega a una carpeta vigilada se ve y se dice en voz alta',async()=>{
+  const dichos=[];
+  const llega=[{clase:'vigila',titulo:'Descargas',texto:'Ha llegado un archivo a Descargas: oferta.pdf.'},
+               {clase:'rutina',titulo:'Parte',texto:'Hoy no hago más rutinas: han llegado al tope de 2.00 dólares del día.'}];
+  const v=await abre({pulso:()=>({llamada:false,avisos:[],encargos:[],novedades:llega.splice(0)}),
+                      di:c=>{dichos.push(c.texto);return wav()}});
+  const pintadas=v.llamo('tablero').length;
+  await v.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,30));
+  assert.deepEqual(v.lineas(),[['hace','vigilancia · Descargas'],['dice','Ha llegado un archivo a Descargas: oferta.pdf.'],
+                               ['hace','rutina · Parte'],['dice','Hoy no hago más rutinas: han llegado al tope de 2.00 dólares del día.']]);
+  assert.deepEqual(dichos,['Ha llegado un archivo a Descargas: oferta.pdf.',
+                           'Hoy no hago más rutinas: han llegado al tope de 2.00 dólares del día.']);
+  assert.ok(v.llamo('tablero').length>pintadas);
+  await v.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,10));
+  assert.equal(dichos.length,2,'no lo repite');
+});
+
+test('Una rutina que salta dice lo que tenía que decir, sin anunciarse; si falla, lo dice',async()=>{
+  const dichos=[];
+  const acaban=[{n:4,titulo:'Parte de la mañana',como:'hecho',dice:'Hoy hay 8 grados y tienes un aviso a las 12.',origen:'rutina'},
+                {n:5,titulo:'Resumen de prensa',como:'fallo',dice:'No hay conexión con Claude.',origen:'rutina'}];
+  const v=await abre({pulso:()=>({llamada:false,avisos:[],encargos:acaban.splice(0),novedades:[]}),
+                      di:c=>{dichos.push(c.texto);return wav()}});
+  await v.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,30));
+  assert.deepEqual(v.lineas(),[['hace','rutina · Parte de la mañana'],['dice','Hoy hay 8 grados y tienes un aviso a las 12.'],
+                               ['hace','rutina · Resumen de prensa · falló'],['dice','No hay conexión con Claude.']]);
+  assert.deepEqual(dichos,['Hoy hay 8 grados y tienes un aviso a las 12.',
+                           'No he podido terminar la rutina Resumen de prensa. No hay conexión con Claude.']);
+});
+
+test('Desde el panel se quita una rutina',async()=>{
+  const pedidos=[];
+  const v=await abre({rutina_quita:c=>{pedidos.push(c);if(c.n===9)throw Object.assign(new Error('No hay ninguna rutina ni vigilancia con ese número.'),{codigo:'RUTINA_NADA'});
+                                       return {...PANELES,rutinas:[]}}});
+  await v.manos().rutinaQuita(1);
+  assert.deepEqual(pedidos,[{n:1}]);
+  assert.deepEqual(v.panel('pinta').at(-1).rutinas,[]);
+  await v.manos().rutinaQuita(9);
+  assert.match(v.ids.aviso.textContent,/No hay ninguna rutina/);
 });
 
 test('Desde el panel se para un encargo en marcha y se lee lo que sacó uno terminado',async()=>{

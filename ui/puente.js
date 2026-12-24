@@ -1348,10 +1348,21 @@ async function late(){
     di(a.texto,'dice');
     if(!ocupada)anuncia('Aviso. '+a.texto);
   }
+  // Lo que hace sola: un archivo que llega a una carpeta vigilada, o una rutina que no ha podido saltar.
+  for(const x of d.novedades||[]){
+    di((x.clase==='vigila'?'vigilancia · ':'rutina · ')+x.titulo,'hace');
+    di(x.texto,'dice');
+    if(sesion){try{sesion.sendUserMessage('[Nota de ALPHA, no de la persona: '+x.texto+' Díselo en una frase.]')}catch(err){}}
+    else if(!ocupada)anuncia(x.texto);
+    vigila();
+  }
   for(const e of d.encargos||[]){
-    di('encargo · '+e.titulo+(e.como==='hecho'?'':' · '+(e.como==='fallo'?'falló':'a medias')),'hace');
+    const suya=e.origen==='rutina';
+    di((suya?'rutina · ':'encargo · ')+e.titulo+(e.como==='hecho'?'':' · '+(e.como==='fallo'?'falló':'a medias')),'hace');
     di(e.dice,'dice');
-    const dicho=(ACABO[e.como]||ACABO.hecho)+e.titulo+'. '+e.dice;
+    // Una rutina que sale bien no se anuncia: se dice lo que tenía que decir.
+    const dicho=suya?(e.como==='hecho'?e.dice:'No he podido terminar la rutina '+e.titulo+'. '+e.dice)
+      :(ACABO[e.como]||ACABO.hecho)+e.titulo+'. '+e.dice;
     // En plena conversación fluida lo cuenta quien está hablando; si no, la voz de ALPHA.
     if(sesion){try{sesion.sendUserMessage('[Nota de ALPHA, no de la persona: '+dicho+' Cuéntaselo en una o dos frases.]')}catch(err){}}
     else if(!ocupada)anuncia(dicho);
@@ -1382,6 +1393,8 @@ const MANOS={
   // Los encargos aparte: parar uno en marcha, o leer lo que sacó uno terminado.
   encargoPara:async n=>{try{AlphaTablero.pinta(await dame('encargo_para',{n}))}catch(e){fallo(e)}},
   encargoVer:e=>{di('encargo · '+e.titulo,'hace');di(e.dice,'dice')},
+  // Quitar una rutina o una vigilancia de carpeta.
+  rutinaQuita:async n=>{try{AlphaTablero.pinta(await dame('rutina_quita',{n}))}catch(e){fallo(e)}},
 };
 async function arranca(){
   AlphaTablero.arranca(MANOS);

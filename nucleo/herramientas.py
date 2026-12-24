@@ -13,7 +13,7 @@ import base64
 from dataclasses import dataclass
 from typing import Callable
 
-from . import archivos, avisos, diario, encargos, habilidades, memoria, pc, personalidad, tablero, tiempo
+from . import archivos, avisos, diario, encargos, habilidades, memoria, pc, personalidad, rutinas, tablero, tiempo
 
 
 @dataclass(frozen=True)
@@ -67,6 +67,12 @@ def _encargos(args) -> str:
     if accion == "resultado":
         return encargos.resultado(args.get("numero"))
     return encargos.lista()
+
+
+def _rutinas(args) -> str:
+    if str(args.get("accion") or "ver") == "quitar":
+        return rutinas.quita(args.get("numero"))
+    return rutinas.lista()
 
 
 TEXTO = {"type": "string"}
@@ -268,6 +274,41 @@ CATALOGO = (
         lambda a: diario.borra(),
         lambda a: "borrar todo lo hablado", permiso=True,
         detalle=lambda a: "Borrar de este PC el diario de conversaciones. No se puede deshacer."),
+    Herramienta(
+        "rutina",
+        "Pone una rutina: algo que ALPHA hará SOLA a una hora, los días que toque, y contará en "
+        "voz alta al acabar. Para «cada mañana a las 9 dime…», «los lunes a las 8 resúmeme…». "
+        "No es un aviso: un aviso solo recuerda un texto (eso es `avisar`); una rutina HACE algo "
+        "cada vez, con un encargo aparte, y cada vez gasta créditos. No se pone al llamarla: la "
+        "persona la ve en pantalla y tiene que aprobarla. En `que` escribe el encargo completo, "
+        "que se entienda solo: quien lo hace no ha oído esta conversación. Puede buscar y leer "
+        "archivos, buscar en internet, mirar el tiempo y los avisos puestos, y dejar archivos "
+        "nuevos; no puede abrir programas ni tocar el PC.",
+        {"que": {**TEXTO, "description": "Lo que hay que hacer cada vez, completo."},
+         "hora": {**TEXTO, "description": "A qué hora, de 0 a 23: «9:00», «17:30»."},
+         "dias": {**TEXTO, "description": "«todos», «laborables», «fin de semana» o días sueltos: «lunes, jueves». Sin nada, todos."},
+         "titulo": {**TEXTO, "description": "Dos o tres palabras para nombrarla: «Parte de la mañana»."}},
+        lambda a: rutinas.pon(a.get("que"), a.get("hora"), a.get("dias"), a.get("titulo")),
+        lambda a: "rutina · " + _corta(a.get("titulo") or a.get("que"), 40), ("que", "hora", "titulo"),
+        permiso=True, detalle=rutinas.detalle),
+    Herramienta(
+        "vigilar_carpeta",
+        "Vigila una carpeta y avisa en voz alta cuando llega un archivo nuevo. Para «avísame "
+        "cuando llegue algo a Descargas», «dime cuando me dejen un PDF en tal carpeta». No gasta "
+        "créditos. `carpeta` es un nombre (Descargas, Escritorio, Documentos) o una ruta dentro "
+        "de la carpeta de usuario; `patron` limita a un tipo de archivo.",
+        {"carpeta": {**TEXTO, "description": "La carpeta: su nombre o su ruta."},
+         "patron": {**TEXTO, "description": "Opcional. Solo estos archivos: «*.pdf», «informe*»."}},
+        lambda a: rutinas.vigila(a.get("carpeta"), a.get("patron")),
+        lambda a: "vigilar · " + _corta(a.get("carpeta"), 40), ("carpeta",)),
+    Herramienta(
+        "rutinas",
+        "Las rutinas y las vigilancias de carpetas que hay puestas: verlas (con su número y lo "
+        "que llevan gastado hoy) o quitar una.",
+        {"accion": {"type": "string", "enum": ["ver", "quitar"]},
+         "numero": {"type": "integer", "description": "Cuál se quita."}},
+        _rutinas,
+        lambda a: "rutinas · " + str(a.get("accion") or "ver"), ("accion",)),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.
