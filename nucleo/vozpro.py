@@ -73,6 +73,14 @@ def _dicho(cuerpo: bytes) -> tuple[str, str]:
         return str(detalle.get("status") or ""), " ".join(str(detalle.get("message") or "").split())[:240]
     if isinstance(detalle, str):
         return "", " ".join(detalle.split())[:240]
+    if isinstance(detalle, list):
+        # Un dato mal puesto: ElevenLabs dice cual y por que, uno por linea.
+        dichos = []
+        for uno in detalle[:3]:
+            if isinstance(uno, dict):
+                donde = ".".join(str(p) for p in (uno.get("loc") or []) if p != "body")
+                dichos.append((donde + ": " if donde else "") + str(uno.get("msg") or ""))
+        return "", " ".join(" · ".join(dichos).split())[:240]
     return "", ""
 
 
@@ -82,6 +90,12 @@ def _traduce(codigo: int, cuerpo: bytes) -> Fallo:
     if "quota" in junto or "credit" in junto:
         return Fallo("Se han acabado los caracteres de tu plan de ElevenLabs. " + mensaje,
                      "VOZ_SIN_SALDO", 402)
+    if "missing the permission" in junto or "missing_permissions" in junto:
+        # La clave vale, pero se creo con permisos sueltos y este no lo tiene.
+        return Fallo("A tu clave de ElevenLabs le falta un permiso para esto. En elevenlabs.io, en "
+                     "Developers, API Keys, edita la clave y dale acceso a todo (o al menos a Voces, "
+                     "Texto a voz y ElevenAgents), o crea otra sin restricciones. " + mensaje,
+                     "CLAVE_VOZ_PERMISO", 403)
     if codigo == 401:
         return Fallo("ElevenLabs no acepta esa clave. Copiala entera desde elevenlabs.io "
                      "(Developers, API Keys) y pegala otra vez. " + mensaje, "CLAVE_VOZ_MALA", 401)

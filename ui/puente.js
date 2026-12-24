@@ -100,6 +100,18 @@ const fallo=e=>aviso((e&&e.message)||String(e),true);
 function lecturas(){
   if(!estado)return;
   const nombre=(estado.modelos.find(m=>m.id===estado.modelo)||{}).nombre||estado.modelo;
+  if(esFluida()){
+    // En la conversación fluida todo pasa por ElevenLabs: el oído, la voz y el modelo que piensa.
+    AlphaCara.lecturas([
+      {t:'cerebro',v:cerebroFluido()+' · vía ElevenLabs'},
+      {t:'oído',v:'ElevenLabs · se puede interrumpir'},
+      {t:'voz',v:((estado.voz_pro&&estado.voz_pro.nombre)||'la de tu cuenta')+' · ElevenLabs'},
+      {t:'internet',v:estado.fluida.claude&&estado.internet?'sí':'no'},
+      ...extras(),
+      ...(estado.equipo?[{t:'equipo',v:estado.equipo.texto}]:[]),
+    ]);
+    return;
+  }
   AlphaCara.lecturas([
     {t:'cerebro',v:nombre},
     {t:'oído',v:estado.modo==='linea'?'en línea':(NOMBRE_OIDO[estado.oido.cual]||'—')+donde(estado.oido.donde)},
@@ -124,6 +136,8 @@ function extras(){
 }
 // Escuchando en línea, pero hablando con la voz de este PC: la persona lo ha
 // pedido y la voz está instalada. La gráfica carga solo con la voz.
+const esFluida=()=>!!(estado&&estado.modo==='fluida'&&estado.fluida);
+const cerebroFluido=()=>((estado.fluida.cerebros||[]).find(c=>c.id===estado.fluida.cerebro)||{}).nombre||estado.fluida.cerebro;
 const vozMiaPuesta=()=>!!(estado&&estado.modo==='linea'&&estado.voz_pc&&estado.voz.instalada);
 const NOMBRE_OIDO={small:'pequeño',medium:'mediano','large-v3':'grande'};
 const donde=d=>d==='cuda'?' · gráfica':d==='cpu'?' · procesador':'';
@@ -215,13 +229,17 @@ function pintaEstado(){
   }
   lista.value=estado.modelo;
   gasto(estado.gasto.usd);
-  $('pie').textContent=(estado.modo==='linea'?'tu voz pasa por el servicio de voz del navegador':'tu voz no sale de este PC')
+  $('pie').textContent=esFluida()?'tu voz y lo que digo pasan por ElevenLabs, que cobra por minuto de conversación · lo marcado con ↗ va a Claude'
+    :(estado.modo==='linea'?'tu voz pasa por el servicio de voz del navegador':'tu voz no sale de este PC')
     +(proActiva()?' · lo que digo pasa por ElevenLabs':vozMiaPuesta()?' · lo que digo se genera en este PC':'')
     +' · a Claude va el texto, y lo marcado con ↗';
   pideLlave();
   if(estado.clave&&!estado.modo)pideModo();
   // Lo que impide funcionar se dice al abrir, no al primer intento.
   if(!estado.paquete)aviso('Falta el paquete de Claude. Cierra ALPHA y abre INICIAR_ALPHA.cmd con internet: lo instala solo.',true);
+  else if(esFluida()){
+    if(!estado.fluida.clave)aviso('Para la conversación fluida falta tu clave de ElevenLabs. Pulsa «voz» y ponla en «voz profesional».',true);
+  }
   else if(estado.modo!=='local'){
     if(estado.modo==='linea'&&!AlphaOido.dictable)
       aviso('Este navegador no trae reconocimiento de voz en línea: puedes escribirme, o elegir «en este PC» con el botón «voz».',true);
@@ -326,19 +344,28 @@ function pideModo(){
   fuerte.textContent='¿Cómo quieres que te escuche y te hable?';
   texto.append(fuerte,' «En línea» usa la voz y el reconocimiento del navegador: no instala nada, no carga el PC '
     +'y responde al momento; lo que dices pasa por el servicio de voz del navegador (el de Microsoft, en Edge). '
-    +'«En este PC» no saca tu voz de la máquina, pero instala de 1 a 9 GB y usa el procesador o la gráfica: va más lenta y pesada.');
+    +'«En este PC» no saca tu voz de la máquina, pero instala de 1 a 9 GB y usa el procesador o la gráfica: va más lenta y pesada.'
+    // La primera pregunta va sola, con lo que es gratis. Lo de pago se ofrece después, con el botón «voz».
+    +(estado.modo?' «Fluida» es una conversación de verdad: contesta enseguida y puedes interrumpirla hablando. La lleva ElevenLabs con tu clave: '
+      +'cobra por minuto de conversación (unos 0,08 $, más el modelo) y tu voz pasa por sus servidores.':''));
   caja.append(texto);
-  for(const [modo,nombre] of [['linea','rápida · en línea'],['local','privada · en este PC']]){
+  for(const [modo,nombre] of [['linea','rápida · en línea'],['local','privada · en este PC'],
+      ...(estado.modo?[['fluida','fluida · se puede interrumpir']]:[])]){
     const b=document.createElement('button');
     b.type='button';b.textContent=nombre+(estado.modo===modo?' ✓':'');
     b.onclick=async()=>{
-      if(ocupada||viva){aviso('Espera a que termine lo que estoy haciendo.');return}
+      if(ocupada||viva||abriendo){aviso('Espera a que termine lo que estoy haciendo.');return}
       try{estado=await dame('modo',{modo})}catch(e){fallo(e);return}
       caja.remove();
       if(!$('hablado').childElementCount)document.body.classList.remove('hablando');
       sinDictado=false;avisado='';
       aviso();
       pintaEstado();
+      if(modo==='fluida'){
+        if(estado.fluida.clave)di('Conversación fluida. Pulsa el micrófono y háblame; puedes interrumpirme cuando quieras.','hace');
+        else pideModo();                       // falta la clave de ElevenLabs: se pide aquí mismo
+        return;
+      }
       di(modo==='linea'?'Te escucho y te hablo en línea. Ya puedes hablarme.'
         :'Te escucho y te hablo con este PC.'+(estado.oido.listo?' Ya puedes hablarme.':''),'hace');
       // En este PC los motores se cargan ahora: se dice mientras dura. En línea no hay nada que cargar.
@@ -347,11 +374,19 @@ function pideModo(){
     caja.append(b);
   }
   // La voz profesional se ofrece una vez elegido el modo: la primera pregunta, sola.
-  if(estado.modo){
+  if(esFluida()){
+    // En este modo la voz es la de ElevenLabs: solo cuentan el ritmo, la clave y el modelo.
+    vozRitmo(caja);
+    vozPro(caja);
+    cerebroDeFluida(caja);
+  }
+  if(estado.modo&&!esFluida()){
     vozRitmo(caja);
     vozGratis(caja);
     vozMia(caja);
     vozPro(caja);
+  }
+  if(estado.modo){
     const cierra=document.createElement('button');
     cierra.type='button';cierra.textContent='cerrar';
     cierra.onclick=()=>{caja.remove();if(!$('hablado').childElementCount)document.body.classList.remove('hablando')};
@@ -762,7 +797,7 @@ function pasa(ev){
     case 'fin': if(typeof ev.mes==='number')gasto(ev.mes); tiempos(ev); break;
   }
 }
-function permiso(ev){
+function permiso(ev,alDecidir){
   const caja=document.createElement('div');
   caja.className='permiso';
   const que=document.createElement('p');
@@ -778,10 +813,10 @@ function permiso(ev){
     partes.push(orden);
   }
   const decide=async quiere=>{
-    if(ocupada){aviso('Espera a que termine lo que estoy haciendo.');return}
+    if(!alDecidir&&ocupada){aviso('Espera a que termine lo que estoy haciendo.');return}
     si.disabled=no.disabled=true;
     caja.remove();
-    await turno('permiso',{n:ev.n,si:quiere});
+    if(alDecidir)await alDecidir(quiere);else await turno('permiso',{n:ev.n,si:quiere});
   };
   si.onclick=()=>decide(true);
   no.onclick=()=>decide(false);
@@ -858,6 +893,7 @@ async function conversa(){
   if(viva||cerrada)return;
   despierta();
   if(!estado.modo){pideModo();return}
+  if(esFluida())return conversaFluida();
   if(enLinea())return conversaEnLinea();
   if(estado.modo==='linea'&&!estado.oido.listo){
     // Ni el servicio en línea ni un oído en este PC: no hay con qué escuchar.
@@ -888,7 +924,150 @@ async function conversa(){
   AlphaOido.suelta();
   pon('reposo');
 }
+// ───── La conversación fluida (ElevenLabs Agents) ─────────────────────
+// El oído, los turnos y la interrupción los pone el servicio de ElevenLabs, con su
+// librería oficial. Aquí se le da el pase, se mueve la cara y se le prestan las manos:
+// cuando el agente quiere hacer algo en el PC, se lo pide a esta ventana.
+let sesion=null, abriendo=false, bocaReloj=null, ultimoDicho=null;
+const NOTA='[Nota de ALPHA';
+function cargaAgentes(){
+  if(window.ElevenLabsAgents)return Promise.resolve(window.ElevenLabsAgents);
+  return new Promise((si,no)=>{
+    const guion=document.createElement('script');
+    guion.src='/elevenlabs.js';
+    guion.onload=()=>window.ElevenLabsAgents?si(window.ElevenLabsAgents):no(Error('La librería de ElevenLabs no se ha cargado bien.'));
+    guion.onerror=()=>no(Error('No se ha podido cargar la librería de ElevenLabs. Cierra ALPHA y vuelve a abrirla.'));
+    document.head.append(guion);
+  });
+}
+function hechoFluido(r){
+  const linea=di(r.ve+(r.ok?'':' · '+(r.dice||'falló')),'hace');
+  if(!r.ok)linea.classList.add('falla');
+  if(r.sale)linea.classList.add('sale');
+}
+// Lo que el agente pide hacer. Devuelve lo que se le cuenta de vuelta.
+function manoFluida(nombre){
+  return async args=>{
+    let r;
+    try{r=await dame('fluida_mano',{nombre,args:args||{}})}
+    catch(e){di(nombre+' · '+e.message,'hace').classList.add('falla');return 'Ha fallado: '+e.message}
+    if(r.permiso){
+      // No se hace: espera tu clic con la orden a la vista. Al decidir, se le cuenta al agente.
+      permiso({ve:r.ve,detalle:r.detalle},async quiere=>{
+        let d;
+        try{d=await dame('fluida_decide',{n:r.permiso,si:quiere})}catch(e){fallo(e);return}
+        hechoFluido(d);
+        if(sesion&&d.nota){try{sesion.sendUserMessage(d.nota)}catch(e){}}
+      });
+      return r.dice;
+    }
+    hechoFluido(r);
+    return r.ok?r.dice:'Ha fallado: '+r.dice;
+  };
+}
+function falloFluido(e){
+  const nombre=e&&e.name||'', dicho=(e&&e.message)||String(e);
+  if(nombre==='NotAllowedError'||nombre==='SecurityError')
+    aviso('No tengo permiso para usar el micrófono. Dáselo a esta ventana en el candado de la barra de direcciones.',true);
+  else if(nombre==='NotFoundError')aviso('No encuentro ningún micrófono en este PC.',true);
+  // Lo que dice ALPHA ya viene explicado; lo que dice la librería llega en inglés: se dice de dónde viene.
+  else aviso(e&&e.codigo?dicho:'No he podido abrir la conversación con ElevenLabs: '+dicho+'. Pulsa el micrófono para reintentarlo.',true);
+  // La clave no vale o le falta permiso para Agents: se enseña dónde ponerla.
+  if(e&&/^(CLAVE_VOZ|FLUIDA_SIN_CLAVE)/.test(e.codigo||''))pideModo();
+}
+function cuelgaFluida(como){
+  const estaba=viva||!!sesion;
+  viva=false;sesion=null;ultimoDicho=null;
+  clearInterval(bocaReloj);bocaReloj=null;
+  if(!estaba)return;
+  pon('reposo');
+  if(como&&como.reason==='error')aviso('La conversación se ha cortado: '+(como.message||'se perdió la conexión')+'. Pulsa el micrófono para seguir.',true);
+  else if(como&&como.reason==='agent')di('conversación cerrada · pulsa el micrófono para seguir','hace');
+  dame('estado').then(e=>{estado=e;lecturas()}).catch(()=>{});
+}
+async function conversaFluida(){
+  if(viva||abriendo||cerrada)return;
+  if(ocupada){aviso('Espera a que termine lo que estoy haciendo.');return}
+  if(!estado.fluida.clave){
+    aviso('Para la conversación fluida falta tu clave de ElevenLabs. Ponla en «voz profesional».',true);
+    pideModo();
+    return;
+  }
+  abriendo=true;
+  aviso();
+  pon('entendiendo');
+  $('estado').textContent=estado.fluida.lista?'conectando':'preparando la conversación';
+  try{
+    // El servidor deja el agente al día en ElevenLabs (la primera vez tarda unos segundos) y da el pase.
+    const dado=await dame('fluida_pase');
+    const libreria=await cargaAgentes();
+    if(dado.fuera&&dado.fuera.length)di('en la conversación fluida no puedo usar: '+dado.fuera.join(', '),'hace');
+    const abierta=await libreria.Conversation.startSession({
+      conversationToken:dado.pase,connectionType:'webrtc',
+      clientTools:Object.fromEntries(dado.manos.map(n=>[n,manoFluida(n)])),
+      // El audio de la librería se sirve desde aquí: la ventana no ejecuta código de fuera.
+      workletPaths:{rawAudioProcessor:'/elevenlabs-entra.js',audioConcatProcessor:'/elevenlabs-sale.js'},
+      onDisconnect:como=>cuelgaFluida(como),
+      onError:dicho=>aviso('ElevenLabs: '+dicho,true),
+      onModeChange:({mode})=>{if(sesion)pon(mode==='speaking'?'respondiendo':'escuchando')},
+      onMessage:m=>{
+        const texto=String(m&&m.message||'').trim();
+        if(!texto||texto.startsWith(NOTA))return;
+        const suyo=(m.role||m.source)==='user';
+        const linea=di(texto,suyo?'pides':'dice');
+        ultimoDicho=suyo?null:linea;
+      },
+      // La cortaste a media frase: se deja escrito solo lo que llegó a decir.
+      onAgentResponseCorrection:c=>{
+        if(ultimoDicho&&c&&c.corrected_agent_response)ultimoDicho.textContent=c.corrected_agent_response+'…';
+      },
+      onUnhandledClientToolCall:c=>di(((c&&c.tool_name)||'?')+' · no sé hacer eso','hace').classList.add('falla'),
+    });
+    if(cerrada){try{abierta.endSession()}catch(e){}return}
+    sesion=abierta;viva=true;
+    if(dado.nota){try{sesion.sendContextualUpdate(dado.nota)}catch(e){}}
+    pon('escuchando');
+    // La boca y el aro se mueven con el sonido de verdad: el suyo al hablar, el tuyo al escuchar.
+    bocaReloj=setInterval(()=>{
+      if(!sesion)return;
+      try{
+        const nivel=etapa==='respondiendo'?sesion.getOutputVolume():sesion.getInputVolume();
+        AlphaCara.voz(Math.min(1,(Number(nivel)||0)*2.6));
+      }catch(e){}
+    },50);
+  }catch(e){
+    cuelgaFluida();
+    pon('reposo');
+    falloFluido(e);
+  }finally{abriendo=false}
+}
+// El modelo que piensa en la conversación fluida: lo pone ElevenLabs, de entre los suyos.
+function cerebroDeFluida(caja){
+  const texto=document.createElement('p');
+  const fuerte=document.createElement('b');
+  fuerte.textContent='Quién piensa en la conversación fluida.';
+  texto.append(fuerte,' Un Claude servido por ElevenLabs y cobrado en su factura, no con tu clave de Claude. '
+    +'El rápido contesta antes; los otros razonan mejor y tardan y cuestan más. Vale desde la próxima conversación.');
+  caja.append(texto);
+  for(const c of estado.fluida.cerebros||[]){
+    const b=document.createElement('button');
+    b.type='button';b.textContent=c.nombre+(estado.fluida.cerebro===c.id?' ✓':'');
+    b.onclick=async()=>{
+      try{estado=await dame('fluida_cerebro',{cerebro:c.id})}catch(e){fallo(e);return}
+      lecturas();
+      pideModo();
+    };
+    caja.append(b);
+  }
+}
 function cuelga(){
+  if(sesion){
+    // La conversación fluida se cierra en ElevenLabs: deja de contar minutos.
+    const abierta=sesion;
+    cuelgaFluida({reason:'user'});
+    try{Promise.resolve(abierta.endSession()).catch(()=>{})}catch(e){}
+    return;
+  }
   viva=false;
   AlphaOido.suelta_dictado();
   if(etapa==='respondiendo')calla();
@@ -902,7 +1081,14 @@ $('barra').onsubmit=async e=>{
   e.preventDefault();
   const q=$('dicho').value.trim();
   if(!q||cerrada)return;
-  if(ocupada){aviso('Espera a que termine lo que estoy haciendo.');return}
+  if(sesion){
+    // Con la conversación fluida abierta, lo escrito entra en ella como si lo hubieras dicho.
+    $('dicho').value='';
+    di(q,'pides');
+    try{sesion.sendUserMessage(q)}catch(e){fallo(e)}
+    return;
+  }
+  if(ocupada||abriendo){aviso('Espera a que termine lo que estoy haciendo.');return}
   $('dicho').value='';
   di(q,'pides');
   await turno('turno',{texto:q});

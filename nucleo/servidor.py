@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, avisos, conectores, habilidades, instala, lugar, maquina, nube, registro, tecla, vozpro
+from . import VERSION, avisos, conectores, fluida, habilidades, instala, lugar, maquina, nube, registro, tecla, vozpro
 from .agente import Agente
 from .errores import Fallo
 from .habla import Hablador
@@ -27,12 +27,19 @@ ARCHIVOS = {
     "/": ("index.html", "text/html"), "/cara.css": ("cara.css", "text/css"),
     "/cara.js": ("cara.js", "text/javascript"), "/oido.js": ("oido.js", "text/javascript"),
     "/puente.js": ("puente.js", "text/javascript"),
+    # La libreria oficial de ElevenLabs para la conversacion fluida, y su audio. Solo se pide en ese modo.
+    "/elevenlabs.js": ("elevenlabs.js", "text/javascript"),
+    "/elevenlabs-entra.js": ("elevenlabs-entra.js", "text/javascript"),
+    "/elevenlabs-sale.js": ("elevenlabs-sale.js", "text/javascript"),
     "/rostro.jpg": ("rostro.jpg", "image/jpeg"), "/cerrados.jpg": ("cerrados.jpg", "image/jpeg"),
     "/boca1.jpg": ("boca1.jpg", "image/jpeg"), "/boca2.jpg": ("boca2.jpg", "image/jpeg"),
     "/icono.svg": ("icono.svg", "image/svg+xml"),
 }
+# La ventana solo habla con este servidor y, en la conversacion fluida, con ElevenLabs.
 NORMA = ("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
-         "form-action 'none'; media-src blob:; object-src 'none'")
+         "form-action 'none'; media-src blob:; object-src 'none'; "
+         "connect-src 'self' https://api.elevenlabs.io wss://api.elevenlabs.io "
+         "https://livekit.rtc.elevenlabs.io wss://livekit.rtc.elevenlabs.io")
 CABE = 8 * 1024 * 1024     # lo mas que se acepta en una peticion
 GUARDA = 40                # audios que se tienen listos a la vez
 
@@ -208,6 +215,7 @@ class Alpha:
                "voz_navegador": str(lugar.ajustes().get("voz_navegador") or ""),
                "voz_pc": lugar.voz_pc(),
                "velocidad": lugar.velocidad(),
+               "fluida": fluida.estado(),
                "instalando": instala.estado(),
                "habilidades": sorted(habilidades.todas())}
         out.update(self.sentidos.estado())
@@ -356,6 +364,15 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "voz_prueba":
             audio = vozpro.prueba(str(dato.get("voz") or ""))
             self._responde(audio, _tipo(audio))
+        elif ruta == "fluida_pase":
+            self._responde(_json(fluida.pase(a.agente())))
+        elif ruta == "fluida_mano":
+            self._responde(_json(fluida.usa(a.agente(), dato.get("nombre"), dato.get("args"))))
+        elif ruta == "fluida_decide":
+            self._responde(_json(fluida.decide(dato.get("n"), bool(dato.get("si")))))
+        elif ruta == "fluida_cerebro":
+            fluida.elige(str(dato.get("cerebro") or ""))
+            self._responde(_json(a.estado()))
         elif ruta == "di":
             audio = a.sentidos.di(str(dato.get("texto") or "")[:600])
             if audio is None:

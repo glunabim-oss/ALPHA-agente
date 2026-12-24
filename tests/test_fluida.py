@@ -1,0 +1,405 @@
+"""La conversación fluida (ElevenLabs Agents), contra un servidor que hace de ElevenLabs por HTTP de verdad.
+
+Lo que se vigila: que el agente y sus herramientas se crean como dice la
+referencia y una sola vez, que solo se toca lo que ha cambiado, que la clave
+no llega a la ventana, que lo que pide permiso no se hace sin un clic, y que
+cuando ElevenLabs rechaza algo se dice por qué en vez de quedarse a medias.
+"""
+import json
+import os
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
+from urllib.parse import parse_qs, urlsplit
+
+from nucleo import agente, fluida, herramientas as caja, lugar, memoria, vozpro
+from nucleo.errores import Fallo
+from tests.apoyo import casa_de_prueba
+from tests.test_servidor import Caso as CasoServidor
+
+BUENA = "sk_" + "a1b2c3d4" * 5
+VOCES = [{"voice_id": "v-valeria", "name": "Valeria", "labels": {"gender": "female", "language": "es"}},
+         {"voice_id": "v-ingles", "name": "Sarah", "labels": {"gender": "female", "language": "en"}}]
+
+
+class Eleven:
+    """Hace de ElevenLabs Agents. Guarda lo que le llega y lo que tiene creado."""
+
+    def __init__(self):
+        self.vistas, self.manos, self.agentes = [], {}, {}
+        self.sin_permiso = False
+        self.voces_malas = set()         # modelos de voz que esta cuenta no admite
+        self.sin_ajustes = False         # rechaza los ajustes finos (turnos, ritmo)
+        yo = self
+
+        class Atiende(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _sale(self, codigo, cuerpo):
+                datos = json.dumps(cuerpo).encode()
+                self.send_response(codigo)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(datos)))
+                self.end_headers()
+                self.wfile.write(datos)
+
+            def _atiende(self):
+                trozos = urlsplit(self.path)
+                largo = int(self.headers.get("Content-Length") or 0)
+                cuerpo = json.loads(self.rfile.read(largo)) if largo else None
+                ruta, consulta = trozos.path, parse_qs(trozos.query)
+                yo.vistas.append({"metodo": self.command, "ruta": ruta, "consulta": consulta,
+                                  "clave": self.headers.get("xi-api-key"), "cuerpo": cuerpo})
+                if self.headers.get("xi-api-key") != BUENA:
+                    return self._sale(401, {"detail": {"status": "invalid_api_key", "message": "Invalid API key"}})
+                if ruta == "/v2/voices":
+                    return self._sale(200, {"voices": VOCES, "has_more": False})
+                if yo.sin_permiso:
+                    return self._sale(401, {"detail": {"status": "missing_permissions", "message":
+                                      "The API key you used is missing the permission convai_write to execute this operation."}})
+                if ruta == "/v1/convai/tools" and self.command == "POST":
+                    nueva = f"tool_{len(yo.manos) + 1}"
+                    yo.manos[nueva] = cuerpo["tool_config"]
+                    return self._sale(200, {"id": nueva, "tool_config": cuerpo["tool_config"]})
+                if ruta.startswith("/v1/convai/tools/") and self.command == "PATCH":
+                    cual = ruta.rsplit("/", 1)[1]
+                    if cual not in yo.manos:
+                        return self._sale(404, {"detail": {"status": "tool_not_found", "message": "Tool not found"}})
+                    yo.manos[cual] = cuerpo["tool_config"]
+                    return self._sale(200, {"id": cual, "tool_config": cuerpo["tool_config"]})
+                crea = ruta == "/v1/convai/agents/create" and self.command == "POST"
+                if crea or (ruta.startswith("/v1/convai/agents/") and self.command == "PATCH"):
+                    ficha = cuerpo["conversation_config"]
+                    if ficha["tts"]["model_id"] in yo.voces_malas:
+                        return self._sale(422, {"detail": [{"loc": ["body", "conversation_config", "tts", "model_id"],
+                                                            "msg": "Model not available for this agent", "type": "value_error"}]})
+                    if yo.sin_ajustes and "turn" in ficha:
+                        return self._sale(422, {"detail": [{"loc": ["body", "conversation_config", "turn", "turn_timeout"],
+                                                            "msg": "Input should be less than or equal to 20", "type": "less_than_equal"}]})
+                    if any(t not in yo.manos for t in ficha["agent"]["prompt"]["tool_ids"]):
+                        return self._sale(400, {"detail": {"status": "tool_not_found", "message": "Unknown tool id"}})
+                    if crea:
+                        cual = f"agent_{len(yo.agentes) + 1}"
+                    else:
+                        cual = ruta.rsplit("/", 1)[1]
+                        if cual not in yo.agentes:
+                            return self._sale(404, {"detail": {"status": "agent_not_found", "message": "Agent not found"}})
+                    yo.agentes[cual] = cuerpo
+                    return self._sale(200, {"agent_id": cual})
+                if ruta == "/v1/convai/conversation/token" and self.command == "GET":
+                    cual = (consulta.get("agent_id") or [""])[0]
+                    if cual not in yo.agentes:
+                        return self._sale(404, {"detail": {"status": "agent_not_found", "message": "Agent not found"}})
+                    return self._sale(200, {"token": "pase-" + cual, "conversation_id": "conv_1"})
+                self._sale(404, {"detail": "Not Found"})
+
+            do_GET = do_POST = do_PATCH = _atiende
+
+        self.http = ThreadingHTTPServer(("127.0.0.1", 0), Atiende)
+        threading.Thread(target=self.http.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.http.server_port}"
+
+    def cierra(self):
+        self.http.shutdown()
+        self.http.server_close()
+
+    def hechas(self, metodo=None, empieza="/v1/convai"):
+        return [(v["metodo"], v["ruta"]) for v in self.vistas
+                if v["ruta"].startswith(empieza) and (metodo is None or v["metodo"] == metodo)]
+
+
+def con_eleven(caso, clave=True):
+    eleven = Eleven()
+    caso.addCleanup(eleven.cierra)
+    for parche in (mock.patch.object(vozpro, "BASE", eleven.base),
+                   mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}),
+                   mock.patch.dict(fluida.PENDIENTES, clear=True)):
+        parche.start()
+        caso.addCleanup(parche.stop)
+    if clave:
+        lugar.CLAVE_VOZ.write_text(BUENA, encoding="utf-8")
+        lugar.ajusta(voz_pro={"voz": "v-valeria", "nombre": "Valeria", "modelo": "eleven_v4_turbo"})
+    return eleven
+
+
+HECHAS = []
+SUMA = caja.Herramienta(
+    "sumar", "Suma dos números.", {"a": {"type": "integer", "description": "El primero."}, "b": {"type": "integer"}},
+    lambda args: str(int(args["a"]) + int(args["b"])), lambda args: "sumar", obligado=("a", "b"))
+BORRA = caja.Herramienta(
+    "ejecutar", "Ejecuta una orden.", {"orden": {"type": "string", "description": "La orden."}},
+    lambda args: HECHAS.append(args["orden"]) or "hecho", lambda args: "ejecutar · " + args.get("orden", ""),
+    obligado=("orden",), permiso=True)
+ROTA = caja.Herramienta(
+    "rota", "Falla siempre.", {}, lambda args: (_ for _ in ()).throw(Fallo("No se puede.", "NO", 409)), lambda args: "rota")
+RARA = caja.Herramienta(
+    "rara", "Un esquema que ElevenLabs no admite.", {}, lambda args: "", lambda args: "rara",
+    crudo={"name": "rara", "description": "Rara.",
+           "input_schema": {"type": "object", "properties": {"x": {"anyOf": [{"type": "string"}, {"type": "null"}]}}}})
+
+
+class Caso(unittest.TestCase):
+    def setUp(self):
+        casa_de_prueba(self)
+        HECHAS.clear()
+        self.eleven = con_eleven(self)
+        self.agente = agente.Agente(catalogo=(SUMA, BORRA, ROTA))
+
+
+class PrepararTests(Caso):
+    def test_the_first_time_it_creates_one_client_tool_per_hand_and_a_private_spanish_agent(self):
+        memoria.recuerda("Se llama Gabriel y es ingeniero de climatización.")
+        dado = fluida.pase(self.agente)
+        self.assertEqual(dado["pase"], "pase-agent_1")
+        self.assertEqual(dado["manos"], ["sumar", "ejecutar", "rota"])
+        self.assertEqual(dado["fuera"], [])
+        self.assertRegex(dado["nota"], r"^\[\w+ \d+ de \w+ de \d{4}, \d\d:\d\d\]")
+        # Las herramientas: del lado del cliente, esperando respuesta, con su esquema.
+        suma = self.eleven.manos["tool_1"]
+        self.assertEqual((suma["type"], suma["name"], suma["expects_response"]), ("client", "sumar", True))
+        self.assertEqual(suma["parameters"], {"type": "object", "required": ["a", "b"], "properties": {
+            "a": {"type": "integer", "description": "El primero."},
+            "b": {"type": "integer", "description": "b"}}})        # sin descripción propia, se le pone una
+        self.assertNotIn("parameters", self.eleven.manos["tool_3"])   # la que no pide nada, sin esquema
+        # El agente: en español, con las herramientas en orden, y privado.
+        ficha = self.eleven.agentes["agent_1"]
+        charla = ficha["conversation_config"]
+        self.assertEqual(ficha["name"], "ALPHA")
+        self.assertEqual(charla["agent"]["language"], "es")
+        self.assertEqual(charla["agent"]["prompt"]["llm"], "claude-haiku-5-5")
+        self.assertEqual(charla["agent"]["prompt"]["tool_ids"], ["tool_1", "tool_2", "tool_3"])
+        self.assertEqual(charla["tts"], {"voice_id": "v-valeria", "model_id": "eleven_v4_turbo", "speed": 1.15})
+        self.assertIn("interruption", charla["conversation"]["client_events"])
+        self.assertIn("client_tool_call", charla["conversation"]["client_events"])
+        self.assertTrue(ficha["platform_settings"]["auth"]["enable_auth"])
+        # Lo que ALPHA es y lo que sabe de la persona va en sus instrucciones.
+        dicho = charla["agent"]["prompt"]["prompt"]
+        self.assertIn("Eres ALPHA", dicho)
+        self.assertIn("ingeniero de climatización", dicho)
+        self.assertIn("Si te interrumpe", dicho)
+
+    def test_the_key_travels_in_the_header_and_never_reaches_the_window(self):
+        dado = fluida.pase(self.agente)
+        self.assertTrue(all(v["clave"] == BUENA for v in self.eleven.vistas))
+        self.assertNotIn(BUENA, json.dumps(dado))
+        self.assertNotIn(BUENA, json.dumps(fluida.estado()))
+        self.assertNotIn(BUENA, lugar.AJUSTES.read_text(encoding="utf-8"))
+
+    def test_the_second_time_nothing_is_created_again_only_the_pass_is_asked(self):
+        fluida.pase(self.agente)
+        antes = len(self.eleven.vistas)
+        self.assertEqual(fluida.pase(self.agente)["pase"], "pase-agent_1")
+        self.assertEqual(self.eleven.hechas()[antes:], [("GET", "/v1/convai/conversation/token")])
+        self.assertEqual((len(self.eleven.manos), len(self.eleven.agentes)), (3, 1))
+
+    def test_what_alpha_learns_reaches_the_agent_without_touching_its_tools(self):
+        fluida.pase(self.agente)
+        antes = len(self.eleven.vistas)
+        memoria.recuerda("Prefiere que le hablen de tú.")
+        fluida.pase(self.agente)
+        self.assertEqual(self.eleven.hechas()[antes:], [("PATCH", "/v1/convai/agents/agent_1"),
+                                                        ("GET", "/v1/convai/conversation/token")])
+        self.assertIn("Prefiere que le hablen de tú", self.eleven.agentes["agent_1"]["conversation_config"]["agent"]["prompt"]["prompt"])
+
+    def test_the_pace_follows_the_slider_within_what_an_agent_voice_allows(self):
+        lugar.ajusta(velocidad=1.6)
+        fluida.pase(self.agente)
+        self.assertEqual(self.eleven.agentes["agent_1"]["conversation_config"]["tts"]["speed"], 1.2)
+
+    def test_the_chosen_model_is_the_one_that_thinks(self):
+        fluida.elige("claude-sonnet-5-5")
+        fluida.pase(self.agente)
+        self.assertEqual(self.eleven.agentes["agent_1"]["conversation_config"]["agent"]["prompt"]["llm"], "claude-sonnet-5-5")
+        with self.assertRaises(Fallo):
+            fluida.elige("gpt-4o")
+
+    def test_a_tool_whose_shape_elevenlabs_cannot_take_is_left_out_and_said(self):
+        dado = fluida.pase(agente.Agente(catalogo=(SUMA, RARA)))
+        self.assertEqual((dado["manos"], dado["fuera"]), (["sumar"], ["rara"]))
+        self.assertEqual([m["name"] for m in self.eleven.manos.values()], ["sumar"])
+
+    def test_without_a_voice_chosen_it_takes_the_best_spanish_one_of_the_account(self):
+        lugar.ajusta(voz_pro={})
+        fluida.pase(self.agente)
+        self.assertEqual(self.eleven.agentes["agent_1"]["conversation_config"]["tts"]["voice_id"], "v-valeria")
+
+
+class CuandoFallaTests(Caso):
+    def test_without_a_key_it_says_where_to_put_it(self):
+        lugar.CLAVE_VOZ.unlink()
+        with self.assertRaises(Fallo) as visto:
+            fluida.pase(self.agente)
+        self.assertEqual(visto.exception.code, "FLUIDA_SIN_CLAVE")
+        self.assertEqual(self.eleven.vistas, [])
+
+    def test_a_key_without_permission_for_agents_is_explained_and_nothing_is_half_saved(self):
+        self.eleven.sin_permiso = True
+        with self.assertRaises(Fallo) as visto:
+            fluida.pase(self.agente)
+        self.assertEqual(visto.exception.code, "CLAVE_VOZ_PERMISO")
+        self.assertIn("ElevenAgents", str(visto.exception))
+        self.assertIn("convai_write", str(visto.exception))
+        self.assertFalse(fluida.estado()["lista"])
+        # Con el permiso dado, la misma petición funciona sin más.
+        self.eleven.sin_permiso = False
+        self.assertEqual(fluida.pase(self.agente)["pase"], "pase-agent_1")
+
+    def test_a_voice_model_the_account_lacks_is_skipped_and_the_working_one_is_remembered(self):
+        self.eleven.voces_malas = {"eleven_v4_turbo", "eleven_v3_conversational"}
+        fluida.pase(self.agente)
+        self.assertEqual(self.eleven.agentes["agent_1"]["conversation_config"]["tts"]["model_id"], "eleven_flash_v2_5")
+        antes = len(self.eleven.vistas)
+        memoria.recuerda("Otra cosa.")
+        fluida.pase(self.agente)                      # la segunda vez va directa a la que funcionó
+        self.assertEqual(self.eleven.hechas()[antes:], [("PATCH", "/v1/convai/agents/agent_1"),
+                                                        ("GET", "/v1/convai/conversation/token")])
+
+    def test_if_the_fine_settings_are_refused_it_still_works_with_the_essentials(self):
+        self.eleven.sin_ajustes = True
+        fluida.pase(self.agente)
+        ficha = self.eleven.agentes["agent_1"]["conversation_config"]
+        self.assertNotIn("turn", ficha)
+        self.assertEqual(ficha["agent"]["language"], "es")
+        self.assertEqual(len(ficha["agent"]["prompt"]["tool_ids"]), 3)
+
+    def test_when_nothing_is_accepted_the_reason_elevenlabs_gave_is_shown(self):
+        self.eleven.voces_malas = set(fluida.VOCES)
+        with self.assertRaises(Fallo) as visto:
+            fluida.pase(self.agente)
+        self.assertIn("Model not available for this agent", str(visto.exception))
+        self.assertIn("tts.model_id", str(visto.exception))
+
+    def test_an_agent_deleted_in_the_dashboard_is_made_again(self):
+        fluida.pase(self.agente)
+        self.eleven.agentes.clear()
+        self.assertEqual(fluida.pase(self.agente)["pase"], "pase-agent_1")
+        self.assertEqual(len(self.eleven.agentes), 1)
+
+    def test_tools_deleted_in_the_dashboard_are_made_again(self):
+        fluida.pase(self.agente)
+        self.eleven.manos.clear()
+        memoria.recuerda("Algo nuevo.")               # obliga a poner el agente al día: ahí se nota que faltan
+        dado = fluida.pase(self.agente)
+        self.assertEqual(dado["manos"], ["sumar", "ejecutar", "rota"])
+        self.assertEqual(sorted(m["name"] for m in self.eleven.manos.values()), ["ejecutar", "rota", "sumar"])
+
+    def test_a_changed_tool_is_updated_in_place_not_duplicated(self):
+        fluida.pase(self.agente)
+        otra = caja.Herramienta("sumar", "Suma dos números enteros y dice el total.", SUMA.pide, SUMA.hace, SUMA.ve,
+                                obligado=("a", "b"))
+        fluida.pase(agente.Agente(catalogo=(otra, BORRA, ROTA)))
+        self.assertEqual(len(self.eleven.manos), 3)
+        self.assertIn("dice el total", self.eleven.manos["tool_1"]["description"])
+
+
+class ManosTests(Caso):
+    def test_it_does_what_the_agent_asks_and_tells_it_the_result(self):
+        self.assertEqual(fluida.usa(self.agente, "sumar", {"a": 2, "b": 3}),
+                         {"ok": True, "ve": "sumar", "dice": "5", "sale": False})
+
+    def test_a_failure_is_told_not_hidden(self):
+        hecho = fluida.usa(self.agente, "rota", {})
+        self.assertEqual((hecho["ok"], hecho["dice"]), (False, "No se puede."))
+        self.assertFalse(fluida.usa(self.agente, "sumar", {"a": "x", "b": 1})["ok"])
+        self.assertFalse(fluida.usa(self.agente, "volar", None)["ok"])
+
+    def test_what_needs_permission_waits_for_a_click_with_the_exact_order_shown(self):
+        pedido = fluida.usa(self.agente, "ejecutar", {"orden": "Remove-Item C:\\tmp\\x"})
+        self.assertEqual(HECHAS, [], "se ejecutó sin permiso")
+        self.assertEqual(pedido["detalle"], "Remove-Item C:\\tmp\\x")
+        self.assertIn("NO ESTÁ HECHO", pedido["dice"])
+        hecho = fluida.decide(pedido["permiso"], True)
+        self.assertEqual(HECHAS, ["Remove-Item C:\\tmp\\x"])
+        self.assertTrue(hecho["ok"] and hecho["hecho"])
+        self.assertIn("ha aprobado", hecho["nota"])
+        with self.assertRaises(Fallo):                 # un permiso vale una vez
+            fluida.decide(pedido["permiso"], True)
+
+    def test_saying_no_does_nothing_and_the_agent_is_told(self):
+        pedido = fluida.usa(self.agente, "ejecutar", {"orden": "format C:"})
+        dicho = fluida.decide(pedido["permiso"], False)
+        self.assertEqual(HECHAS, [])
+        self.assertFalse(dicho["hecho"])
+        self.assertIn("ha dicho que NO", dicho["nota"])
+
+    def test_screen_and_internet_only_exist_with_the_claude_key_and_ask_alphas_own_claude(self):
+        de_verdad = agente.Agente()
+        self.assertNotIn("ver_pantalla", fluida.manos(de_verdad))
+        self.assertNotIn("buscar_en_internet", fluida.manos(de_verdad))
+        self.assertIn("No puedes buscar en internet", fluida.instrucciones())
+        preguntas = []
+        with mock.patch.object(fluida, "_con_claude", return_value=True), \
+             mock.patch.object(fluida, "_aparte", side_effect=lambda a, cat, internet, dicho: preguntas.append(
+                 ([h.nombre for h in cat], internet, dicho)) or "Hace sol."):
+            dadas = fluida.manos(de_verdad)
+            self.assertEqual(fluida._config(dadas["ver_pantalla"])["response_timeout_secs"], fluida.ESPERA_LENTA)
+            self.assertEqual(fluida.usa(de_verdad, "buscar_en_internet", {"pregunta": "tiempo en Madrid"})["dice"], "Hace sol.")
+            self.assertTrue(fluida.usa(de_verdad, "ver_pantalla", {"pregunta": "¿qué error sale?"})["sale"])
+            self.assertIn("buscar_en_internet", fluida.instrucciones())
+        self.assertEqual([p[:2] for p in preguntas], [([], True), (["ver_pantalla"], False)])
+        self.assertIn("tiempo en Madrid", preguntas[0][2])
+        self.assertIn("¿qué error sale?", preguntas[1][2])
+
+    def test_every_real_tool_of_alpha_can_be_given_to_the_agent(self):
+        de_verdad = agente.Agente()
+        for nombre, mano in fluida.manos(de_verdad).items():
+            config = fluida._config(mano)
+            self.assertRegex(config["name"], r"^[a-zA-Z0-9_-]{1,64}$")
+            for campo in (config.get("parameters") or {}).get("properties", {}).values():
+                self.assertTrue(campo["description"], nombre)
+
+
+class PuertaTests(CasoServidor):
+    def setUp(self):
+        super().setUp()
+        self.eleven = con_eleven(self)
+        self.abre()
+
+    def test_fluid_is_a_mode_and_the_state_says_whether_it_can_be_used(self):
+        codigo, _, crudo = self.pide("/api/modo", {"modo": "fluida"})
+        self.assertEqual(codigo, 200, crudo)
+        estado = json.loads(crudo)
+        self.assertEqual(estado["modo"], "fluida")
+        self.assertEqual(estado["fluida"]["clave"], True)
+        self.assertEqual(estado["fluida"]["lista"], False)
+        self.assertEqual(estado["fluida"]["cerebro"], "claude-haiku-5-5")
+        self.assertNotIn(BUENA, crudo.decode())
+
+    def test_the_window_gets_a_pass_and_runs_the_hands_through_the_door(self):
+        codigo, _, crudo = self.pide("/api/fluida_pase")
+        self.assertEqual(codigo, 200, crudo)
+        dado = json.loads(crudo)
+        self.assertEqual(dado["pase"], "pase-agent_1")
+        self.assertIn("recordar", dado["manos"])
+        codigo, _, crudo = self.pide("/api/fluida_mano", {"nombre": "recordar", "args": {"dato": "Le gusta el café solo."}})
+        self.assertEqual(codigo, 200, crudo)
+        self.assertTrue(json.loads(crudo)["ok"])
+        self.assertIn("café solo", memoria.para_el_modelo())
+        codigo, _, crudo = self.pide("/api/fluida_cerebro", {"cerebro": "claude-opus-5-5"})
+        self.assertEqual(json.loads(crudo)["fluida"]["cerebro"], "claude-opus-5-5")
+        self.assertEqual(self.pide("/api/fluida_cerebro", {"cerebro": "otro"})[0], 400)
+        self.assertEqual(self.pide("/api/fluida_decide", {"n": 99, "si": True})[0], 404)
+
+    def test_the_hands_need_the_key_of_the_window_like_everything_else(self):
+        self.assertEqual(self.pide("/api/fluida_mano", {"nombre": "recordar", "args": {"dato": "x"}}, llave=False)[0], 403)
+        self.assertEqual(self.pide("/api/fluida_pase", llave=False)[0], 403)
+
+    def test_the_library_is_served_from_here_and_the_window_may_only_talk_to_elevenlabs(self):
+        for ruta in ("/elevenlabs.js", "/elevenlabs-entra.js", "/elevenlabs-sale.js"):
+            codigo, cabeceras, cuerpo = self.pide(ruta, metodo="GET")
+            self.assertEqual(codigo, 200, ruta)
+            self.assertIn("javascript", cabeceras["Content-Type"])
+            self.assertGreater(len(cuerpo), 1000)
+        norma = self.pide("/", metodo="GET")[1]["Content-Security-Policy"]
+        self.assertIn("default-src 'self'", norma)
+        donde = norma.split("connect-src", 1)[1].split(";")[0].split()
+        self.assertEqual(donde[0], "'self'")
+        self.assertTrue(all(d.endswith(".elevenlabs.io") for d in donde[1:]), donde)
+        self.assertNotIn("unsafe", norma)
+        self.assertNotIn("blob:", norma.replace("media-src blob:", ""))
+
+
+if __name__ == "__main__":
+    unittest.main()

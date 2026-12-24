@@ -1172,3 +1172,214 @@ test('Si el ritmo no se puede guardar, se dice y la barra vuelve a donde estaba'
   assert.match(v.ids.aviso.textContent,/no es un número/);
   assert.match(seccionRitmo(caja).textContent,/×1,15/);
 });
+
+// ───── La conversación fluida (ElevenLabs Agents) ─────────────────────
+// La librería de ElevenLabs, de mentira: guarda con qué se abrió la conversación
+// y deja a la prueba hacer de agente (hablar, pedir una herramienta, colgar).
+const FLUIDA={modo:'fluida',fluida:{clave:true,lista:true,cerebro:'claude-haiku-5-5',claude:true,
+    cerebros:[{id:'claude-haiku-5-5',nombre:'rápida · Haiku'},{id:'claude-sonnet-5-5',nombre:'equilibrada · Sonnet'}]},
+  voz_pro:{clave:true,activa:true,voz:'v1',nombre:'Valeria',modelo:'eleven_v4_turbo',porque:''}};
+const PASE={pase:'pase-de-un-uso',manos:['abrir','ejecutar'],fuera:[],nota:'[martes 24 de diciembre de 2026, 09:00] Empieza la conversación.'};
+function agentes(falla=null){
+  const a={abiertas:[],opciones:null,sesion:null};
+  a.lib={Conversation:{startSession:async o=>{
+    if(falla)throw falla;
+    a.opciones=o;
+    a.sesion={notas:[],dichos:[],cerrada:0,
+      sendContextualUpdate:t=>a.sesion.notas.push(t),sendUserMessage:t=>a.sesion.dichos.push(t),
+      endSession:async()=>{a.sesion.cerrada++},getOutputVolume:()=>.2,getInputVolume:()=>.1};
+    a.abiertas.push(a.sesion);
+    return a.sesion;
+  }}};
+  return a;
+}
+const fluida=async(rutas={},a=agentes(),estado={})=>{
+  const v=await abre({fluida_pase:()=>PASE,...rutas},{estado:{...FLUIDA,...estado},prepara:c=>{c.ElevenLabsAgents=a.lib}});
+  return {v,a};
+};
+const espera=(ms=15)=>new Promise(r=>setTimeout(r,ms));
+
+test('Fluida: el micrófono pide un pase y abre la conversación con la librería oficial, sin clave y sin código de fuera',async()=>{
+  const {v,a}=await fluida();
+  v.ids.mic.onclick();
+  await espera();
+  assert.equal(v.llamo('fluida_pase').length,1);
+  assert.equal(a.opciones.conversationToken,'pase-de-un-uso');
+  assert.equal(a.opciones.connectionType,'webrtc');
+  assert.equal(a.opciones.agentId,undefined,'un agente privado se abre con pase, no con su identificador');
+  // El audio de la librería se sirve desde ALPHA: la ventana no ejecuta código traído de fuera.
+  assert.deepEqual({...a.opciones.workletPaths},{rawAudioProcessor:'/elevenlabs-entra.js',audioConcatProcessor:'/elevenlabs-sale.js'});
+  assert.deepEqual(Object.keys(a.opciones.clientTools),['abrir','ejecutar']);
+  assert.ok(!JSON.stringify(Object.keys(a.opciones)).includes('apiKey'));
+  assert.deepEqual(a.sesion.notas,[PASE.nota],'no le llegó la fecha y la hora');
+  assert.equal(v.ver().viva,true);
+  assert.equal(v.ids.estado.textContent,'escuchando');
+  assert.equal(v.llamo('turno').length,0,'la conversación fluida no pasa por el turno de siempre');
+});
+
+test('Fluida: la cara sigue a la conversación y lo que se dice queda escrito',async()=>{
+  const {v,a}=await fluida();
+  v.ids.mic.onclick();
+  await espera();
+  a.opciones.onMessage({message:'¿Qué hora es?',role:'user',source:'user'});
+  a.opciones.onModeChange({mode:'speaking'});
+  assert.equal(v.ids.estado.textContent,'respondiendo');
+  a.opciones.onMessage({message:'Son las nueve y cuarto de la mañana.',role:'agent',source:'ai'});
+  a.opciones.onModeChange({mode:'listening'});
+  assert.equal(v.ids.estado.textContent,'escuchando');
+  assert.deepEqual(v.lineas(),[['pides','¿Qué hora es?'],['dice','Son las nueve y cuarto de la mañana.']]);
+  // La boca se mueve con el sonido de verdad de la conversación.
+  const [late]=v.relojes.find(([,ms])=>ms===50);
+  v.cara.length=0;
+  late();
+  assert.deepEqual(v.cara,[['voz',.1*2.6]]);
+});
+
+test('Fluida: si la cortas a media frase, queda escrito solo lo que llegó a decir',async()=>{
+  const {v,a}=await fluida();
+  v.ids.mic.onclick();
+  await espera();
+  a.opciones.onMessage({message:'Te cuento: primero abro el programa y luego busco el archivo.',role:'agent'});
+  a.opciones.onAgentResponseCorrection({original_agent_response:'Te cuento: primero abro el programa y luego busco el archivo.',
+    corrected_agent_response:'Te cuento: primero abro'});
+  a.opciones.onMessage({message:'para, mejor otra cosa',role:'user'});
+  assert.deepEqual(v.lineas(),[['dice','Te cuento: primero abro…'],['pides','para, mejor otra cosa']]);
+});
+
+test('Fluida: lo que el agente pide hacer se hace en el PC y se le cuenta el resultado',async()=>{
+  const pedidas=[];
+  const {v,a}=await fluida({fluida_mano:c=>{pedidas.push(c);
+    return c.args.que==='Revit'?{ok:true,ve:'abrir · Revit',dice:'Abierto.',sale:false}:{ok:false,ve:'abrir · Nada',dice:'No lo encuentro.'}}});
+  v.ids.mic.onclick();
+  await espera();
+  assert.equal(await a.opciones.clientTools.abrir({que:'Revit'}),'Abierto.');
+  assert.equal(await a.opciones.clientTools.abrir({que:'Nada'}),'Ha fallado: No lo encuentro.');
+  assert.deepEqual(pedidas,[{nombre:'abrir',args:{que:'Revit'}},{nombre:'abrir',args:{que:'Nada'}}]);
+  assert.deepEqual(v.lineas(),[['hace','abrir · Revit'],['hace falla','abrir · Nada · No lo encuentro.']]);
+});
+
+test('Fluida: si la puerta falla, el agente se entera en vez de quedarse esperando',async()=>{
+  const {v,a}=await fluida({fluida_mano:()=>{throw Object.assign(Error('ALPHA ha fallado por dentro.'),{codigo:'INTERNO'})}});
+  v.ids.mic.onclick();
+  await espera();
+  assert.match(await a.opciones.clientTools.abrir({que:'x'}),/^Ha fallado: ALPHA ha fallado por dentro/);
+});
+
+test('Fluida: lo que no se deshace espera tu clic con la orden a la vista, y al decidir se le cuenta al agente',async()=>{
+  const decididas=[];
+  const {v,a}=await fluida({
+    fluida_mano:()=>({ok:true,ve:'ejecutar · borrar temporales',dice:'NO ESTÁ HECHO. Espera a que la apruebe.',permiso:7,detalle:'Remove-Item $env:TEMP\\* -Recurse'}),
+    fluida_decide:c=>{decididas.push(c);return {ok:true,ve:'ejecutar · borrar temporales',dice:'Borrados 12 archivos.',hecho:true,
+      nota:'[Nota de ALPHA: la persona ha aprobado: ejecutar · borrar temporales. Resultado: Borrados 12 archivos.]'}}});
+  v.ids.mic.onclick();
+  await espera();
+  assert.match(await a.opciones.clientTools.ejecutar({orden:'Remove-Item $env:TEMP\\* -Recurse'}),/NO ESTÁ HECHO/);
+  assert.equal(decididas.length,0,'se decidió sin clic');
+  const caja=v.ids.hablado.children.find(k=>k.className==='permiso');
+  assert.match(caja.textContent,/ALPHA pide permiso · ejecutar · borrar temporales/);
+  assert.equal(caja.children.find(k=>k.tag==='pre').textContent,'Remove-Item $env:TEMP\\* -Recurse');
+  await caja.children.find(k=>k.textContent==='hazlo').onclick();
+  assert.deepEqual(decididas,[{n:7,si:true}]);
+  assert.equal(a.sesion.dichos.length,1);
+  assert.match(a.sesion.dichos[0],/^\[Nota de ALPHA: la persona ha aprobado/);
+  assert.deepEqual(v.lineas().at(-1),['hace','ejecutar · borrar temporales']);
+  // La nota es para el agente: si la conversación la devuelve como mensaje, no se enseña.
+  a.opciones.onMessage({message:a.sesion.dichos[0],role:'user'});
+  assert.ok(!v.lineas().some(([,t])=>t.startsWith('[Nota de ALPHA')));
+});
+
+test('Fluida: el micrófono otra vez cuelga, y deja de contar minutos',async()=>{
+  const {v,a}=await fluida();
+  v.ids.mic.onclick();
+  await espera();
+  v.ids.mic.onclick();
+  await espera();
+  assert.equal(a.sesion.cerrada,1);
+  assert.equal(v.ver().viva,false);
+  assert.equal(v.ids.estado.textContent,'en espera · Ctrl + Alt + Espacio');
+  // Y se puede volver a abrir: pide otro pase.
+  v.ids.mic.onclick();
+  await espera();
+  assert.equal(v.llamo('fluida_pase').length,2);
+  assert.equal(a.abiertas.length,2);
+});
+
+test('Fluida: lo que escribes con la conversación abierta entra en ella, no en un turno aparte',async()=>{
+  const {v,a}=await fluida();
+  v.ids.mic.onclick();
+  await espera();
+  await v.escribe('abre la carpeta del proyecto');
+  assert.deepEqual(a.sesion.dichos,['abre la carpeta del proyecto']);
+  assert.equal(v.llamo('turno').length,0);
+  assert.deepEqual(v.lineas(),[['pides','abre la carpeta del proyecto']]);
+});
+
+test('Fluida: si ElevenLabs corta, se dice y no se queda «escuchando»; si cuelga por silencio, también',async()=>{
+  const {v,a}=await fluida();
+  v.ids.mic.onclick();
+  await espera();
+  a.opciones.onDisconnect({reason:'error',message:'WebSocket closed'});
+  assert.equal(v.ver().viva,false);
+  assert.equal(v.ids.estado.textContent,'en espera · Ctrl + Alt + Espacio');
+  assert.match(v.ids.aviso.textContent,/La conversación se ha cortado: WebSocket closed/);
+  v.ids.mic.onclick();
+  await espera();
+  a.opciones.onDisconnect({reason:'agent'});
+  assert.equal(v.ver().viva,false);
+  assert.match(v.lineas().at(-1)[1],/conversación cerrada/);
+});
+
+test('Fluida: a la clave le falta permiso para Agents: se explica y se enseña dónde cambiarla',async()=>{
+  const mal=Object.assign(Error('A tu clave de ElevenLabs le falta un permiso para esto.'),{codigo:'CLAVE_VOZ_PERMISO'});
+  const {v,a}=await fluida({fluida_pase:()=>{throw mal},voz_voces:()=>({voces:[]})});
+  v.ids.mic.onclick();
+  await espera();
+  assert.equal(a.opciones,null,'intentó abrir la conversación sin pase');
+  assert.match(v.ids.aviso.textContent,/le falta un permiso/);
+  assert.equal(v.ver().viva,false);
+  assert.equal(v.ids.estado.textContent,'en espera · Ctrl + Alt + Espacio');
+  assert.ok(v.ids.hablado.children.some(k=>k.id==='modos'),'no enseñó dónde poner la clave');
+});
+
+test('Fluida: sin permiso de micrófono se dice eso, no un error en inglés',async()=>{
+  const {v}=await fluida({},agentes(Object.assign(Error('Permission denied'),{name:'NotAllowedError'})));
+  v.ids.mic.onclick();
+  await espera();
+  assert.match(v.ids.aviso.textContent,/No tengo permiso para usar el micrófono/);
+  assert.equal(v.ver().viva,false);
+  v.ids.mic.onclick();                      // no se queda atascada: se puede volver a intentar
+  await espera();
+  assert.equal(v.llamo('fluida_pase').length,2);
+});
+
+test('Fluida: sin clave de ElevenLabs no se intenta: se pide',async()=>{
+  const {v,a}=await fluida({},agentes(),{fluida:{...FLUIDA.fluida,clave:false},voz_pro:{clave:false,activa:false}});
+  assert.match(v.ids.aviso.textContent,/falta tu clave de ElevenLabs/);
+  v.ids.mic.onclick();
+  await espera();
+  assert.equal(v.llamo('fluida_pase').length,0);
+  assert.equal(a.opciones,null);
+  assert.ok(v.ids.hablado.children.some(k=>k.id==='modos'));
+});
+
+test('Fluida: se ofrece con el botón «voz», no en la primera pregunta, y deja elegir quién piensa',async()=>{
+  let elegido='';
+  const v=await abre({modo:c=>({...ESTADO,...FLUIDA,modo:c.modo}),voz_voces:()=>({voces:[]}),
+    fluida_cerebro:c=>{elegido=c.cerebro;return {...ESTADO,...FLUIDA,fluida:{...FLUIDA.fluida,cerebro:c.cerebro}}}},
+    {estado:{...FLUIDA,modo:'linea'}});
+  v.ids.voz.onclick();
+  let caja=v.ids.hablado.children.find(k=>k.id==='modos');
+  const botones=()=>caja.children.filter(k=>k.tag==='button').map(b=>b.textContent);
+  assert.ok(botones().includes('fluida · se puede interrumpir'));
+  assert.match(caja.textContent,/cobra por minuto/);
+  await caja.children.find(k=>k.textContent==='fluida · se puede interrumpir').onclick();
+  assert.deepEqual(v.llamo('modo').at(-1)[1],{modo:'fluida'});
+  assert.match(v.lineas().at(-1)[1],/puedes interrumpirme/);
+  assert.match(v.ids.pie.textContent,/pasan por ElevenLabs, que cobra por minuto/);
+  // Con el modo puesto, el botón «voz» deja elegir el modelo de la conversación.
+  v.ids.voz.onclick();
+  caja=v.ids.hablado.children.find(k=>k.id==='modos');
+  assert.ok(botones().includes('rápida · Haiku ✓'));
+  await caja.children.find(k=>k.textContent==='equilibrada · Sonnet').onclick();
+  assert.equal(elegido,'claude-sonnet-5-5');
+});

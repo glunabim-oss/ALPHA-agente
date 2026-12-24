@@ -49,8 +49,10 @@ def ajustes() -> dict:
 # Cómo oye y habla ALPHA. «linea»: con el servicio de voz del navegador; no
 # instala nada ni carga el PC, y lo que se dice pasa por ese servicio. «local»:
 # con los motores de este PC; nada de la voz sale de él, pero pesan y tardan.
+# «fluida»: una conversación de verdad, que se puede interrumpir, con el servicio
+# de agentes de ElevenLabs; es de pago por minuto y la voz pasa por ElevenLabs.
 # Vacío: la persona todavía no ha elegido, y la pantalla se lo pregunta.
-MODOS = ("linea", "local")
+MODOS = ("linea", "local", "fluida")
 
 
 def modo() -> str:

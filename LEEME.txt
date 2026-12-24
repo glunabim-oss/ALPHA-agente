@@ -60,6 +60,34 @@ esas hace falta un plan de pago. Si la voz profesional falla (sin saldo, sin
 internet), ALPHA lo dice con el motivo y habla con la voz que había antes.
 Para quitarla: botón "voz", "quitar voz profesional".
 
+LA CONVERSACIÓN FLUIDA (OPCIONAL, DE PAGO). Es el tercer modo del botón "voz":
+"fluida · se puede interrumpir". En los otros dos, ALPHA escucha, piensa y
+habla por turnos, y mientras habla no te oye. En este es una conversación de
+verdad: contesta enseguida y, si le hablas encima, se calla y te atiende. No
+lo hace ALPHA por su cuenta: lo lleva el servicio de agentes de ElevenLabs
+(ElevenLabs Agents), que ya lo tiene resuelto. ALPHA le pone su carácter, lo
+que sabe de ti y sus manos sobre el PC. Se pone así:
+1. Pon tu clave de ElevenLabs en "voz profesional" (ver arriba). Tiene que
+   tener permiso para ElevenAgents: si la creaste con permisos sueltos, edítala
+   en elevenlabs.io (Developers, API Keys) y dale acceso a todo, o crea otra.
+2. Botón "voz", "fluida · se puede interrumpir".
+3. Pulsa el micrófono y habla. Para colgar, púlsalo otra vez.
+La primera vez tarda unos segundos: ALPHA crea en tu cuenta de ElevenLabs un
+agente llamado ALPHA con sus herramientas. Luego solo lo toca si algo cambia.
+Lo que cambia respecto a los otros modos:
+- Tu voz y lo que ALPHA dice pasan por ElevenLabs.
+- Se paga por minuto de conversación abierta (unos 8 céntimos de dólar), más
+  el modelo que piensa. El plan gratis trae 15 minutos al mes para probar.
+  Si te callas dos minutos, cuelga sola, y una conversación dura como mucho
+  media hora: para seguir, pulsa el micrófono otra vez.
+- Quien piensa es un Claude servido por ElevenLabs y cobrado en su factura,
+  no con tu clave de Claude. En el botón "voz" eliges cuál: el rápido contesta
+  antes; los otros razonan mejor y tardan y cuestan más.
+- Para mirar la pantalla y para buscar en internet, ALPHA sí usa tu clave de
+  Claude: sin ella, en este modo no puede hacer esas dos cosas.
+- Lo que no se deshace sigue esperando tu clic, con la orden a la vista.
+Lo que escribes con la conversación abierta entra en ella como si lo dijeras.
+
 Lo que sigue es para el modo "en este PC". Con la ventana ya abierta, ALPHA
 mira qué PC es este (procesador, memoria y tarjeta gráfica) e instala sola el
 oído que le va bien: de 1 a 2,5 GB, unos minutos. Se ve en la pantalla por
@@ -110,6 +138,9 @@ sale de la máquina; en el modo "en línea" pasa por el servicio de voz del
 navegador, que es quien la convierte en texto y quien pone la voz de ALPHA.
 Con la voz profesional puesta, lo que ALPHA dice (su texto, no tu voz) viaja a
 ElevenLabs para volver en audio.
+En el modo "fluida", tu voz, lo que ALPHA dice y lo que hace con sus
+herramientas (lo que pide y el resultado) pasan por ElevenLabs, y por el
+modelo que ElevenLabs usa para pensar.
 A Claude (Anthropic) va el texto de lo que dices y lo que ALPHA le enseña para
 contestarte: una captura de pantalla cuando le pides que mire, o un archivo
 cuando le pides que lo lea. Cuando pasa, en la pantalla sale marcado con una
@@ -121,6 +152,8 @@ Se paga por uso, de tu saldo de Claude. Arriba a la derecha se ve lo que ALPHA
 calcula que llevas gastado en el mes; la cifra buena es la de la Consola de
 Claude. Arriba puedes cambiar de modelo: Opus es el más capaz, Sonnet cuesta
 la mitad y Haiku muy poco.
+La conversación fluida va aparte: la cobra ElevenLabs, por minuto, en tu
+cuenta de ElevenLabs. ALPHA no puede calcular ese gasto: se ve en su web.
 
 Para gastar menos, si vuelves a hablarle tras más de cinco minutos de
 silencio y la conversación ya era larga, empieza una nueva: recuerda lo
