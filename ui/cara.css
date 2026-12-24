@@ -192,6 +192,10 @@ body.suena canvas{cursor:pointer}
   color:var(--texto);font-family:var(--mono);font-size:12px;padding:11px 14px;outline:none;
 }
 .llave input:focus{border-color:rgba(77,216,255,.5)}
+.llave select{
+  flex:1 1 320px;background:#03121b;border:1px solid rgba(77,216,255,.2);
+  color:var(--texto);font-family:var(--mono);font-size:12px;padding:11px 14px;outline:none;
+}
 .llave button{
   font:inherit;letter-spacing:.2em;text-transform:uppercase;cursor:pointer;
   background:var(--luz);color:#02141d;border:0;padding:11px 20px;

@@ -8,6 +8,7 @@ from pathlib import Path
 CASA = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local/share"))) / "GELA" / "ALPHA"
 AGENTE = CASA / "agente"
 CLAVE = AGENTE / "clave.txt"
+CLAVE_VOZ = AGENTE / "clave-voz.txt"       # la de la voz profesional, si la persona pone una
 MEMORIA = AGENTE / "memoria.json"
 AVISOS = AGENTE / "avisos.json"
 AJUSTES = AGENTE / "ajustes.json"

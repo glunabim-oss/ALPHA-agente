@@ -603,7 +603,10 @@ test('El botón «voz» deja cambiar de modo, y marca el que está puesto',async
   const v=await abre({modo:()=>({...ESTADO,...LINEA})});
   v.ids.voz.onclick();
   const botones=v.ids.hablado.children[0].children.filter(k=>k.tag==='button');
-  assert.deepEqual(botones.map(b=>b.textContent),['rápida · en línea','privada · en este PC ✓']);
+  assert.deepEqual(botones.slice(0,2).map(b=>b.textContent),['rápida · en línea','privada · en este PC ✓']);
+  assert.equal(botones.at(-1).textContent,'cerrar');
+  botones.at(-1).onclick();
+  assert.equal(v.ids.hablado.children.length,0,'«cerrar» no quita la caja');
 });
 
 test('En línea lo que dices llega ya en texto: no se manda audio ni se usa el oído del PC',async()=>{
@@ -746,4 +749,128 @@ test('Una voz que no arranca no cuelga el turno: se aparta y habla la siguiente'
   usadas.length=0;
   await v.escribe('otra');
   assert.deepEqual(usadas,['Microsoft Helena - Spanish (Spain)']);
+});
+
+// ───── La voz profesional (ElevenLabs) ─────────────────────
+const SIN_PRO={clave:false,activa:false,voz:'',nombre:'',modelo:'',porque:''};
+const CON_PRO={clave:true,activa:true,voz:'v-valeria',nombre:'Valeria',modelo:'eleven_v4_turbo',porque:''};
+const VOCES_PRO=[{id:'v-valeria',nombre:'Valeria',detalle:'mujer · en español'},{id:'v-mateo',nombre:'Mateo',detalle:'hombre · en español'}];
+const dentro=(caja,tag)=>caja.children.filter(k=>k.tag===tag);
+const boton=(caja,texto)=>caja.children.find(k=>k.tag==='button'&&k.textContent===texto);
+
+test('La primera pregunta va sola: la voz profesional se ofrece después, con el botón «voz»',async()=>{
+  const v=await abre({},{estado:{modo:'',voz_pro:SIN_PRO}});
+  const primera=v.ids.hablado.children[0];
+  assert.doesNotMatch(primera.textContent,/ElevenLabs/);
+  assert.equal(dentro(primera,'input').length,0);
+});
+
+test('Sin clave de voz profesional explica qué es, qué cuesta y qué sale del PC, y deja pegarla',async()=>{
+  let llegada='';
+  const v=await abre({voz_clave:c=>{llegada=c.clave;return {...ESTADO,voz_pro:CON_PRO,voces:VOCES_PRO}}},{estado:{voz_pro:SIN_PRO}});
+  v.ids.voz.onclick();
+  let caja=v.ids.hablado.children[0];
+  assert.match(caja.textContent,/Voz profesional \(de pago, opcional\)/);
+  assert.match(caja.textContent,/Lo que yo digo viaja a ElevenLabs; lo que dices tú, no/);
+  assert.match(caja.textContent,/4 céntimos de dólar por cada mil letras/);
+  const campo=dentro(caja,'input')[0];
+  assert.equal(campo.type,'password');
+  await boton(caja,'poner voz profesional').onclick();
+  assert.equal(v.llamo('voz_clave').length,0,'mandó una clave vacía');
+  campo.value='sk_la_clave_de_eleven_0123456789';
+  await boton(caja,'poner voz profesional').onclick();
+  assert.equal(llegada,'sk_la_clave_de_eleven_0123456789');
+  assert.equal(campo.value,'','la clave se quedó escrita en la pantalla');
+  // La caja se vuelve a pintar, ya con las voces: sin volver a pedirlas.
+  caja=v.ids.hablado.children.find(k=>k.id==='modos');
+  assert.equal(dentro(caja,'input').length,0);
+  const lista=dentro(caja,'select')[0];
+  assert.equal(lista.children.map(o=>o.textContent).join(' | '),'Valeria — mujer · en español | Mateo — hombre · en español');
+  assert.equal(lista.value,'v-valeria');
+  assert.equal(v.llamo('voz_voces').length,0);
+  assert.match(v.lineas().at(-1)[1],/Voz profesional puesta: Valeria/);
+  assert.ok(!JSON.stringify(v.lineas()).includes('sk_la_clave'),'la clave salió en la conversación');
+  // Y se ve fuera de la caja: junto a la cara y en el pie.
+  assert.equal(v.cara.filter(c=>c[0]==='lecturas').at(-1)[1].find(f=>f.t==='voz').v,'Valeria · ElevenLabs');
+  assert.match(v.ids.pie.textContent,/lo que digo pasa por ElevenLabs/);
+});
+
+test('Una clave de voz que el servicio rechaza se dice y deja pegar otra',async()=>{
+  const mal=Object.assign(Error('ElevenLabs no acepta esa clave.'),{codigo:'CLAVE_VOZ_MALA'});
+  const v=await abre({voz_clave:()=>{throw mal}},{estado:{voz_pro:SIN_PRO}});
+  v.ids.voz.onclick();
+  const caja=v.ids.hablado.children[0];
+  dentro(caja,'input')[0].value='sk_mala_mala_mala_mala_mala';
+  await boton(caja,'poner voz profesional').onclick();
+  assert.match(v.ids.aviso.textContent,/ElevenLabs no acepta esa clave.*\[CLAVE_VOZ_MALA\]/);
+  assert.ok(v.ids.hablado.children.includes(caja));
+  assert.equal(boton(caja,'poner voz profesional').disabled,false);
+});
+
+test('Con la voz puesta: se elige otra, se prueba y se quita',async()=>{
+  const elegidas=[], probadas=[];
+  const v=await abre({
+    voz_voces:()=>({voces:VOCES_PRO}),
+    voz_elige:c=>{elegidas.push(c.voz);return {...ESTADO,voz_pro:{...CON_PRO,voz:c.voz,nombre:'Mateo'}}},
+    voz_prueba:c=>{probadas.push(c.voz);return new Blob(['ID3'],{type:'audio/mpeg'})},
+    voz_quita:()=>({...ESTADO,voz_pro:SIN_PRO}),
+  },{estado:{voz_pro:CON_PRO}});
+  assert.equal(v.cara.filter(c=>c[0]==='lecturas').at(-1)[1].find(f=>f.t==='voz').v,'Valeria · ElevenLabs');
+  v.ids.voz.onclick();
+  await new Promise(r=>setTimeout(r,10));                 // las voces se piden al abrir la caja
+  let caja=v.ids.hablado.children[0];
+  const lista=dentro(caja,'select')[0];
+  assert.equal(lista.children.length,2);
+  lista.value='v-mateo';
+  await lista.onchange();
+  assert.deepEqual(elegidas,['v-mateo']);
+  assert.equal(v.cara.filter(c=>c[0]==='lecturas').at(-1)[1].find(f=>f.t==='voz').v,'Mateo · ElevenLabs');
+  await boton(caja,'probar').onclick();
+  assert.deepEqual(probadas,['v-mateo']);
+  assert.equal(v.caja.sonidos.length,1,'la muestra no sonó');
+  assert.equal(v.ver().etapa,'reposo');
+  await boton(caja,'quitar voz profesional').onclick();
+  caja=v.ids.hablado.children.find(k=>k.id==='modos');
+  assert.equal(dentro(caja,'select').length,0);
+  assert.equal(dentro(caja,'input').length,1,'tras quitarla no deja poner otra');
+  assert.doesNotMatch(v.ids.pie.textContent,/ElevenLabs/);
+});
+
+test('Si la voz elegida no se puede cambiar, lo dice y deja la que estaba',async()=>{
+  const mal=Object.assign(Error('Tu plan de ElevenLabs no permite esto.'),{codigo:'VOZ_PLAN'});
+  const v=await abre({voz_voces:()=>({voces:VOCES_PRO}),voz_elige:()=>{throw mal}},{estado:{voz_pro:CON_PRO}});
+  v.ids.voz.onclick();
+  await new Promise(r=>setTimeout(r,10));
+  const lista=dentro(v.ids.hablado.children[0],'select')[0];
+  lista.value='v-mateo';
+  await lista.onchange();
+  assert.equal(lista.value,'v-valeria');
+  assert.match(v.ids.aviso.textContent,/no permite esto/);
+});
+
+test('Con voz profesional cada frase suena con su audio, también en línea',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Son las cinco.'},{t:'voz',n:1},FIN],voz:()=>new Blob(['ID3'],{type:'audio/mpeg'})},
+    {estado:{...LINEA,voz_pro:CON_PRO},prepara:dictable(async()=>'')});
+  await v.escribe('qué hora es');
+  assert.equal(v.caja.sonidos.length,1);
+  assert.deepEqual(v.dichoSistema,[],'habló también con la voz del navegador');
+});
+
+test('Si la voz profesional falla lo dice con el motivo, una vez, y habla la otra',async()=>{
+  const rota={...CON_PRO,porque:'Se han acabado los caracteres de tu plan de ElevenLabs. You have 0 credits remaining.'};
+  const fin={...FIN,tiempos:{piensa:0.5,escribe:0.2,muda:true,total:0.9}};
+  // Al abrir iba bien; falla al decir la primera frase, y el estado de después lo cuenta.
+  let veces=0;
+  const v=await abre({turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},fin],
+    estado:()=>({...ESTADO,...LINEA,voz_pro:veces++<1?CON_PRO:rota})},{prepara:dictable(async()=>'')});
+  assert.equal(v.ids.aviso.hidden,true);
+  await v.escribe('hola');
+  await new Promise(r=>setTimeout(r,10));
+  assert.deepEqual(v.dichoSistema,['Hola.']);
+  assert.match(v.ids.aviso.textContent,/La voz profesional ha fallado.*0 credits remaining/);
+  assert.match(v.lineas().at(-1)[1],/voz profesional: falló/);
+  v.ids.aviso.hidden=true;v.ids.aviso.textContent='';
+  await v.escribe('otra');
+  await new Promise(r=>setTimeout(r,10));
+  assert.equal(v.ids.aviso.hidden,true,'repitió el mismo aviso en cada turno');
 });

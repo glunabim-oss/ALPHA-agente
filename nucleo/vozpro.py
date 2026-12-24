@@ -1,0 +1,279 @@
+"""La voz profesional: una voz de estudio, por internet y de pago (ElevenLabs).
+
+Es opcional y la pone la persona con su propia clave. Con ella, cada frase que
+ALPHA dice viaja a ElevenLabs y vuelve en audio; lo que la persona dice no va
+alli. Si falla, habla la voz que ya habia (la del navegador o la del PC) y se
+dice por que: muda no se queda.
+
+La peticion sigue la referencia oficial (elevenlabs.io/docs/api-reference):
+  POST /v1/text-to-speech/{voice_id}?output_format=...   cabecera xi-api-key
+  GET  /v2/voices      las voces de la cuenta
+  GET  /v1/models      los modelos que la cuenta puede usar
+"""
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from . import lugar
+from .errores import Fallo
+
+BASE = "https://api.elevenlabs.io"
+# Por orden de preferencia: los pensados para conversar (rapidos y a mitad de
+# precio que los de estudio). Se usa el primero que la cuenta tenga.
+MODELOS = ("eleven_v4_turbo", "eleven_v3_conversational", "eleven_flash_v2_5")
+FORMATO = "mp3_44100_128"        # el que admiten todos los planes
+PLAZO = 20                       # segundos por frase: mas que eso ya no es conversar
+INTENTOS = 2                     # fallos seguidos antes de dejar de insistir en la sesion
+MUESTRA = "Hola. Así sueno con esta voz. ¿Te gusta?"
+
+ESTADO = {"porque": "", "fallos": 0}
+
+
+# ───── La clave ───────────────────────────────────────────────────────────
+
+def hay_clave() -> bool:
+    try:
+        return bool(lugar.CLAVE_VOZ.read_text(encoding="utf-8").strip())
+    except OSError:
+        return False
+
+
+def _clave() -> str:
+    try:
+        return lugar.CLAVE_VOZ.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _pulida(valor) -> str:
+    valor = "".join(str(valor or "").split())
+    if not valor:
+        raise Fallo("La clave esta vacia.", "CLAVE_VACIA", 400)
+    if valor.startswith("sk-ant-"):
+        raise Fallo("Esa es la clave de Claude. Aqui va la de ElevenLabs: se crea en "
+                    "elevenlabs.io, en Developers, API Keys.", "CLAVE_VOZ_RARA", 400)
+    if len(valor) < 20:
+        raise Fallo("Eso no parece una clave de ElevenLabs: es mas larga.", "CLAVE_VOZ_RARA", 400)
+    return valor
+
+
+# ───── Hablar con ElevenLabs ──────────────────────────────────────────────
+
+def _dicho(cuerpo: bytes) -> tuple[str, str]:
+    """Lo que ElevenLabs dice de un fallo: (estado, mensaje). Vacio si no se entiende."""
+    try:
+        dato = json.loads(cuerpo.decode("utf-8", "replace"))
+    except ValueError:
+        return "", ""
+    detalle = dato.get("detail") if isinstance(dato, dict) else None
+    if isinstance(detalle, dict):
+        return str(detalle.get("status") or ""), " ".join(str(detalle.get("message") or "").split())[:240]
+    if isinstance(detalle, str):
+        return "", " ".join(detalle.split())[:240]
+    return "", ""
+
+
+def _traduce(codigo: int, cuerpo: bytes) -> Fallo:
+    estado, mensaje = _dicho(cuerpo)
+    junto = (estado + " " + mensaje).lower()
+    if "quota" in junto or "credit" in junto:
+        return Fallo("Se han acabado los caracteres de tu plan de ElevenLabs. " + mensaje,
+                     "VOZ_SIN_SALDO", 402)
+    if codigo == 401:
+        return Fallo("ElevenLabs no acepta esa clave. Copiala entera desde elevenlabs.io "
+                     "(Developers, API Keys) y pegala otra vez. " + mensaje, "CLAVE_VOZ_MALA", 401)
+    if codigo in (402, 403):
+        return Fallo("Tu plan de ElevenLabs no permite esto. " + mensaje, "VOZ_PLAN", codigo)
+    if codigo == 404:
+        return Fallo("Esa voz o ese modelo ya no esta en tu cuenta de ElevenLabs. " + mensaje,
+                     "VOZ_FALTA", 404)
+    if codigo == 429:
+        return Fallo("ElevenLabs va saturado o has llegado a tu limite. " + mensaje, "VOZ_LLENA", 429)
+    if codigo >= 500:
+        return Fallo("ElevenLabs ha fallado por su lado.", "VOZ_CAIDA", 502)
+    return Fallo(f"ElevenLabs ha rechazado la peticion ({codigo}). " + mensaje, "VOZ_RECHAZA", 502)
+
+
+def _pide(metodo: str, ruta: str, clave: str, cuerpo: dict | None = None, plazo: float = 0) -> bytes:
+    """Una peticion. Devuelve los bytes de la respuesta, o lanza un Fallo que se puede ensenar."""
+    plazo = plazo or PLAZO
+    datos = json.dumps(cuerpo, ensure_ascii=False).encode("utf-8") if cuerpo is not None else None
+    cabeceras = {"xi-api-key": clave, "Accept": "*/*", "User-Agent": "ALPHA"}
+    if datos is not None:
+        cabeceras["Content-Type"] = "application/json"
+    peticion = urllib.request.Request(BASE + ruta, data=datos, headers=cabeceras, method=metodo)
+    try:
+        with urllib.request.urlopen(peticion, timeout=plazo) as respuesta:
+            return respuesta.read()
+    except urllib.error.HTTPError as exc:
+        raise _traduce(exc.code, exc.read() or b"") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        if isinstance(exc, TimeoutError) or "timed out" in str(exc).lower():
+            raise Fallo(f"ElevenLabs ha tardado mas de {plazo:g} segundos en contestar.",
+                        "VOZ_TARDE", 504) from None
+        raise Fallo("No hay conexion con ElevenLabs. Comprueba internet.", "VOZ_SIN_RED", 503) from None
+
+
+# ───── Las voces y el modelo ──────────────────────────────────────────────
+
+GENERO = {"female": "mujer", "male": "hombre", "neutral": "neutra"}
+
+
+def _espanola(voz: dict) -> bool:
+    etiquetas = voz.get("labels") or {}
+    if str(etiquetas.get("language") or "").lower() in ("es", "spa", "spanish", "español", "espanol"):
+        return True
+    return any(str((v or {}).get("language") or "").lower() == "es"
+               for v in (voz.get("verified_languages") or []))
+
+
+def _vale(voz: dict) -> int:
+    """Cuanto encaja una voz con ALPHA: en espanol, de mujer, y antes las de la persona."""
+    etiquetas = voz.get("labels") or {}
+    puntos = 0
+    if _espanola(voz):
+        puntos += 50
+    if str(etiquetas.get("gender") or "").lower() == "female":
+        puntos += 20
+    if str(voz.get("category") or "") not in ("", "premade"):
+        puntos += 5                                # las que la persona ha anadido o creado
+    return puntos
+
+
+def _resumida(voz: dict) -> dict:
+    etiquetas = voz.get("labels") or {}
+    genero = GENERO.get(str(etiquetas.get("gender") or "").lower(), "")
+    partes = [genero, "en español" if _espanola(voz) else "",
+              str(etiquetas.get("accent") or ""), str(etiquetas.get("descriptive") or etiquetas.get("description") or "")]
+    return {"id": str(voz.get("voice_id") or ""), "nombre": str(voz.get("name") or "sin nombre")[:60],
+            "detalle": " · ".join(p for p in partes if p)[:80]}
+
+
+def voces(clave: str = "") -> list[dict]:
+    """Las voces de la cuenta, la que mejor encaja primero."""
+    crudo = _pide("GET", "/v2/voices?" + urllib.parse.urlencode({"page_size": 100}), clave or _clave())
+    try:
+        lista = json.loads(crudo.decode("utf-8")).get("voices") or []
+    except (ValueError, AttributeError):
+        raise Fallo("ElevenLabs ha contestado algo que no entiendo al pedir las voces.",
+                    "VOZ_RARA", 502) from None
+    lista = [v for v in lista if isinstance(v, dict) and v.get("voice_id")]
+    lista.sort(key=_vale, reverse=True)            # el orden es estable: a igualdad, el de ElevenLabs
+    return [_resumida(v) for v in lista]
+
+
+def _modelo(clave: str) -> str:
+    """El mejor modelo para conversar que esa cuenta tenga. Vacio: el que ElevenLabs ponga."""
+    try:
+        lista = json.loads(_pide("GET", "/v1/models", clave).decode("utf-8"))
+    except (Fallo, ValueError):
+        return MODELOS[-1]                         # el de siempre: lo tienen todas las cuentas
+    sirven = {str(m.get("model_id")) for m in lista
+              if isinstance(m, dict) and m.get("can_do_text_to_speech", True)}
+    for nombre in MODELOS:
+        if nombre in sirven:
+            return nombre
+    return ""
+
+
+# ───── Guardar, elegir, quitar ────────────────────────────────────────────
+
+def _ajustes() -> dict:
+    got = lugar.ajustes().get("voz_pro")
+    return got if isinstance(got, dict) else {}
+
+
+def guarda_clave(valor: str) -> dict:
+    """Comprueba la clave pidiendo las voces, y deja elegida la que mejor encaja."""
+    valor = _pulida(valor)
+    lista = voces(valor)                           # si la clave no vale, aqui salta y no se guarda
+    if not lista:
+        raise Fallo("Esa cuenta de ElevenLabs no tiene ninguna voz.", "VOZ_NINGUNA", 409)
+    try:
+        lugar.AGENTE.mkdir(parents=True, exist_ok=True)
+        lugar.CLAVE_VOZ.write_text(valor, encoding="utf-8")
+    except OSError as exc:
+        raise Fallo(f"No se ha podido guardar la clave ({type(exc).__name__}).",
+                    "CLAVE_DISCO", 500) from exc
+    antes = _ajustes()
+    elegida = next((v for v in lista if v["id"] == antes.get("voz")), lista[0])
+    lugar.ajusta(voz_pro={"voz": elegida["id"], "nombre": elegida["nombre"], "modelo": _modelo(valor)})
+    ESTADO.update(porque="", fallos=0)
+    return {"voces": lista}
+
+
+def quita_clave() -> dict:
+    try:
+        lugar.CLAVE_VOZ.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        raise Fallo(f"No se ha podido borrar la clave ({type(exc).__name__}).",
+                    "CLAVE_DISCO", 500) from exc
+    ESTADO.update(porque="", fallos=0)
+    return {}
+
+
+def elige(voz_id: str) -> dict:
+    lista = voces()
+    elegida = next((v for v in lista if v["id"] == str(voz_id)), None)
+    if elegida is None:
+        raise Fallo("Esa voz no esta en tu cuenta de ElevenLabs.", "VOZ_FALTA", 404)
+    lugar.ajusta(voz_pro={**_ajustes(), "voz": elegida["id"], "nombre": elegida["nombre"]})
+    ESTADO.update(porque="", fallos=0)
+    return {"voces": lista}
+
+
+# ───── Decir una frase ────────────────────────────────────────────────────
+
+def activa() -> bool:
+    return hay_clave() and bool(_ajustes().get("voz"))
+
+
+def _frase(texto: str, voz_id: str, modelo: str, clave: str) -> bytes:
+    cuerpo = {"text": texto}
+    if modelo:
+        cuerpo["model_id"] = modelo
+        cuerpo["language_code"] = "es"             # numeros y fechas, leidos en espanol
+    ruta = ("/v1/text-to-speech/" + urllib.parse.quote(voz_id, safe="")
+            + "?" + urllib.parse.urlencode({"output_format": FORMATO}))
+    audio = _pide("POST", ruta, clave, cuerpo)
+    if len(audio) < 200:
+        raise Fallo("ElevenLabs ha devuelto un audio vacio.", "VOZ_VACIA", 502)
+    return audio
+
+
+def prueba(voz_id: str = "") -> bytes:
+    """Una frase de muestra con esa voz, para oirla antes de elegirla. Cuesta unas 40 letras."""
+    ahora = _ajustes()
+    return _frase(MUESTRA, str(voz_id or ahora.get("voz") or ""), str(ahora.get("modelo") or ""), _clave())
+
+
+def di(texto: str):
+    """El audio de una frase, o None si no hay voz profesional o ha fallado.
+
+    None quiere decir «que hable la voz de antes». El motivo queda en ESTADO, y
+    tras INTENTOS fallos seguidos no se insiste mas en la sesion: cada intento
+    fallido es una espera antes de oir la respuesta.
+    """
+    texto = " ".join(str(texto or "").split())[:1200]
+    if not texto or not activa() or ESTADO["fallos"] >= INTENTOS:
+        return None
+    ahora = _ajustes()
+    try:
+        audio = _frase(texto, str(ahora["voz"]), str(ahora.get("modelo") or ""), _clave())
+    except Fallo as exc:
+        ESTADO.update(porque=str(exc), fallos=ESTADO["fallos"] + 1)
+        return None
+    ESTADO.update(porque="", fallos=0)
+    return audio
+
+
+def estado() -> dict:
+    ahora = _ajustes()
+    return {"clave": hay_clave(), "activa": activa(), "voz": str(ahora.get("voz") or ""),
+            "nombre": str(ahora.get("nombre") or ""), "modelo": str(ahora.get("modelo") or ""),
+            "porque": ESTADO["porque"]}

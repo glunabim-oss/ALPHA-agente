@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, avisos, conectores, habilidades, instala, lugar, maquina, nube, registro, tecla
+from . import VERSION, avisos, conectores, habilidades, instala, lugar, maquina, nube, registro, tecla, vozpro
 from .agente import Agente
 from .errores import Fallo
 from .habla import Hablador
@@ -87,6 +87,10 @@ class Sentidos:
         return voice.transcribe(audio, dictate=True)
 
     def di(self, texto: str):
+        # La voz profesional, si la persona ha puesto una. Si falla, sigue la de antes.
+        audio = vozpro.di(texto)
+        if audio is not None:
+            return audio
         if lugar.modo() != "local":
             return None                            # habla la ventana, con la voz en línea
         from sentidos import voice
@@ -183,6 +187,7 @@ class Alpha:
                "conectores": conectores.ACTIVOS.estado(),
                "equipo": maquina.estado(),
                "modo": lugar.modo(),
+               "voz_pro": vozpro.estado(),
                "instalando": instala.estado(),
                "habilidades": sorted(habilidades.todas())}
         out.update(self.sentidos.estado())
@@ -291,12 +296,27 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "permiso":
             self._fluye(lambda emite: a.agente().decide(dato.get("n"), bool(dato.get("si")), emite))
         elif ruta == "voz":
-            self._responde(a.audio(dato.get("n")), "audio/wav")
+            audio = a.audio(dato.get("n"))
+            self._responde(audio, _tipo(audio))
+        elif ruta == "voz_clave":
+            lista = vozpro.guarda_clave(dato.get("clave"))
+            self._responde(_json({**a.estado(), **lista}))
+        elif ruta == "voz_voces":
+            self._responde(_json({"voces": vozpro.voces()}))
+        elif ruta == "voz_elige":
+            lista = vozpro.elige(dato.get("voz"))
+            self._responde(_json({**a.estado(), **lista}))
+        elif ruta == "voz_quita":
+            vozpro.quita_clave()
+            self._responde(_json(a.estado()))
+        elif ruta == "voz_prueba":
+            audio = vozpro.prueba(str(dato.get("voz") or ""))
+            self._responde(audio, _tipo(audio))
         elif ruta == "di":
             audio = a.sentidos.di(str(dato.get("texto") or "")[:600])
             if audio is None:
                 raise Fallo("La voz natural no esta disponible.", "SIN_VOZ", 409)
-            self._responde(audio, "audio/wav")
+            self._responde(audio, _tipo(audio))
         elif ruta == "estado":
             self._responde(_json(a.estado()))
         elif ruta == "pulso":
@@ -457,6 +477,11 @@ class Puerta(BaseHTTPRequestHandler):
             if fin:
                 fin["tiempos"] = tiempos
             self._linea({"t": "fin", **fin})
+
+
+def _tipo(audio: bytes) -> str:
+    """De que clase es un audio. La voz del PC da WAV; la profesional, MP3."""
+    return "audio/wav" if audio[:4] == b"RIFF" else "audio/mpeg"
 
 
 class Servidor(ThreadingHTTPServer):

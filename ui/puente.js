@@ -103,7 +103,8 @@ function lecturas(){
   AlphaCara.lecturas([
     {t:'cerebro',v:nombre},
     {t:'oído',v:estado.modo==='linea'?'en línea':(NOMBRE_OIDO[estado.oido.cual]||'—')+donde(estado.oido.donde)},
-    {t:'voz',v:estado.modo==='linea'?(vozDicha()||'en línea'):estado.voz.instalada?'natural'+donde(estado.voz.donde):'de Windows'},
+    {t:'voz',v:proActiva()?estado.voz_pro.nombre+' · ElevenLabs'
+      :estado.modo==='linea'?(vozDicha()||'en línea'):estado.voz.instalada?'natural'+donde(estado.voz.donde):'de Windows'},
     {t:'internet',v:estado.internet?'sí':'no'},
     ...extras(),
     ...(estado.equipo?[{t:'equipo',v:estado.equipo.texto}]:[]),
@@ -129,7 +130,8 @@ function tiempos(ev){
   if(t.oido)partes.push('entenderte '+seg(t.oido));
   if(t.piensa!=null)partes.push('pensar '+seg(t.piensa));
   if(t.escribe!=null)partes.push('escribir '+seg(t.escribe));
-  if(t.muda&&estado.modo==='local')partes.push('voz natural: falló');   // en línea habla la ventana: no es un fallo
+  // En línea y sin voz profesional habla la ventana: eso no es un fallo.
+  if(t.muda&&(proActiva()||estado.modo==='local'))partes.push(proActiva()?'voz profesional: falló':'voz natural: falló');
   else if(t.voz!=null)partes.push('voz '+seg(t.voz));
   partes.push('total '+seg(t.total));
   if(ev.usd)partes.push(ev.usd.toFixed(3).replace('.',',')+' $');
@@ -139,6 +141,12 @@ function tiempos(ev){
 let avisado='';
 function lentitud(){
   let msg='';
+  // La voz profesional no ha hablado: se dice por qué, con las palabras del servicio.
+  if(estado.voz_pro&&estado.voz_pro.porque){
+    msg='La voz profesional ha fallado y he hablado con la otra. Motivo: '+estado.voz_pro.porque;
+    if(msg!==avisado){avisado=msg;aviso(msg,true)}
+    return;
+  }
   if(estado.modo!=='local'){
     // En línea nada corre en este PC: no hay nada suyo que pueda ir lento o faltar.
     // Lo único que puede estar roto es un conector.
@@ -189,7 +197,7 @@ function pintaEstado(){
   lista.value=estado.modelo;
   gasto(estado.gasto.usd);
   $('pie').textContent=(estado.modo==='linea'?'tu voz pasa por el servicio de voz del navegador':'tu voz no sale de este PC')
-    +' · a Claude va el texto, y lo marcado con ↗';
+    +(proActiva()?' · lo que digo pasa por ElevenLabs':'')+' · a Claude va el texto, y lo marcado con ↗';
   pideLlave();
   if(estado.clave&&!estado.modo)pideModo();
   // Lo que impide funcionar se dice al abrir, no al primer intento.
@@ -318,8 +326,91 @@ function pideModo(){
     };
     caja.append(b);
   }
+  // La voz profesional se ofrece una vez elegido el modo: la primera pregunta, sola.
+  if(estado.modo){
+    vozPro(caja);
+    const cierra=document.createElement('button');
+    cierra.type='button';cierra.textContent='cerrar';
+    cierra.onclick=()=>{caja.remove();if(!$('hablado').childElementCount)document.body.classList.remove('hablando')};
+    caja.append(cierra);
+  }
   $('hablado').append(caja);
   document.body.classList.add('hablando');
+}
+// La voz profesional: de pago y opcional. Sin clave, dónde pegarla; con clave,
+// qué voz, oírla y quitarla. La clave no vuelve del servidor ni se queda escrita.
+const proActiva=()=>!!(estado&&estado.voz_pro&&estado.voz_pro.activa);
+let vocesPro=null;
+function vozPro(caja){
+  const pro=estado.voz_pro||{};
+  const texto=document.createElement('p');
+  const fuerte=document.createElement('b');
+  fuerte.textContent='Voz profesional (de pago, opcional).';
+  texto.append(fuerte,' Una voz de estudio de ElevenLabs, en lugar de la del navegador o la del PC. Lo que yo digo viaja a ElevenLabs; lo que dices tú, no. '
+    +'Cuesta unos 4 céntimos de dólar por cada mil letras, y tiene un plan gratis para probarla. La clave se crea en elevenlabs.io → Developers → API Keys.');
+  caja.append(texto);
+  if(!pro.clave){
+    const campo=document.createElement('input');
+    campo.type='password';campo.placeholder='clave de ElevenLabs';campo.autocomplete='off';campo.spellcheck=false;
+    const pone=document.createElement('button');
+    pone.type='button';pone.textContent='poner voz profesional';
+    pone.onclick=async()=>{
+      if(!campo.value.trim())return;
+      pone.disabled=true;
+      try{
+        // El servidor pide las voces con esa clave: si no vale, no se guarda y se dice aquí.
+        const r=await dame('voz_clave',{clave:campo.value});
+        campo.value='';
+        estado=r;vocesPro=r.voces||null;avisado='';
+        aviso();pintaEstado();
+        pideModo();
+        di('Voz profesional puesta: '+estado.voz_pro.nombre+'. Pulsa «probar» para oírla, o elige otra.','hace');
+      }catch(e){fallo(e)}
+      finally{pone.disabled=false}
+    };
+    caja.append(campo,pone);
+    return;
+  }
+  const lista=document.createElement('select');
+  let puesta=pro.voz;                        // la que está en uso: a ella se vuelve si elegir otra falla
+  const llena=voces=>{
+    lista.replaceChildren();
+    for(const v of voces){
+      const o=document.createElement('option');
+      o.value=v.id;o.textContent=v.nombre+(v.detalle?' — '+v.detalle:'');
+      lista.append(o);
+    }
+    lista.value=puesta;
+  };
+  if(vocesPro)llena(vocesPro);
+  else{
+    llena([{id:pro.voz,nombre:pro.nombre||'…',detalle:''}]);
+    dame('voz_voces').then(r=>{vocesPro=r.voces;llena(vocesPro)}).catch(fallo);
+  }
+  lista.onchange=async()=>{
+    try{estado=await dame('voz_elige',{voz:lista.value});puesta=lista.value;avisado='';aviso();pintaEstado()}
+    catch(e){fallo(e);lista.value=puesta}
+  };
+  const prueba=document.createElement('button');
+  prueba.type='button';prueba.textContent='probar';
+  prueba.onclick=async()=>{
+    if(ocupada||viva){aviso('Espera a que termine lo que estoy haciendo.');return}
+    prueba.disabled=true;
+    try{
+      despierta();
+      const audio=await (await pide('voz_prueba',{voz:lista.value})).blob();
+      callada=false;
+      await suena(audio);
+    }catch(e){fallo(e)}
+    finally{prueba.disabled=false;if(!viva&&!ocupada)pon('reposo')}
+  };
+  const quita=document.createElement('button');
+  quita.type='button';quita.textContent='quitar voz profesional';
+  quita.onclick=async()=>{
+    try{estado=await dame('voz_quita');vocesPro=null;avisado='';aviso();pintaEstado();pideModo()}
+    catch(e){fallo(e)}
+  };
+  caja.append(lista,prueba,quita);
 }
 
 // ───── La voz de ALPHA ─────────────────────

@@ -28,6 +28,20 @@ a la derecha:
 - PRIVADA, EN ESTE PC. Tu voz no sale de la máquina. A cambio instala de 1 a
   9 GB y usa el procesador o la gráfica: tarda más en abrir y en contestar.
 
+LA VOZ PROFESIONAL (OPCIONAL, DE PAGO). En el mismo botón "voz". Es una voz
+de estudio de ElevenLabs que sustituye a la del navegador o a la del PC, en
+cualquiera de los dos modos. Se pone así:
+1. Crea una cuenta en elevenlabs.io y, en Developers, API Keys, una clave.
+2. En ALPHA, botón "voz": pega la clave y pulsa "poner voz profesional".
+   ALPHA comprueba la clave pidiendo tus voces; si no vale, no la guarda.
+3. Elige la voz en la lista y pulsa "probar" para oírla.
+Cuesta unos 4 céntimos de dólar por cada mil letras con los modelos pensados
+para conversar (una respuesta normal son 100 o 200 letras). El plan gratis
+da para probarla, pero no deja usar por aquí las voces de su biblioteca: para
+esas hace falta un plan de pago. Si la voz profesional falla (sin saldo, sin
+internet), ALPHA lo dice con el motivo y habla con la voz que había antes.
+Para quitarla: botón "voz", "quitar voz profesional".
+
 Lo que sigue es para el modo "en este PC". Con la ventana ya abierta, ALPHA
 mira qué PC es este (procesador, memoria y tarjeta gráfica) e instala sola el
 oído que le va bien: de 1 a 2,5 GB, unos minutos. Se ve en la pantalla por
@@ -76,6 +90,8 @@ QUÉ SALE DE TU PC
 Tu voz, según lo que elijas con el botón "voz": en el modo "en este PC" no
 sale de la máquina; en el modo "en línea" pasa por el servicio de voz del
 navegador, que es quien la convierte en texto y quien pone la voz de ALPHA.
+Con la voz profesional puesta, lo que ALPHA dice (su texto, no tu voz) viaja a
+ElevenLabs para volver en audio.
 A Claude (Anthropic) va el texto de lo que dices y lo que ALPHA le enseña para
 contestarte: una captura de pantalla cuando le pides que mire, o un archivo
 cuando le pides que lo lea. Cuando pasa, en la pantalla sale marcado con una

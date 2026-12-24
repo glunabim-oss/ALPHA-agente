@@ -14,7 +14,7 @@ import platform
 import sys
 import time
 
-from . import VERSION, herramientas, limpia, lugar, nube, pc, registro, tecla, ventana
+from . import VERSION, herramientas, limpia, lugar, nube, pc, registro, tecla, ventana, vozpro
 from .agente import Agente
 from .errores import Fallo
 
@@ -202,6 +202,18 @@ def voz_va():
         voice.stop_speaking()
 
 
+def voz_pro():
+    """La voz profesional, con una frase de verdad: lo que tarda es lo que se espera al hablar."""
+    if not vozpro.hay_clave():
+        return True, "no puesta: es opcional y de pago (boton «voz» de la pantalla)"
+    cual = vozpro.estado()
+    empieza = time.monotonic()
+    audio = vozpro.prueba()                       # si falla lanza un Fallo, con el motivo del servicio
+    tarda = time.monotonic() - empieza
+    return True, (f"{cual['nombre']} · {cual['modelo'] or 'modelo por defecto'} · una frase en "
+                  f"{tarda:.1f} s, {len(audio) // 1024} KB")
+
+
 # El orden importa: primero lo barato y lo que lo demas necesita. Asi un informe
 # cortado a medias ya dice algo.
 PASOS = (
@@ -223,6 +235,7 @@ PASOS = (
     ("Oido transcribiendo", oido_va),
     ("Voz instalada", voz_puesta),
     ("Voz hablando", voz_va),
+    ("Voz profesional", voz_pro),
 )
 
 

@@ -1,0 +1,341 @@
+"""La voz profesional (ElevenLabs), contra un servidor que hace de ElevenLabs por HTTP de verdad.
+
+Lo que se vigila: que la petición sale como dice su referencia, que una clave
+mala no se guarda, que un fallo no deja a ALPHA muda ni esperando en cada
+frase, y que la clave no sale nunca hacia la pantalla.
+"""
+import json
+import os
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
+from urllib.parse import parse_qs, urlsplit
+
+from nucleo import lugar, servidor, vozpro
+from nucleo.errores import Fallo
+from tests.apoyo import casa_de_prueba
+from tests.test_servidor import Caso as CasoServidor
+
+BUENA = "sk_" + "a1b2c3d4" * 5
+MP3 = b"ID3\x04" + b"\xff\xfb\x90\x00" * 120
+VOCES = [
+    {"voice_id": "v-ingles", "name": "Sarah", "category": "premade", "labels": {"gender": "female", "language": "en", "accent": "american"}},
+    {"voice_id": "v-hombre", "name": "Mateo", "category": "premade", "labels": {"gender": "male", "language": "es"}},
+    {"voice_id": "v-valeria", "name": "Valeria", "category": "professional",
+     "labels": {"gender": "female", "accent": "latin american"}, "verified_languages": [{"language": "es", "model_id": "eleven_v4"}]},
+    {"voice_id": "v-rara", "name": "Sin etiquetas"},
+]
+MODELOS = [{"model_id": m, "can_do_text_to_speech": True} for m in
+           ("eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_v4", "eleven_v4_turbo")] + \
+          [{"model_id": "eleven_voice_changer_v2", "can_do_text_to_speech": False}]
+
+
+class Eleven:
+    """Hace de ElevenLabs. Guarda lo que le llega y contesta lo que se le prepare."""
+
+    def __init__(self):
+        self.vistas, self.modelos, self.falla, self.tarda = [], MODELOS, None, 0
+        yo = self
+
+        class Atiende(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _sale(self, codigo, cuerpo, tipo="application/json"):
+                datos = cuerpo if isinstance(cuerpo, bytes) else json.dumps(cuerpo).encode()
+                self.send_response(codigo)
+                self.send_header("Content-Type", tipo)
+                self.send_header("Content-Length", str(len(datos)))
+                self.end_headers()
+                self.wfile.write(datos)
+
+            def _atiende(self):
+                trozos = urlsplit(self.path)
+                largo = int(self.headers.get("Content-Length") or 0)
+                cuerpo = json.loads(self.rfile.read(largo)) if largo else None
+                yo.vistas.append({"metodo": self.command, "ruta": trozos.path, "consulta": parse_qs(trozos.query),
+                                  "clave": self.headers.get("xi-api-key"), "tipo": self.headers.get("Content-Type"),
+                                  "cuerpo": cuerpo})
+                if self.headers.get("xi-api-key") != BUENA:
+                    return self._sale(401, {"detail": {"status": "invalid_api_key", "message": "Invalid API key"}})
+                if trozos.path == "/v2/voices":
+                    return self._sale(200, {"voices": VOCES, "has_more": False})
+                if trozos.path == "/v1/models":
+                    return self._sale(200, yo.modelos)
+                if trozos.path.startswith("/v1/text-to-speech/"):
+                    time.sleep(yo.tarda)
+                    if yo.falla:
+                        return self._sale(*yo.falla)
+                    return self._sale(200, MP3, "audio/mpeg")
+                self._sale(404, {"detail": "Not Found"})
+
+            do_GET = do_POST = _atiende
+
+        self.http = ThreadingHTTPServer(("127.0.0.1", 0), Atiende)
+        threading.Thread(target=self.http.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        self.base = f"http://127.0.0.1:{self.http.server_port}"
+
+    def cierra(self):
+        self.http.shutdown()
+        self.http.server_close()
+
+    def dichas(self):
+        return [v for v in self.vistas if v["ruta"].startswith("/v1/text-to-speech/")]
+
+
+def con_eleven(caso):
+    eleven = Eleven()
+    caso.addCleanup(eleven.cierra)
+    for parche in (mock.patch.object(vozpro, "BASE", eleven.base),
+                   mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}),
+                   mock.patch.dict(vozpro.ESTADO, {"porque": "", "fallos": 0})):
+        parche.start()
+        caso.addCleanup(parche.stop)
+    return eleven
+
+
+class Caso(unittest.TestCase):
+    def setUp(self):
+        casa_de_prueba(self)
+        self.eleven = con_eleven(self)
+
+
+class ClaveTests(Caso):
+    def test_a_good_key_is_checked_saved_and_the_best_voice_is_chosen(self):
+        dicho = vozpro.guarda_clave("  " + BUENA + " \n")
+        self.assertEqual(lugar.CLAVE_VOZ.read_text(encoding="utf-8"), BUENA)
+        # En español y de mujer primero; luego en español; luego de mujer; al final, lo demás.
+        self.assertEqual([v["id"] for v in dicho["voces"]], ["v-valeria", "v-hombre", "v-ingles", "v-rara"])
+        self.assertEqual(vozpro.estado(), {"clave": True, "activa": True, "voz": "v-valeria", "nombre": "Valeria",
+                                           "modelo": "eleven_v4_turbo", "porque": ""})
+        primera = self.eleven.vistas[0]
+        self.assertEqual((primera["metodo"], primera["ruta"], primera["clave"], primera["consulta"]),
+                         ("GET", "/v2/voices", BUENA, {"page_size": ["100"]}))
+
+    def test_voices_are_described_so_a_person_can_choose(self):
+        lista = vozpro.guarda_clave(BUENA)["voces"]
+        self.assertEqual(lista[0], {"id": "v-valeria", "nombre": "Valeria", "detalle": "mujer · en español · latin american"})
+        self.assertEqual(lista[3], {"id": "v-rara", "nombre": "Sin etiquetas", "detalle": ""})
+
+    def test_a_key_elevenlabs_rejects_is_not_saved(self):
+        with self.assertRaises(Fallo) as fallo:
+            vozpro.guarda_clave("sk_" + "0" * 40)
+        self.assertEqual((fallo.exception.code, fallo.exception.status), ("CLAVE_VOZ_MALA", 401))
+        self.assertNotIn("0" * 40, str(fallo.exception), "la clave sale en el mensaje")
+        self.assertFalse(vozpro.hay_clave())
+        self.assertFalse(vozpro.estado()["activa"])
+
+    def test_the_claude_key_pasted_here_never_leaves_the_pc(self):
+        for mala, codigo in (("sk-ant-api03-la-de-claude-xxxxxxxxxxxxxxxx", "CLAVE_VOZ_RARA"), ("corta", "CLAVE_VOZ_RARA"), (" ", "CLAVE_VACIA")):
+            with self.assertRaises(Fallo) as fallo:
+                vozpro.guarda_clave(mala)
+            self.assertEqual(fallo.exception.code, codigo)
+        self.assertEqual(self.eleven.vistas, [], "mandó a ElevenLabs algo que no era su clave")
+
+    def test_an_account_without_the_newest_models_gets_the_next_one(self):
+        self.eleven.modelos = [m for m in MODELOS if m["model_id"] not in ("eleven_v4_turbo",)]
+        vozpro.guarda_clave(BUENA)
+        self.assertEqual(vozpro.estado()["modelo"], "eleven_flash_v2_5")
+
+    def test_a_model_that_cannot_speak_is_not_chosen(self):
+        self.eleven.modelos = [{"model_id": "eleven_v4_turbo", "can_do_text_to_speech": False},
+                               {"model_id": "eleven_multilingual_v2", "can_do_text_to_speech": True}]
+        vozpro.guarda_clave(BUENA)
+        self.assertEqual(vozpro.estado()["modelo"], "", "eligió un modelo que no habla")
+
+    def test_removing_the_key_turns_it_off(self):
+        vozpro.guarda_clave(BUENA)
+        vozpro.quita_clave()
+        self.assertEqual((vozpro.hay_clave(), vozpro.estado()["activa"]), (False, False))
+        self.assertIsNone(vozpro.di("hola"))
+        self.assertEqual(self.eleven.dichas(), [])
+
+    def test_choosing_another_voice(self):
+        vozpro.guarda_clave(BUENA)
+        vozpro.elige("v-hombre")
+        self.assertEqual((vozpro.estado()["voz"], vozpro.estado()["nombre"]), ("v-hombre", "Mateo"))
+        with self.assertRaises(Fallo) as fallo:
+            vozpro.elige("v-que-no-existe")
+        self.assertEqual(fallo.exception.code, "VOZ_FALTA")
+        self.assertEqual(vozpro.estado()["voz"], "v-hombre")
+
+    def test_saving_the_key_again_keeps_the_voice_already_chosen(self):
+        vozpro.guarda_clave(BUENA)
+        vozpro.elige("v-hombre")
+        vozpro.guarda_clave(BUENA)
+        self.assertEqual(vozpro.estado()["voz"], "v-hombre")
+
+
+class DecirTests(Caso):
+    def setUp(self):
+        super().setUp()
+        vozpro.guarda_clave(BUENA)
+        self.eleven.vistas.clear()
+
+    def test_a_phrase_goes_out_as_the_reference_says_and_comes_back_as_audio(self):
+        self.assertEqual(vozpro.di("  Son las   cinco y diez.  "), MP3)
+        (vista,) = self.eleven.vistas
+        self.assertEqual((vista["metodo"], vista["ruta"]), ("POST", "/v1/text-to-speech/v-valeria"))
+        self.assertEqual(vista["consulta"], {"output_format": ["mp3_44100_128"]})
+        self.assertEqual((vista["clave"], vista["tipo"]), (BUENA, "application/json"))
+        self.assertEqual(vista["cuerpo"], {"text": "Son las cinco y diez.", "model_id": "eleven_v4_turbo", "language_code": "es"})
+
+    def test_without_a_known_model_it_lets_elevenlabs_choose_and_sends_no_language(self):
+        lugar.ajusta(voz_pro={"voz": "v-valeria", "nombre": "Valeria", "modelo": ""})
+        vozpro.di("hola")
+        self.assertEqual(self.eleven.vistas[0]["cuerpo"], {"text": "hola"})
+
+    def test_no_key_or_nothing_to_say_asks_nothing(self):
+        self.assertIsNone(vozpro.di("   "))
+        vozpro.quita_clave()
+        self.assertIsNone(vozpro.di("hola"))
+        self.assertEqual(self.eleven.vistas, [])
+
+    def test_running_out_of_characters_says_so_and_the_old_voice_speaks(self):
+        self.eleven.falla = (401, {"detail": {"status": "quota_exceeded", "message": "You have 0 credits remaining."}})
+        self.assertIsNone(vozpro.di("hola"))
+        self.assertIn("Se han acabado los caracteres", vozpro.estado()["porque"])
+        self.assertIn("0 credits remaining", vozpro.estado()["porque"])
+
+    def test_a_plan_that_does_not_allow_the_voice_says_what_elevenlabs_said(self):
+        self.eleven.falla = (403, {"detail": {"status": "voice_not_allowed", "message": "Library voices need a paid plan."}})
+        self.assertIsNone(vozpro.di("hola"))
+        self.assertIn("Library voices need a paid plan.", vozpro.estado()["porque"])
+
+    def test_after_two_failures_in_a_row_it_stops_asking_this_session(self):
+        self.eleven.falla = (500, {"detail": "boom"})
+        for _ in range(5):
+            self.assertIsNone(vozpro.di("hola"))
+        self.assertEqual(len(self.eleven.dichas()), vozpro.INTENTOS, "siguió esperando a un servicio caído en cada frase")
+        self.assertTrue(vozpro.estado()["porque"], "se calló el motivo")
+
+    def test_one_failure_and_then_working_forgets_the_failure(self):
+        self.eleven.falla = (429, {"detail": {"status": "too_many_concurrent_requests", "message": "Slow down."}})
+        self.assertIsNone(vozpro.di("uno"))
+        self.eleven.falla = None
+        self.assertEqual(vozpro.di("dos"), MP3)
+        self.assertEqual((vozpro.estado()["porque"], vozpro.ESTADO["fallos"]), ("", 0))
+
+    def test_a_service_that_does_not_answer_is_not_waited_forever(self):
+        self.eleven.tarda = 1.5
+        with mock.patch.object(vozpro, "PLAZO", 0.3):
+            empieza = time.monotonic()
+            self.assertIsNone(vozpro.di("hola"))
+        self.assertLess(time.monotonic() - empieza, 1.4)
+        self.assertIn("ha tardado mas de 0.3 segundos", vozpro.estado()["porque"])
+
+    def test_no_connection_is_said_as_such(self):
+        with mock.patch.object(vozpro, "BASE", "http://127.0.0.1:9"):       # nadie escucha ahí
+            self.assertIsNone(vozpro.di("hola"))
+        self.assertIn("No hay conexion con ElevenLabs", vozpro.estado()["porque"])
+
+    def test_an_empty_audio_counts_as_a_failure(self):
+        with mock.patch.object(vozpro, "_pide", lambda *a, **k: b"x"):
+            self.assertIsNone(vozpro.di("hola"))
+        self.assertIn("vacio", vozpro.estado()["porque"])
+
+    def test_the_sample_uses_the_voice_being_tried(self):
+        self.assertEqual(vozpro.prueba("v-hombre"), MP3)
+        vista = self.eleven.vistas[0]
+        self.assertEqual((vista["ruta"], vista["cuerpo"]["text"]), ("/v1/text-to-speech/v-hombre", vozpro.MUESTRA))
+
+
+class ComprobarTests(Caso):
+    def test_without_a_key_it_is_optional_not_a_failure(self):
+        from nucleo import comprobar
+        bien, detalle = comprobar.voz_pro()
+        self.assertTrue(bien)
+        self.assertIn("opcional", detalle)
+        self.assertEqual(self.eleven.vistas, [])
+
+    def test_with_a_key_it_says_a_real_phrase_and_times_it(self):
+        from nucleo import comprobar
+        vozpro.guarda_clave(BUENA)
+        paso = comprobar.prueba("Voz profesional", comprobar.voz_pro)
+        self.assertTrue(paso.bien, paso.detalle)
+        self.assertRegex(paso.detalle, r"Valeria · eleven_v4_turbo · una frase en \d+\.\d s, 0 KB")
+
+    def test_a_failure_is_reported_with_what_the_service_said(self):
+        from nucleo import comprobar
+        vozpro.guarda_clave(BUENA)
+        self.eleven.falla = (401, {"detail": {"status": "quota_exceeded", "message": "You have 0 credits remaining."}})
+        paso = comprobar.prueba("Voz profesional", comprobar.voz_pro)
+        self.assertFalse(paso.bien)
+        self.assertIn("0 credits remaining", paso.detalle)
+
+
+class EnElServidorTests(CasoServidor):
+    def setUp(self):
+        super().setUp()
+        self.eleven = con_eleven(self)
+
+    def test_saving_the_key_gives_the_voices_and_never_the_key(self):
+        self.abre()
+        codigo, _, crudo = self.pide("/api/voz_clave", {"clave": BUENA})
+        dicho = json.loads(crudo)
+        self.assertEqual(codigo, 200)
+        self.assertEqual(dicho["voz_pro"]["nombre"], "Valeria")
+        self.assertEqual(len(dicho["voces"]), 4)
+        self.assertNotIn(BUENA.encode(), crudo)
+        self.assertNotIn(BUENA.encode(), self.pide("/api/estado")[2])
+
+    def test_a_bad_key_comes_back_as_an_error_the_window_can_show(self):
+        self.abre()
+        codigo, _, crudo = self.pide("/api/voz_clave", {"clave": "sk_" + "9" * 40})
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (401, "CLAVE_VOZ_MALA"))
+        self.assertFalse(json.loads(self.pide("/api/estado")[2])["voz_pro"]["clave"])
+
+    def test_the_sample_comes_back_as_mp3(self):
+        self.abre()
+        self.pide("/api/voz_clave", {"clave": BUENA})
+        codigo, cabeceras, crudo = self.pide("/api/voz_prueba", {"voz": "v-hombre"})
+        self.assertEqual((codigo, cabeceras["Content-Type"], crudo), (200, "audio/mpeg", MP3))
+
+    def test_choosing_and_removing(self):
+        self.abre()
+        self.pide("/api/voz_clave", {"clave": BUENA})
+        self.assertEqual(json.loads(self.pide("/api/voz_elige", {"voz": "v-hombre"})[2])["voz_pro"]["nombre"], "Mateo")
+        self.assertEqual(len(json.loads(self.pide("/api/voz_voces")[2])["voces"]), 4)
+        self.assertFalse(json.loads(self.pide("/api/voz_quita")[2])["voz_pro"]["activa"])
+
+    def test_the_professional_voice_speaks_first_whatever_the_mode(self):
+        vozpro.guarda_clave(BUENA)
+        for modo in ("linea", "local"):
+            lugar.ajusta(modo=modo)
+            self.assertEqual(servidor.Sentidos().di("hola"), MP3)
+
+    def test_if_it_fails_online_the_window_speaks(self):
+        vozpro.guarda_clave(BUENA)
+        lugar.ajusta(modo="linea")
+        self.eleven.falla = (500, {"detail": "boom"})
+        self.assertIsNone(servidor.Sentidos().di("hola"))
+
+    def test_if_it_fails_on_this_pc_the_engine_of_the_pc_speaks(self):
+        from sentidos import voice
+        vozpro.guarda_clave(BUENA)
+        lugar.ajusta(modo="local")
+        self.eleven.falla = (500, {"detail": "boom"})
+        wav = lugar.AGENTE / "frase.wav"
+        wav.write_bytes(b"RIFFdelpc")
+        with mock.patch.object(voice, "say", lambda texto: {"wav": str(wav), "seconds": 1, "where": "cuda"}):
+            self.assertEqual(servidor.Sentidos().di("hola"), b"RIFFdelpc")
+
+    def test_a_turn_with_it_sends_each_phrase_as_audio_of_the_right_kind(self):
+        from tests.apoyo import respuesta
+        vozpro.guarda_clave(BUENA)
+        lugar.ajusta(modo="linea")
+        self.abre(respuesta([{"type": "text", "text": "Son las cinco."}]), sentidos=servidor.Sentidos())
+        codigo, _, crudo = self.pide("/api/turno", {"texto": "qué hora es"})
+        eventos = [json.loads(linea) for linea in crudo.decode().splitlines() if linea.strip()]
+        voces = [e for e in eventos if e["t"] == "voz"]
+        self.assertEqual(len(voces), 1, eventos)
+        self.assertFalse([e for e in eventos if e["t"] == "muda"])
+        codigo, cabeceras, audio = self.pide("/api/voz", {"n": voces[0]["n"]})
+        self.assertEqual((cabeceras["Content-Type"], audio), ("audio/mpeg", MP3))
+        self.assertEqual(self.eleven.dichas()[0]["cuerpo"]["text"], "Son las cinco.")
+
+
+if __name__ == "__main__":
+    unittest.main()

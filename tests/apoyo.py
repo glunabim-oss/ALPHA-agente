@@ -28,7 +28,7 @@ def casa_de_prueba(caso):
     """Mandar todo lo que ALPHA guarda a una carpeta que se borra al acabar."""
     raiz = Path(tempfile.mkdtemp(prefix="alpha-prueba-"))
     caso.addCleanup(shutil.rmtree, raiz, True)
-    for nombre, valor in (("AGENTE", raiz), ("CLAVE", raiz / "clave.txt"),
+    for nombre, valor in (("AGENTE", raiz), ("CLAVE", raiz / "clave.txt"), ("CLAVE_VOZ", raiz / "clave-voz.txt"),
                           ("MEMORIA", raiz / "memoria.json"), ("AVISOS", raiz / "avisos.json"),
                           ("AJUSTES", raiz / "ajustes.json"), ("GASTO", raiz / "gasto.json"), ("TURNOS", raiz / "turnos.jsonl"),
                           ("PERSONALIDAD", raiz / "personalidad.txt"), ("HABILIDADES", raiz / "habilidades"),
