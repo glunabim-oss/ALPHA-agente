@@ -49,8 +49,49 @@ class ModoTests(unittest.TestCase):
         lugar.ajusta(modo="local")
         audio = lugar.AGENTE / "frase.wav"
         audio.write_bytes(b"RIFFvoz")
-        with mock.patch.object(voice, "say", lambda texto: {"wav": str(audio), "seconds": 1, "where": "cuda"}):
+        esperas = []
+        def dice(texto, wait=True):
+            esperas.append(wait)
+            return {"wav": str(audio), "seconds": 1, "where": "cuda"}
+        with mock.patch.object(voice, "say", dice), \
+             mock.patch.object(voice, "rest_after", lambda: self.fail("en este PC la voz no descansa: no hay otra buena")):
             self.assertEqual(servidor.Sentidos().di("hola"), b"RIFFvoz")
+        self.assertEqual(esperas, [True], "en este PC se espera a la voz: no hay otra buena")
+
+    def test_online_with_the_voice_of_this_pc_the_engine_speaks_without_making_anyone_wait(self):
+        """Escuchar en línea y hablar con la voz de aquí: el oído no carga la gráfica."""
+        from sentidos import voice
+        lugar.ajusta(modo="linea", voz_pc=True)
+        audio = lugar.AGENTE / "frase.wav"
+        audio.write_bytes(b"RIFFmia")
+        esperas = []
+        def dice(texto, wait=True):
+            esperas.append(wait)
+            return {"wav": str(audio), "seconds": 1, "where": "cuda"}
+        descansos = []
+        with mock.patch.object(voice, "say", dice), mock.patch.object(voice, "rest_after", lambda: descansos.append(1)):
+            self.assertEqual(servidor.Sentidos().di("hola"), b"RIFFmia")
+            # Si aún está cargando no se espera: la ventana tiene su voz en línea.
+            self.assertEqual(esperas, [False])
+            # Y cada frase aplaza el descanso: tras un rato callada suelta la gráfica.
+            self.assertEqual(descansos, [1])
+            with mock.patch.object(voice, "say", lambda texto, wait=True: None):
+                self.assertIsNone(servidor.Sentidos().di("hola"))
+
+    def test_online_with_the_voice_of_this_pc_only_the_voice_is_loaded(self):
+        from sentidos import voice
+        lugar.ajusta(modo="linea", voz_pc=True)
+        hecho = []
+        with mock.patch.object(voice, "warm_voice", lambda: hecho.append("voz") or True), \
+             mock.patch.object(voice, "rest_after", lambda: hecho.append("descanso")), \
+             mock.patch.object(voice, "start_hearing", lambda *a: hecho.append("oido")):
+            servidor.Sentidos().calienta()
+        self.assertEqual(hecho, ["voz", "descanso"])
+        lugar.ajusta(voz_pc=False)
+        hecho.clear()
+        with mock.patch.object(voice, "warm_voice", lambda: hecho.append("voz")):
+            servidor.Sentidos().calienta()
+        self.assertEqual(hecho, [], "en línea y sin pedirlo no se carga nada")
 
 
 class RutaTests(CasoServidor):
@@ -82,6 +123,30 @@ class RutaTests(CasoServidor):
         with mock.patch.object(instala, "automatica", lambda *a, **k: False):
             self.pide("/api/modo", {"modo": "local"})
         self.assertEqual(cargas, [1])
+
+    def test_asking_for_the_voice_of_this_pc_loads_it_and_dropping_it_lets_go(self):
+        self.abre()
+        self.pide("/api/modo", {"modo": "linea"})
+        hecho = []
+        self.alpha.sentidos.recarga = lambda: hecho.append("recarga")
+        self.alpha.sentidos.cierra = lambda: hecho.append("cierra")
+        self.assertFalse(json.loads(self.pide("/api/estado")[2])["voz_pc"])
+        dicho = json.loads(self.pide("/api/voz_pc", {"usar": True})[2])
+        self.assertTrue(dicho["voz_pc"])
+        self.assertTrue(lugar.voz_pc())
+        self.assertEqual(hecho, ["recarga"])
+        dicho = json.loads(self.pide("/api/voz_pc", {"usar": False})[2])
+        self.assertFalse(dicho["voz_pc"])
+        self.assertEqual(hecho, ["recarga", "cierra"], "al quitarla no soltó la gráfica")
+
+    def test_dropping_the_voice_of_this_pc_in_this_pc_mode_keeps_the_engines(self):
+        self.abre()
+        with mock.patch.object(instala, "automatica", lambda *a, **k: False):
+            self.pide("/api/modo", {"modo": "local"})
+        hecho = []
+        self.alpha.sentidos.cierra = lambda: hecho.append("cierra")
+        self.pide("/api/voz_pc", {"usar": False})
+        self.assertEqual(hecho, [], "en este PC el oído y la voz siguen haciendo falta")
 
     def test_the_browser_voice_the_person_chose_is_remembered(self):
         self.abre()

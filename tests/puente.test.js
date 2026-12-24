@@ -951,3 +951,123 @@ test('Si el navegador rechaza la voz al ir a hablar, se dice en vez de quedarse 
   assert.match(v.ids.aviso.textContent,/Esa voz no ha sonado en este PC/);
   assert.equal(boton(caja,'oír').disabled,false,'el botón se quedó apagado');
 });
+
+// ───── Mi voz de este PC, escuchando en línea ─────────────────────
+const PLAN_SI={plan:{voz_natural:true,donde:'cuda',frase:'',porque:'la NVIDIA GeForce RTX 3060 tiene 12 GB'},falta:[],texto:'RTX 3060'};
+const PLAN_NO={plan:{voz_natural:false,donde:'cpu',frase:'',porque:'no tiene tarjeta NVIDIA'},falta:[],texto:'sin tarjeta'};
+const VOZ_NO={instalada:false,viva:false,donde:'',porque:''};
+const VOZ_VIVA={instalada:true,viva:true,donde:'cuda',porque:''};
+const VOZ_CARGA={instalada:true,viva:false,donde:'',porque:''};
+const filaVoz=v=>v.cara.filter(c=>c[0]==='lecturas').at(-1)[1].find(f=>f.t==='voz').v;
+const seccionMia=caja=>caja.children.find(k=>k.tag==='p'&&/Mi voz, generada en este PC/.test(k.textContent));
+
+test('En línea, la voz de este PC se ofrece si está instalada, y se pone con un botón',async()=>{
+  const pedidos=[];
+  let puesta=false;
+  const estadoDe=()=>({...ESTADO,...LINEA,equipo:PLAN_SI,voz:VOZ_VIVA,voz_pc:puesta});
+  const v=await abre({estado:estadoDe,voz_pc:c=>{pedidos.push(c.usar);puesta=c.usar;return estadoDe()}},
+    {prepara:c=>{conLista([])(c);dictable(async()=>'')(c)}});
+  assert.equal(filaVoz(v),'Dalia (Natural) · es-MX · natural, en línea');
+  v.ids.voz.onclick();
+  let caja=v.ids.hablado.children[0];
+  assert.match(seccionMia(caja).textContent,/La voz con carácter que elegiste.*no cuesta nada y lo que digo no sale de aquí.*te sigo escuchando en línea/);
+  await boton(caja,'usar mi voz del PC').onclick();
+  assert.deepEqual(pedidos,[true]);
+  assert.equal(filaVoz(v),'natural, la mía · gráfica');
+  assert.match(v.ids.pie.textContent,/tu voz pasa por el servicio de voz del navegador · lo que digo se genera en este PC/);
+  assert.match(v.lineas().at(-1)[1],/Voy a hablar con mi voz de este PC/);
+  // La caja se repinta con el botón de quitarla.
+  caja=v.ids.hablado.children.find(k=>k.id==='modos');
+  await boton(caja,'dejar de usar mi voz del PC ✓').onclick();
+  assert.deepEqual(pedidos,[true,false]);
+  assert.equal(filaVoz(v),'Dalia (Natural) · es-MX · natural, en línea');
+  assert.doesNotMatch(v.ids.pie.textContent,/se genera en este PC/);
+});
+
+test('Con mi voz del PC puesta, cada frase suena con su audio y no con la del navegador',async()=>{
+  const usadas=[];
+  const v=await abre({turno:()=>[{t:'texto',d:'Son las cinco.'},{t:'voz',n:1},FIN],voz:()=>new Blob(['RIFF'],{type:'audio/wav'})},
+    {estado:{...LINEA,equipo:PLAN_SI,voz:VOZ_VIVA,voz_pc:true},prepara:c=>{conLista(usadas)(c);dictable(async()=>'')(c)}});
+  await v.escribe('qué hora es');
+  assert.equal(v.caja.sonidos.length,1);
+  assert.deepEqual(usadas,[]);
+});
+
+test('Mientras mi voz del PC carga lo dice, habla la del navegador, y no lo llama fallo',async()=>{
+  const usadas=[];
+  const fin={...FIN,tiempos:{piensa:0.5,escribe:0.2,muda:true,total:0.9}};
+  const cargando={...ESTADO,...LINEA,equipo:PLAN_SI,voz:VOZ_CARGA,voz_pc:true};
+  let lista=false;
+  const v=await abre({estado:()=>lista?{...cargando,voz:VOZ_VIVA}:cargando,turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},fin]},
+    {prepara:c=>{conLista(usadas)(c);dictable(async()=>'')(c)}});
+  assert.equal(v.ids.aviso.textContent,'Cargando mi voz en la gráfica… Mientras tanto hablo con la del navegador.');
+  assert.equal(filaVoz(v),'natural, la mía · cargando');
+  await v.escribe('hola');
+  await new Promise(r=>setTimeout(r,10));
+  assert.equal(usadas.map(u=>u[1]).join(),'Hola.');
+  assert.match(v.lineas().at(-1)[1],/mi voz del PC: aún cargando/);
+  assert.doesNotMatch(v.lineas().at(-1)[1],/falló/);
+  // Cuando acaba de cargar, el aviso se quita y la fila lo dice.
+  lista=true;
+  await vm.runInContext('esperaVoz(5,20)',v.caja);
+  assert.equal(v.ids.aviso.hidden,true);
+  assert.equal(filaVoz(v),'natural, la mía · gráfica');
+});
+
+test('Tras un rato callada mi voz descansa: se dice, y no se anuncia como si cargara',async()=>{
+  const reposo={...VOZ_CARGA,reposo:true};
+  const v=await abre({},{estado:{...LINEA,equipo:PLAN_SI,voz:reposo,voz_pc:true},prepara:c=>{conLista([])(c);dictable(async()=>'')(c)}});
+  assert.equal(filaVoz(v),'natural, la mía · en reposo');
+  assert.equal(v.ids.aviso.hidden,true,'anunció una carga que no hay');
+});
+
+test('Si mi voz del PC falla, se dice con su motivo y habla la del navegador',async()=>{
+  const rota={...VOZ_CARGA,porque:'La grafica solo tiene 812 MB libres de 8192 y la voz necesita unos 3700.'};
+  const fin={...FIN,tiempos:{piensa:0.5,escribe:0.2,muda:true,total:0.9}};
+  const usadas=[];
+  const v=await abre({turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},fin]},
+    {estado:{...LINEA,equipo:PLAN_SI,voz:rota,voz_pc:true},prepara:c=>{conLista(usadas)(c);dictable(async()=>'')(c)}});
+  assert.match(v.ids.aviso.textContent,/Mi voz de este PC ha fallado y he hablado con la del navegador\. Motivo: La grafica solo tiene 812 MB libres/);
+  assert.equal(filaVoz(v),'Dalia (Natural) · es-MX · natural, en línea');
+  await v.escribe('hola');
+  await new Promise(r=>setTimeout(r,10));
+  assert.equal(usadas.length,1);
+  assert.match(v.lineas().at(-1)[1],/voz natural: falló/);
+});
+
+test('Una gráfica casi llena con mi voz dentro se avisa, con los números',async()=>{
+  const justa={...VOZ_VIVA,justa:true,sitio:[120,8192]};
+  const v=await abre({},{estado:{...LINEA,equipo:PLAN_SI,voz:justa,voz_pc:true},prepara:c=>{conLista([])(c);dictable(async()=>'')(c)}});
+  assert.match(v.ids.aviso.textContent,/La gráfica se ha quedado casi llena con mi voz cargada \(120 MB libres de 8192\): irá a tirones/);
+});
+
+test('Sin instalar, mi voz del PC se ofrece con su tamaño, y el botón la pide y la instala',async()=>{
+  const pedidos=[], instaladas=[];
+  const base={...ESTADO,...LINEA,equipo:PLAN_SI,voz:VOZ_NO,voz_pc:false};
+  const v=await abre({estado:()=>base,voz_pc:c=>{pedidos.push(c.usar);return {...base,voz_pc:true}},
+    instala:c=>{instaladas.push(c.voz);return {...base,voz_pc:true}}},
+    {prepara:c=>{conLista([])(c);dictable(async()=>'')(c)}});
+  v.ids.voz.onclick();
+  const caja=v.ids.hablado.children[0];
+  assert.match(seccionMia(caja).textContent,/Hay que instalarla: son unos 9 GB/);
+  await boton(caja,'instalar mi voz del PC').onclick();
+  await new Promise(r=>setTimeout(r,10));
+  assert.deepEqual(pedidos,[true]);
+  assert.deepEqual(instaladas,[true]);
+  assert.ok(!v.ids.hablado.children.includes(caja),'la caja se quedó tapando la instalación');
+});
+
+test('En un PC que no puede con mi voz se dice por qué, sin botón que no va a funcionar',async()=>{
+  const v=await abre({},{estado:{...LINEA,equipo:PLAN_NO,voz:VOZ_NO,voz_pc:false},prepara:c=>{conLista([])(c);dictable(async()=>'')(c)}});
+  v.ids.voz.onclick();
+  const caja=v.ids.hablado.children[0];
+  assert.match(seccionMia(caja).textContent,/Este PC no puede con ella: no tiene tarjeta NVIDIA\. Pide una tarjeta NVIDIA con 8 GB o más/);
+  assert.equal(boton(caja,'usar mi voz del PC'),undefined);
+  assert.equal(boton(caja,'instalar mi voz del PC'),undefined);
+});
+
+test('En el modo «en este PC» no se ofrece aparte: ya habla con ella',async()=>{
+  const v=await abre({},{estado:{equipo:PLAN_SI,voz:VOZ_VIVA}});
+  v.ids.voz.onclick();
+  assert.equal(seccionMia(v.ids.hablado.children[0]),undefined);
+});

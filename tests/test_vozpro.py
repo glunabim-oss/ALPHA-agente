@@ -319,7 +319,7 @@ class EnElServidorTests(CasoServidor):
         self.eleven.falla = (500, {"detail": "boom"})
         wav = lugar.AGENTE / "frase.wav"
         wav.write_bytes(b"RIFFdelpc")
-        with mock.patch.object(voice, "say", lambda texto: {"wav": str(wav), "seconds": 1, "where": "cuda"}):
+        with mock.patch.object(voice, "say", lambda texto, wait=True: {"wav": str(wav), "seconds": 1, "where": "cuda"}):
             self.assertEqual(servidor.Sentidos().di("hola"), b"RIFFdelpc")
 
     def test_a_turn_with_it_sends_each_phrase_as_audio_of_the_right_kind(self):

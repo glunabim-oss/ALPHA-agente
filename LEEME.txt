@@ -34,6 +34,13 @@ sin límite, de distintos países. Elige una, pulsa "oír" para escucharla, y
 ALPHA la recuerda. Si solo sale la de Windows (la que suena a robot), es que
 ALPHA no se ha abierto con Edge o no hay internet.
 
+MI VOZ DEL PC, ESCUCHANDO EN LÍNEA. En el botón "voz", si la voz natural está
+instalada (o este PC puede con ella) sale "usar mi voz del PC". ALPHA te sigue
+escuchando en línea y habla con su voz propia, generada en la gráfica: así la
+gráfica solo carga con la voz (el modelo pesa 3,2 GB). Mientras carga, y si
+falla, habla la del navegador. Tras diez minutos sin hablarle suelta la
+gráfica sola, y vuelve a cargar cuando le hablas.
+
 LA VOZ PROFESIONAL (OPCIONAL, DE PAGO). En el mismo botón "voz". Es una voz
 de estudio de ElevenLabs que sustituye a la del navegador o a la del PC, en
 cualquiera de los dos modos. Se pone así:

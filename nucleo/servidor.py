@@ -91,10 +91,17 @@ class Sentidos:
         audio = vozpro.di(texto)
         if audio is not None:
             return audio
-        if lugar.modo() != "local":
+        aqui = lugar.modo() == "local"
+        if not aqui and not lugar.voz_pc():
             return None                            # habla la ventana, con la voz en línea
         from sentidos import voice
-        hecho = voice.say(texto)
+        # Escuchando en línea la ventana tiene una voz con la que seguir: si la
+        # de este PC aún está cargando no se espera, habla la ventana.
+        hecho = voice.say(texto, wait=aqui)
+        if not aqui:
+            # Tras un rato callada suelta la gráfica; al volver a hablarle recarga,
+            # y mientras tanto habla la ventana. En este PC no: ahí no hay otra voz buena.
+            voice.rest_after()
         if not hecho:
             return None
         try:
@@ -108,14 +115,23 @@ class Sentidos:
         voz = voice.speak_state()
         oido = voice.hear_state()
         return {"voz": {"instalada": voz["installed"], "viva": voz["alive"],
-                        "donde": voz["where"], "porque": voz["why"]},
+                        "donde": voz["where"], "porque": voz["why"],
+                        "cargando": bool(voz.get("loading")), "justa": bool(voz.get("tight")),
+                        "reposo": bool(voz.get("rested")),
+                        "sitio": voz.get("room")},
                 "oido": {"listo": voice.audio_ready(), "porque": oido["why"],
                          "cual": oido["size"], "donde": oido["where"] or voice.chosen_device() or ""}}
 
     def calienta(self) -> None:
         """Cargar la voz y el oído al abrir, para que no lo pague la primera frase."""
         if lugar.modo() != "local":
-            return                                 # en línea no se carga nada en este PC
+            # En línea no se carga nada en este PC, salvo que la persona quiera
+            # hablar con la voz de aquí: entonces la voz sí, y el oído no.
+            if lugar.voz_pc():
+                from sentidos import voice
+                if voice.warm_voice():
+                    voice.rest_after()             # si nadie le habla, no se queda ocupando la gráfica
+            return
         from sentidos import voice
         if maquina.cambio():
             # Otra tarjeta u otro procesador que la ultima vez: lo que se apunto de
@@ -132,6 +148,7 @@ class Sentidos:
 
     def cierra(self) -> None:
         from sentidos import voice
+        voice.forget_rest()
         voice.stop_speaking()
         voice.retire_hearing(force=True)
 
@@ -189,6 +206,7 @@ class Alpha:
                "modo": lugar.modo(),
                "voz_pro": vozpro.estado(),
                "voz_navegador": str(lugar.ajustes().get("voz_navegador") or ""),
+               "voz_pc": lugar.voz_pc(),
                "instalando": instala.estado(),
                "habilidades": sorted(habilidades.todas())}
         out.update(self.sentidos.estado())
@@ -302,6 +320,16 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "voz_navegador":
             # Que voz del navegador prefiere la persona. Vacio: la que ALPHA elija.
             lugar.ajusta(voz_navegador=str(dato.get("nombre") or "")[:160])
+            self._responde(_json(a.estado()))
+        elif ruta == "voz_pc":
+            # Hablar con la voz de este PC aunque se escuche en línea: la voz se
+            # carga en la gráfica y el oído sigue fuera. Al quitarla, se suelta.
+            usar = bool(dato.get("usar"))
+            lugar.ajusta(voz_pc=usar)
+            if usar:
+                a.sentidos.recarga()
+            elif lugar.modo() != "local":
+                a.sentidos.cierra()
             self._responde(_json(a.estado()))
         elif ruta == "voz_clave":
             lista = vozpro.guarda_clave(dato.get("clave"))

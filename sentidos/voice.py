@@ -522,14 +522,24 @@ def _run(data: bytes, mode: str) -> str:
 # y ALPHA habla muchas veces por minuto: arrancarlo en cada frase seria pagar
 # esa carga entera cada vez. Asi que se arranca una vez y se vigila.
 
-TALK = {"process": None, "where": "", "why": "", "spoke": False, "tired": False}
+TALK = {"process": None, "where": "", "why": "", "spoke": False, "tired": False,
+        "room": None, "warm": None, "rested": False,
+        # El motor que aun esta arrancando. Sin apuntarlo aqui, cerrar ALPHA con la
+        # voz a medio cargar lo dejaba vivo: 3 GB de tarjeta ocupados por nadie.
+        "starting": None, "stopped": False}
+# Tras este rato sin decir nada, la voz suelta la grafica: son mas de 3 GB que
+# no tienen por que estar ocupados mientras nadie conversa. Solo se usa cuando
+# la ventana tiene otra voz con la que seguir mientras esta vuelve a cargar.
+REST = 600
+RESTING = {"timer": None}
+TIGHT = 300        # MB libres en la tarjeta, con la voz ya cargada, por debajo de los cuales ira a tirones.
 # Despues de la primera frase el modelo ya esta caliente: una frase son segundos.
 # Si pasa de esto, la grafica esta ahogada y no merece la pena esperar.
 PHRASE_WARM = 40
 # La primera frase en la grafica: si en este tiempo no ha salido, no va a salir.
 # Esperar PHRASE entero dejaba la respuesta escrita y tres minutos de silencio.
 PHRASE_COLD_GPU = 60
-WAIT = 90          # Lo que se le da para cargar el modelo.
+WAIT = 150         # Lo que se le da para cargar el modelo y decir una frase de calentamiento.
 # Lo que se le da por frase. Estuvo en 60 y era poco: en MOONBIM, con Ollama y
 # el modelo de vista ocupando la grafica, una frase tardo mas de eso y ALPHA
 # mato el motor a mitad. Una frase en el procesador son decenas de segundos, y
@@ -546,8 +556,17 @@ def speak_ready():
 
 def speak_state():
     alive = TALK["process"] is not None and TALK["process"].poll() is None
+    room = TALK.get("room")
     return {"installed": speak_ready(), "alive": alive,
-            "where": TALK["where"], "why": TALK["why"]}
+            "where": TALK["where"], "why": TALK["why"],
+            # Arrancando: hay un motor a medias, o alguien tiene el cerrojo de arranque
+            # y no es el descanso (que tambien lo coge, para irse sin que nadie cargue otro).
+            "loading": not alive and (TALK.get("starting") is not None
+                                      or (loading_voice() and not TALK.get("rested"))),
+            "rested": bool(TALK.get("rested")) and not alive and TALK.get("starting") is None,
+            # La tarjeta casi llena con la voz dentro: ira a tirones, y conviene decirlo.
+            "room": list(room) if room else None,
+            "tight": bool(alive and room and room[0] < TIGHT)}
 
 
 # Lo mismo que con el oido: la voz se carga al abrir, y la primera frase llegaba
@@ -569,7 +588,7 @@ def _start_speaking():
     if not speak_ready():
         TALK["why"] = "La voz natural no está instalada."
         return False
-    TALK.update(process=None, where="", why="")
+    TALK.update(process=None, where="", why="", room=None, warm=None, rested=False)
     try:
         process = subprocess.Popen(
             [str(PYVOICE), "-I", str(TALKER)],
@@ -583,28 +602,116 @@ def _start_speaking():
     except OSError as exc:
         TALK["why"] = f"No arranca el motor de voz ({type(exc).__name__})."
         return False
-    # Esperar a que diga que esta listo, leyendo sus avisos de arranque.
+    TALK.update(starting=process, stopped=False)
+    try:
+        return _wait_until_ready(process)
+    finally:
+        TALK["starting"] = None
+
+
+def _wait_until_ready(process):
+    # Esperar a que diga que esta listo, leyendo sus avisos de arranque. Con
+    # reloj: un motor que se cuelga callado dejaba esta lectura esperando para
+    # siempre, y con ella a toda frase que llegara despues.
     began = time.monotonic()
-    while time.monotonic() - began < WAIT:
-        if process.poll() is not None:
-            TALK["why"] = _read_why(process)
-            return False
-        line = process.stderr.readline()
-        if not line:
-            # Se acabo lo que tenia que decir y no dijo que estuviera listo.
-            # Seguir leyendo seria dar vueltas en vacio hasta agotar la espera,
-            # con el procesador al maximo. Se corta aqui.
-            break
-        if line.startswith("ALPHA_SPEAK_READY"):
-            TALK.update(process=process, where=line.split()[-1], why="")
-            _drain(process)
-            return True
-        if line.startswith("ALPHA_WHY"):
-            TALK["why"] = line[len("ALPHA_WHY"):].strip()[:200]
+    late = threading.Event()
+
+    def give_up():
+        late.set()
+        process.kill()
+
+    alarm = threading.Timer(WAIT, give_up)
+    alarm.daemon = True
+    alarm.start()
+    stage = ""
+    try:
+        while time.monotonic() - began < WAIT:
+            line = process.stderr.readline()
+            if not line:
+                # Se acabo lo que tenia que decir y no dijo que estuviera listo:
+                # se cerro solo, o lo cerro el reloj.
+                break
+            if line.startswith("ALPHA_SPEAK_READY"):
+                TALK.update(process=process, where=line.split()[-1], why="")
+                _drain(process)
+                return True
+            if line.startswith("ALPHA_STEP"):
+                stage = " ".join(line.split()[1:2])
+            elif line.startswith("ALPHA_WARM"):
+                # Ya dijo una frase al cargar: la primera de verdad no paga el arranque.
+                TALK.update(warm=_number(line), spoke=True)
+            elif line.startswith("ALPHA_VRAM"):
+                parts = line.split()
+                if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
+                    TALK["room"] = (int(parts[1]), int(parts[2]))
+            elif line.startswith("ALPHA_WHY"):
+                TALK["why"] = line[len("ALPHA_WHY"):].strip()[:200]
+        else:
+            late.set()                            # habla sin parar y no llega a estar listo
+    finally:
+        alarm.cancel()
+    late = late.is_set()
     process.kill()
+    if TALK.get("stopped"):
+        # Lo hemos parado nosotros (se cerro ALPHA, o se quito esta voz): no es un fallo.
+        TALK.update(stopped=False, why="")
+        return False
     if not TALK["why"]:
-        TALK["why"] = "El motor de voz ha tardado demasiado en cargar."
+        if late:
+            where = {"MODEL": "cargando el modelo", "VOICE": "preparando la voz",
+                     "WARM": "diciendo la primera frase en la grafica"}.get(stage, "arrancando")
+            TALK["why"] = (f"El motor de voz lleva mas de {WAIT} segundos {where} y no ha terminado. "
+                           "Cierra lo que este usando la grafica y vuelve a abrir ALPHA.")
+        else:
+            TALK["why"] = "El motor de voz se ha cerrado al arrancar."
+    if late:
+        # No se reintenta en cada frase: cada intento serian otros minutos de silencio.
+        TALK["tired"] = True
     return False
+
+
+def _number(line):
+    try:
+        return float(line.split()[1])
+    except (IndexError, ValueError):
+        return None
+
+
+def loading_voice():
+    """Hay un motor de voz arrancando ahora mismo."""
+    return TALK_START.locked()
+
+
+def rest_after(seconds=None):
+    """(Re)arma el descanso: si en ese rato nadie habla, la voz suelta la grafica."""
+    forget_rest()
+    timer = threading.Timer(REST if seconds is None else seconds, _rest)
+    timer.daemon = True
+    timer.start()
+    RESTING["timer"] = timer
+
+
+def forget_rest():
+    timer = RESTING.get("timer")
+    RESTING["timer"] = None
+    if timer is not None:
+        timer.cancel()
+
+
+def _rest():
+    if not TALK_TURN.acquire(blocking=False):
+        rest_after()                              # esta diciendo una frase: se mira luego
+        return
+    try:
+        RESTING["timer"] = None
+        # Con el cerrojo de arranque: nadie carga otro motor hasta que este se
+        # ha ido del todo. Dos a la vez no caben en la tarjeta.
+        with TALK_START:
+            if TALK["process"] is not None and TALK["process"].poll() is None:
+                # No ha fallado: descansa, y vuelve al hablarle.
+                stop_speaking(now=True, rested=True)
+    finally:
+        TALK_TURN.release()
 
 
 def warm_voice():
@@ -652,14 +759,24 @@ def _read_why(process):
     return "El motor de voz se ha cerrado al arrancar."
 
 
-def say(text):
-    """El audio de una frase. Devuelve {"wav", "seconds", "where"} o None.
+def say(text, wait=True):
+    """El audio de una frase. Devuelve {"wav", "seconds", "where", "took"} o None.
 
     None quiere decir "usa la voz del navegador": nunca se queda muda.
+
+    Con wait=False no se espera a un motor que aun esta cargando: se devuelve
+    None ya, y mientras tanto habla la ventana. Es para cuando la ventana tiene
+    una voz buena con la que seguir (en linea); esperar ahi seria silencio.
     """
     text = " ".join(str(text or "").split())[:600]
     if not text:
         return None
+    if not wait:
+        alive = TALK["process"] is not None and TALK["process"].poll() is None
+        if not alive:
+            if not loading_voice() and not TALK.get("tired"):
+                warm_voice()                     # se cayo o nunca arranco: que cargue para la proxima
+            return None
     with TALK_TURN:
         if TALK.get("tired"):
             # Ya se colgo una vez en esta sesion: no se espera otra vez por cada
@@ -730,21 +847,36 @@ def _say(text):
     TALK["why"] = ""                  # hablo: lo que fallara antes ya no es verdad
     TALK["spoke"] = True
     return {"wav": answer["wav"], "seconds": answer.get("seconds", 0),
-            "where": TALK["where"]}
+            "where": TALK["where"], "took": answer.get("took")}
 
 
-def stop_speaking():
-    """Al cerrar ALPHA. Un proceso que vive hay que enterrarlo."""
+def stop_speaking(now=False, rested=False):
+    """Al cerrar ALPHA. Un proceso que vive hay que enterrarlo.
+
+    Tambien el que aun esta arrancando. Con now=True no se le pide por las
+    buenas: se cierra ya. Devuelve cuando el proceso se ha ido.
+    """
     process = TALK["process"]
-    TALK.update(process=None, spoke=False, tired=False)
+    starting = TALK.get("starting")
+    TALK.update(process=None, spoke=False, tired=False, room=None, warm=None, rested=rested)
+    if starting is not None and starting is not process and starting.poll() is None:
+        TALK["stopped"] = True
+        starting.kill()
     if process is None or process.poll() is not None:
         return False
-    try:
-        process.stdin.close()
-    except OSError:
-        pass
+    if not now:
+        try:
+            process.stdin.close()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=5)
+            return True
+        except subprocess.TimeoutExpired:
+            pass
+    process.kill()
     try:
         process.wait(timeout=5)
     except subprocess.TimeoutExpired:
-        process.kill()
+        pass
     return True

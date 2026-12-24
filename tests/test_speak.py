@@ -195,6 +195,247 @@ class BootTests(unittest.TestCase):
         self.assertIn("No arranca", voice.speak_state()["why"])
 
 
+class ArranqueConRelojTests(unittest.TestCase):
+    """Un motor que se cuelga callado al arrancar no deja a ALPHA esperando para siempre.
+
+    La lectura de sus avisos no tenia reloj: si el motor se quedaba parado
+    cargando en la grafica, quien arrancaba la voz no volvia nunca, y toda
+    frase posterior se quedaba detras, esperando el cerrojo.
+    """
+
+    def setUp(self):
+        limpio = dict(process=None, where="", why="", spoke=False, tired=False, room=None, warm=None)
+        voice.TALK.update(limpio)
+        self.old_popen, self.old_ready = subprocess.Popen, voice.speak_ready
+        voice.speak_ready = lambda: True
+        self.limpio = limpio
+
+    def tearDown(self):
+        subprocess.Popen = self.old_popen
+        voice.speak_ready = self.old_ready
+        _settle()
+        voice.TALK.update(self.limpio, drain=None)
+
+    def _colgado(self, boot):
+        class Colgado(FakeProcess):
+            def __init__(self):
+                super().__init__(boot=boot)
+                self.muerto = threading.Event()
+
+            def readline(self):
+                if self.boot:
+                    return self.boot.pop(0)
+                self.muerto.wait(5)                # callado hasta que lo matan
+                return ""
+
+            def kill(self):
+                self.killed = True
+                self.muerto.set()
+        return Colgado()
+
+    def test_a_hung_engine_is_killed_says_where_it_stopped_and_is_not_retried(self):
+        fake = self._colgado(["ALPHA_STEP MODEL\n", "ALPHA_STEP WARM\n"])
+        lanzados = []
+        subprocess.Popen = lambda *a, **k: lanzados.append(1) or fake
+        began = time.monotonic()
+        with mock.patch.object(voice, "WAIT", 0.2):
+            self.assertFalse(voice.start_speaking())
+        self.assertLess(time.monotonic() - began, 3)
+        self.assertTrue(fake.killed)
+        self.assertIn("diciendo la primera frase en la grafica", voice.speak_state()["why"])
+        self.assertTrue(voice.TALK["tired"])
+        # Y la siguiente frase no vuelve a esperar: habla la ventana, ya.
+        self.assertIsNone(voice.say("hola"))
+        self.assertEqual(len(lanzados), 1, "volvio a arrancar un motor que se cuelga")
+
+    def test_an_engine_that_closes_by_itself_is_not_a_hung_one(self):
+        subprocess.Popen = lambda *a, **k: FakeProcess(boot=["ALPHA_STEP MODEL\n"])
+        self.assertFalse(voice.start_speaking())
+        self.assertIn("se ha cerrado al arrancar", voice.speak_state()["why"])
+        self.assertFalse(voice.TALK["tired"], "un cierre se puede reintentar")
+
+    def test_the_reason_the_engine_gives_is_kept(self):
+        motivo = "La grafica solo tiene 812 MB libres de 8192 y la voz necesita unos 3700."
+        subprocess.Popen = lambda *a, **k: FakeProcess(boot=["ALPHA_STEP MODEL RuntimeError\n", "ALPHA_WHY " + motivo + "\n"])
+        self.assertFalse(voice.start_speaking())
+        self.assertEqual(voice.speak_state()["why"], motivo)
+
+    def test_warming_up_makes_the_first_phrase_a_warm_one(self):
+        subprocess.Popen = lambda *a, **k: FakeProcess(
+            boot=["ALPHA_STEP WARM\n", "ALPHA_WARM 2.4\n", "ALPHA_VRAM 5120 12288\n", "ALPHA_SPEAK_READY cuda\n"])
+        self.assertTrue(voice.start_speaking())
+        self.assertTrue(voice.TALK["spoke"], "tras calentar, la primera frase ya no paga el arranque")
+        self.assertEqual(voice.TALK["warm"], 2.4)
+        estado = voice.speak_state()
+        self.assertEqual(estado["room"], [5120, 12288])
+        self.assertFalse(estado["tight"])
+
+    def test_a_card_left_almost_full_is_said(self):
+        subprocess.Popen = lambda *a, **k: FakeProcess(
+            boot=["ALPHA_WARM 9.0\n", "ALPHA_VRAM 120 8192\n", "ALPHA_SPEAK_READY cuda\n"])
+        self.assertTrue(voice.start_speaking())
+        self.assertTrue(voice.speak_state()["tight"])
+
+    def test_without_waiting_a_loading_engine_is_not_waited_for(self):
+        cargando = threading.Event()
+        arrancados = []
+        def lento():
+            arrancados.append(1)
+            cargando.wait(5)
+        self.addCleanup(cargando.set)             # si algo falla, que el cerrojo no se quede cogido
+        with mock.patch.object(voice, "_start_speaking", lento):
+            # No hay motor: se pone a cargar para la proxima, y esta frase no espera.
+            began = time.monotonic()
+            self.assertIsNone(voice.say("hola", wait=False))
+            for _ in range(100):
+                if voice.loading_voice():
+                    break
+                time.sleep(0.01)
+            self.assertTrue(voice.loading_voice())
+            self.assertTrue(voice.speak_state()["loading"])
+            # Sigue cargando: ni espera ni arranca otro.
+            self.assertIsNone(voice.say("otra", wait=False))
+            self.assertLess(time.monotonic() - began, 2)
+            self.assertEqual(voice.speak_state()["why"], "", "cargar no es un fallo")
+            cargando.set()
+            for _ in range(200):
+                if not voice.loading_voice():
+                    break
+                time.sleep(0.01)
+        self.assertEqual(arrancados, [1])
+
+    def test_without_waiting_a_living_engine_is_asked(self):
+        fake = FakeProcess(boot=[], answers=[json.dumps({"ok": True, "wav": "AAA", "seconds": 1.2, "took": 0.8}) + "\n"])
+        voice.TALK.update(process=fake, where="cuda")
+        dicho = voice.say("hola", wait=False)
+        self.assertEqual((dicho["wav"], dicho["took"]), ("AAA", 0.8))
+
+
+class DescansoTests(unittest.TestCase):
+    """Tras un rato sin hablar, la voz suelta la grafica; al hablarle, vuelve.
+
+    Son mas de 3 GB de tarjeta. Ocupados mientras se conversa, bien; ocupados
+    toda la tarde porque ALPHA esta abierta, no.
+    """
+
+    def setUp(self):
+        limpio = dict(process=None, where="", why="", spoke=False, tired=False, room=None, warm=None, rested=False)
+        voice.TALK.update(limpio)
+        voice.forget_rest()
+        self.addCleanup(lambda: (voice.forget_rest(), voice.TALK.update(limpio, drain=None)))
+
+    def _espera(self, cosa, veces=200):
+        for _ in range(veces):
+            if cosa():
+                return True
+            time.sleep(0.01)
+        return False
+
+    def test_after_the_rest_time_the_engine_is_stopped_and_it_is_not_a_failure(self):
+        fake = FakeProcess(boot=[])
+        voice.TALK.update(process=fake, where="cuda", spoke=True)
+        voice.rest_after(0.05)
+        self.assertTrue(self._espera(lambda: voice.TALK["process"] is None), "no solto la grafica")
+        self.assertTrue(fake.closed or fake.killed)
+        estado = voice.speak_state()
+        self.assertTrue(estado["rested"])
+        self.assertEqual(estado["why"], "", "descansar no es fallar")
+        self.assertFalse(voice.TALK["tired"], "tras descansar tiene que poder volver")
+
+    def test_speaking_again_puts_the_rest_off(self):
+        fake = FakeProcess(boot=[])
+        voice.TALK.update(process=fake, where="cuda", spoke=True)
+        voice.rest_after(0.15)
+        time.sleep(0.08)
+        voice.rest_after(0.15)                    # se ha vuelto a hablar: el reloj empieza otra vez
+        time.sleep(0.1)
+        self.assertIs(voice.TALK["process"], fake, "se durmio aunque se le acababa de hablar")
+        self.assertTrue(self._espera(lambda: voice.TALK["process"] is None))
+
+    def test_it_does_not_stop_in_the_middle_of_a_phrase(self):
+        fake = FakeProcess(boot=[])
+        voice.TALK.update(process=fake, where="cuda", spoke=True)
+        with mock.patch.object(voice, "REST", 0.05):
+            with voice.TALK_TURN:                 # hay una frase a medias
+                voice.rest_after(0.02)
+                time.sleep(0.12)
+                self.assertIs(voice.TALK["process"], fake, "paro el motor con una frase a medias")
+            self.assertTrue(self._espera(lambda: voice.TALK["process"] is None), "no lo volvio a mirar despues")
+
+    def test_after_resting_the_next_phrase_reloads_without_making_anyone_wait(self):
+        voice.TALK.update(rested=True)
+        cargas = []
+        with mock.patch.object(voice, "warm_voice", lambda: cargas.append(1)):
+            self.assertIsNone(voice.say("hola", wait=False))
+        self.assertEqual(cargas, [1])
+
+    def test_resting_waits_for_the_engine_to_be_gone_before_anyone_loads_another(self):
+        """Dos motores a la vez no caben en la tarjeta: el nuevo no arranca hasta que el viejo se ha ido."""
+        orden = []
+
+        class Lento(FakeProcess):
+            def kill(self):
+                orden.append("matar")
+                self.killed = True
+
+            def wait(self, timeout=0):
+                time.sleep(0.15)                  # tarda en irse
+                orden.append("se fue")
+
+        voice.TALK.update(process=Lento(boot=[]), where="cuda", spoke=True)
+        with mock.patch.object(voice, "_start_speaking", lambda: orden.append("arranca otro") or True), \
+             mock.patch.object(voice, "speak_ready", lambda: True):
+            voice.rest_after(0.01)
+            self.assertTrue(self._espera(lambda: "matar" in orden))
+            # Llega una frase justo ahora: no espera, y no arranca otro mientras el viejo se va.
+            self.assertIsNone(voice.say("hola", wait=False))
+            self.assertTrue(self._espera(lambda: "se fue" in orden))
+            self.assertNotIn("arranca otro", orden[:orden.index("se fue")])
+            self.assertTrue(self._espera(lambda: voice.speak_state()["rested"]))
+            self.assertFalse(voice.speak_state()["loading"], "descansar no es cargar")
+            # La siguiente si lo arranca.
+            self.assertIsNone(voice.say("otra", wait=False))
+            self.assertTrue(self._espera(lambda: "arranca otro" in orden))
+
+    def test_closing_while_the_engine_is_still_loading_kills_it_and_is_not_a_failure(self):
+        """Cerrar ALPHA con la voz a medio cargar dejaba el motor vivo, ocupando la tarjeta."""
+        class Cargando(FakeProcess):
+            def __init__(self):
+                super().__init__(boot=["ALPHA_STEP MODEL\n"])
+                self.muerto = threading.Event()
+
+            def readline(self):
+                if self.boot:
+                    return self.boot.pop(0)
+                self.muerto.wait(5)
+                return ""
+
+            def kill(self):
+                self.killed = True
+                self.muerto.set()
+
+        fake = Cargando()
+        with mock.patch.object(subprocess, "Popen", lambda *a, **k: fake), \
+             mock.patch.object(voice, "speak_ready", lambda: True):
+            hilo = threading.Thread(target=voice.start_speaking, daemon=True)
+            hilo.start()
+            self.assertTrue(self._espera(lambda: voice.TALK.get("starting") is fake))
+            self.assertTrue(voice.speak_state()["loading"])
+            voice.stop_speaking()
+            hilo.join(3)
+        self.assertFalse(hilo.is_alive(), "quien arrancaba la voz se quedo esperando")
+        self.assertTrue(fake.killed, "el motor a medio cargar sobrevivio al cierre")
+        self.assertEqual(voice.speak_state()["why"], "", "pararlo nosotros no es un fallo")
+        self.assertFalse(voice.TALK["tired"])
+        self.assertIsNone(voice.TALK["starting"])
+
+    def test_closing_forgets_the_rest(self):
+        voice.rest_after(30)
+        self.assertIsNotNone(voice.RESTING["timer"])
+        voice.forget_rest()
+        self.assertIsNone(voice.RESTING["timer"])
+
+
 class DrainTests(unittest.TestCase):
     """Vaciar stderr. Sin esto el motor se bloquea escribiendo y ALPHA enmudece."""
 
@@ -442,7 +683,9 @@ class NoSilentFailureTests(unittest.TestCase):
         # Vale apuntarlo aqui, o delegar en start_speaking(), que apunta el
         # suyo en cada salida y tiene sus propias pruebas. Y una frase vacia no
         # es un fallo: no hay nada que explicar.
-        excusas = r'TALK\[.why.\]|why=|start_speaking\(\)|not text'
+        # Ni lo es que el motor aun este cargando cuando no se quiere esperar:
+        # habla la ventana mientras, y eso no es un fallo que explicar.
+        excusas = r'TALK\[.why.\]|why=|start_speaking\(\)|not text|loading_voice\(\)'
         for trozo in cuerpo.split("return None")[:-1]:
             ultimas = [line for line in trozo.splitlines()[-12:] if line.strip()]
             self.assertTrue(any(re.search(excusas, line) for line in ultimas),

@@ -104,6 +104,10 @@ function lecturas(){
     {t:'cerebro',v:nombre},
     {t:'oído',v:estado.modo==='linea'?'en línea':(NOMBRE_OIDO[estado.oido.cual]||'—')+donde(estado.oido.donde)},
     {t:'voz',v:proActiva()?estado.voz_pro.nombre+' · ElevenLabs'
+      :vozMiaPuesta()?(estado.voz.viva?'natural, la mía'+donde(estado.voz.donde)
+        :estado.voz.porque?(vozDicha()||'en línea')
+        // Tras un rato callada suelta la gráfica: vuelve a cargar al hablarle.
+        :estado.voz.reposo?'natural, la mía · en reposo':'natural, la mía · cargando')
       :estado.modo==='linea'?(vozDicha()||'en línea'):estado.voz.instalada?'natural'+donde(estado.voz.donde):'de Windows'},
     {t:'internet',v:estado.internet?'sí':'no'},
     ...extras(),
@@ -118,6 +122,9 @@ function extras(){
     +listos.reduce((n,c)=>n+c.herramientas,0)+' herramientas'});
   return mas;
 }
+// Escuchando en línea, pero hablando con la voz de este PC: la persona lo ha
+// pedido y la voz está instalada. La gráfica carga solo con la voz.
+const vozMiaPuesta=()=>!!(estado&&estado.modo==='linea'&&estado.voz_pc&&estado.voz.instalada);
 const NOMBRE_OIDO={small:'pequeño',medium:'mediano','large-v3':'grande'};
 const donde=d=>d==='cuda'?' · gráfica':d==='cpu'?' · procesador':'';
 const seg=s=>s.toFixed(1).replace('.',',')+' s';
@@ -131,7 +138,10 @@ function tiempos(ev){
   if(t.piensa!=null)partes.push('pensar '+seg(t.piensa));
   if(t.escribe!=null)partes.push('escribir '+seg(t.escribe));
   // En línea y sin voz profesional habla la ventana: eso no es un fallo.
-  if(t.muda&&(proActiva()||estado.modo==='local'))partes.push(proActiva()?'voz profesional: falló':'voz natural: falló');
+  if(t.muda&&(proActiva()||estado.modo==='local'||vozMiaPuesta()))
+    partes.push(proActiva()?'voz profesional: falló'
+      // Cargar no es fallar: mientras carga, habla la del navegador.
+      :vozMiaPuesta()&&!estado.voz.viva&&!estado.voz.porque?'mi voz del PC: aún cargando':'voz natural: falló');
   else if(t.voz!=null)partes.push('voz '+seg(t.voz));
   partes.push('total '+seg(t.total));
   if(ev.usd)partes.push(ev.usd.toFixed(3).replace('.',',')+' $');
@@ -148,10 +158,19 @@ function lentitud(){
     return;
   }
   if(estado.modo!=='local'){
-    // En línea nada corre en este PC: no hay nada suyo que pueda ir lento o faltar.
-    // Lo único que puede estar roto es un conector.
+    if(instalando()){sigueInstalacion();return}
+    // En línea nada corre en este PC, salvo la voz si la persona la ha pedido.
+    // Aparte de eso, lo único que puede estar roto es un conector.
     const cae=(estado.conectores||[]).find(c=>c.estado==='fallo');
-    if(cae)msg='El conector «'+cae.nombre+'» no ha arrancado ('+cae.porque+'). El error del programa está en la ventana negra de ALPHA. El resto funciona.';
+    if(vozMiaPuesta()&&estado.voz.porque)
+      msg='Mi voz de este PC ha fallado y he hablado con la del navegador. Motivo: '+estado.voz.porque;
+    else if(vozMiaPuesta()&&estado.voz.viva&&estado.voz.justa)
+      msg='La gráfica se ha quedado casi llena con mi voz cargada'+(estado.voz.sitio?' ('+estado.voz.sitio[0]+' MB libres de '+estado.voz.sitio[1]+')':'')
+        +': irá a tirones. Cierra lo que la esté usando, o usa la voz del navegador (botón «voz»).';
+    else if(vozMiaPuesta()&&estado.voz.viva&&estado.voz.donde==='cpu')
+      msg='Mi voz de este PC está funcionando con el procesador y no con la gráfica: cada frase tarda mucho. Usa la del navegador (botón «voz»), o cierra ALPHA y ejecuta PREPARAR_VOZ.cmd.';
+    else if(vozMiaPuesta()&&cargaVoz()&&!esperando){esperaVoz();return}   // ha vuelto a cargar tras el reposo
+    else if(cae)msg='El conector «'+cae.nombre+'» no ha arrancado ('+cae.porque+'). El error del programa está en la ventana negra de ALPHA. El resto funciona.';
     if(msg&&msg!==avisado){avisado=msg;aviso(msg,true)}
     return;
   }
@@ -197,7 +216,8 @@ function pintaEstado(){
   lista.value=estado.modelo;
   gasto(estado.gasto.usd);
   $('pie').textContent=(estado.modo==='linea'?'tu voz pasa por el servicio de voz del navegador':'tu voz no sale de este PC')
-    +(proActiva()?' · lo que digo pasa por ElevenLabs':'')+' · a Claude va el texto, y lo marcado con ↗';
+    +(proActiva()?' · lo que digo pasa por ElevenLabs':vozMiaPuesta()?' · lo que digo se genera en este PC':'')
+    +' · a Claude va el texto, y lo marcado con ↗';
   pideLlave();
   if(estado.clave&&!estado.modo)pideModo();
   // Lo que impide funcionar se dice al abrir, no al primer intento.
@@ -238,7 +258,7 @@ async function sigueInstalacion(cada=2000){
   }
   avisado='';
   lecturas();
-  if(!i.error)lentitud();
+  if(!i.error){lentitud();if(cargaVoz())esperaVoz()}
 }
 async function ponVoz(){
   try{estado=await dame('instala',{voz:true})}catch(e){fallo(e);return}
@@ -329,6 +349,7 @@ function pideModo(){
   // La voz profesional se ofrece una vez elegido el modo: la primera pregunta, sola.
   if(estado.modo){
     vozGratis(caja);
+    vozMia(caja);
     vozPro(caja);
     const cierra=document.createElement('button');
     cierra.type='button';cierra.textContent='cerrar';
@@ -379,6 +400,53 @@ function vozGratis(caja){
     if(!sono)aviso('Esa voz no ha sonado en este PC. Si es de las naturales, necesita internet. Prueba otra.',true);
   };
   caja.append(texto,lista,oye);
+}
+// La voz de ALPHA, generada en este PC: gratis y con carácter, pero pide una
+// gráfica. Escuchando en línea se puede usar igual: así la gráfica solo carga
+// con la voz, y el oído no compite con ella.
+function vozMia(caja){
+  if(estado.modo!=='linea')return;                 // «en este PC» ya habla con ella
+  const texto=document.createElement('p');
+  const fuerte=document.createElement('b');
+  fuerte.textContent='Mi voz, generada en este PC (gratis).';
+  const plan=(estado.equipo||{}).plan||{};
+  const b=document.createElement('button');
+  b.type='button';
+  const cambia=async usar=>{
+    if(ocupada||viva){aviso('Espera a que termine lo que estoy haciendo.');return false}
+    b.disabled=true;
+    try{estado=await dame('voz_pc',{usar});avisado='';aviso();pintaEstado();return true}
+    catch(e){fallo(e);return false}
+    finally{b.disabled=false}
+  };
+  if(estado.voz.instalada){
+    texto.append(fuerte,' La voz con carácter que elegiste para mí. Se genera en la gráfica de este PC: no cuesta nada y lo que digo no sale de aquí. '
+      +'A ti te sigo escuchando en línea, así que la gráfica solo carga con la voz. Va más lenta que la del navegador: cuánto, lo dice la línea de tiempos tras cada respuesta.');
+    b.textContent=estado.voz_pc?'dejar de usar mi voz del PC ✓':'usar mi voz del PC';
+    b.onclick=async()=>{
+      const usar=!estado.voz_pc;
+      if(!await cambia(usar))return;
+      pideModo();
+      if(usar){di('Voy a hablar con mi voz de este PC. Mientras carga, sigo con la del navegador.','hace');esperaVoz()}
+      else di('Vuelvo a hablar con la voz del navegador.','hace');
+    };
+  }else if(plan.voz_natural){
+    texto.append(fuerte,' Una voz con carácter, generada en la gráfica de este PC: no cuesta nada y lo que digo no sale de aquí. '
+      +'Hay que instalarla: son unos 9 GB y tarda un buen rato.');
+    b.textContent='instalar mi voz del PC';
+    b.onclick=async()=>{
+      if(!await cambia(true))return;
+      caja.remove();
+      if(!$('hablado').childElementCount)document.body.classList.remove('hablando');
+      ponVoz();
+    };
+  }else{
+    texto.append(fuerte,' Una voz con carácter, generada en la gráfica. Este PC no puede con ella'
+      +(plan.porque?': '+plan.porque:'')+'. Pide una tarjeta NVIDIA con 8 GB o más.');
+    caja.append(texto);
+    return;
+  }
+  caja.append(texto,b);
 }
 // La voz profesional: de pago y opcional. Sin clave, dónde pegarla; con clave,
 // qué voz, oírla y quitarla. La clave no vuelve del servidor ni se queda escrita.
@@ -854,16 +922,21 @@ async function arranca(){
 // Al abrir, la voz y el oído tardan unos segundos en cargarse en la gráfica. Si
 // hablas antes, esa primera respuesta espera a que acaben: mejor decirlo.
 const CARGANDO='Cargando la voz y el oído en la gráfica… Si me hablas ya, la primera respuesta tarda más.';
+const CARGANDO_MIA='Cargando mi voz en la gráfica… Mientras tanto hablo con la del navegador.';
+const cargandoDice=()=>estado.modo==='local'?CARGANDO:CARGANDO_MIA;
 // Solo en el modo «en este PC»: en línea no se carga nada, aunque la voz natural
 // esté instalada. Decir «cargando» ahí era mentira, y asustaba para nada.
-const cargaVoz=()=>estado&&estado.modo==='local'&&estado.voz.instalada&&!estado.voz.viva&&!estado.voz.porque;
-async function esperaVoz(cada=2000,veces=60){
+const cargaVoz=()=>estado&&(estado.modo==='local'||vozMiaPuesta())&&estado.voz.instalada&&!estado.voz.viva&&!estado.voz.porque&&!estado.voz.reposo;
+let esperando=0;
+async function esperaVoz(cada=2000,veces=90){
+  esperando++;
   for(let n=0;n<veces&&cargaVoz();n++){
-    if($('aviso').hidden)aviso(CARGANDO,true);
+    if($('aviso').hidden)aviso(cargandoDice(),true);
     await new Promise(r=>setTimeout(r,cada));
     try{estado=await dame('estado')}catch(e){break}
   }
-  if($('aviso').textContent===CARGANDO)aviso();
+  esperando--;
+  if([CARGANDO,CARGANDO_MIA].includes($('aviso').textContent))aviso();
   lecturas();lentitud();
 }
 arranca();

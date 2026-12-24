@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -26,6 +27,26 @@ MOST = 600                          # Caracteres por frase.
 WARMTH = 0.8
 LOOSE = 0.3                         # Cuanto se deja llevar: mas bajo, mas suelta.
 VARIED = 0.8
+# Lo que ocupa en la tarjeta. Medido: los pesos son 3.206 MB (2.144 + 1.056 + 6),
+# mas lo que necesita para trabajar. Con menos memoria libre que esto no cabe, y
+# Windows no falla: la reparte con la memoria normal y cada frase tarda minutos.
+NEEDS = 3700
+TIGHT = 300                         # Con menos MB libres tras cargar, ira a tirones.
+
+
+def speak(engine, text):
+    """Una frase, con la voz ya preparada. La referencia NO se vuelve a leer aqui."""
+    return engine.generate(text, language_id="es", exaggeration=WARMTH,
+                           cfg_weight=LOOSE, temperature=VARIED)
+
+
+def card_room(torch):
+    """(libres, totales) en MB de la tarjeta, o None si no se puede saber."""
+    try:
+        free, total = torch.cuda.mem_get_info()
+        return int(free // 2**20), int(total // 2**20)
+    except Exception:                             # noqa: BLE001
+        return None
 
 
 def own_channel():
@@ -78,7 +99,30 @@ def main():
         stage = "MODEL"
         mark(stage)
         where = "cuda" if torch.cuda.is_available() else "cpu"
+        room = card_room(torch) if where == "cuda" else None
+        if room and room[0] < NEEDS:
+            # Mejor decirlo que cargar: sin sitio, cada frase tardaria minutos.
+            raise RuntimeError(f"La grafica solo tiene {room[0]} MB libres de {room[1]} y la voz "
+                               f"necesita unos {NEEDS}. Cierra lo que la este usando (un juego, "
+                               "otro programa de IA) y vuelve a abrir ALPHA.")
         engine = ChatterboxMultilingualTTS.from_pretrained(device=where)
+        stage = "VOICE"
+        mark(stage)
+        # La voz de referencia se prepara UNA vez. Antes se volvia a leer y a
+        # analizar el mismo archivo en cada frase: casi un segundo cada vez.
+        engine.prepare_conditionals(str(VOICE), exaggeration=WARMTH)
+        if where == "cuda" and "--probar" not in sys.argv:
+            # La primera frase en la tarjeta paga su puesta en marcha. Se paga
+            # aqui, al cargar, y no cuando alguien espera una respuesta. Y si la
+            # tarjeta no va a poder, se sabe ahora.
+            stage = "WARM"
+            mark(stage)
+            began = time.monotonic()
+            speak(engine, "Hola.")
+            print("ALPHA_WARM", round(time.monotonic() - began, 1), file=sys.stderr, flush=True)
+            room = card_room(torch)
+        if room:
+            print("ALPHA_VRAM", room[0], room[1], file=sys.stderr, flush=True)
         print("ALPHA_SPEAK_READY", where, file=sys.stderr, flush=True)
     except BaseException as exc:                  # noqa: BLE001
         mark(stage, type(exc).__name__)
@@ -87,10 +131,7 @@ def main():
 
     if "--probar" in sys.argv:
         # El instalador lo usa para bajar el modelo y ver que habla de verdad.
-        wav = engine.generate("Hola. Ya puedo hablar.", language_id="es",
-                              audio_prompt_path=str(VOICE),
-                              exaggeration=WARMTH, cfg_weight=LOOSE,
-                              temperature=VARIED)
+        wav = speak(engine, "Hola. Ya puedo hablar.")
         seconds = round(wav.shape[-1] / engine.sr, 2)
         print("ALPHA_SPEAK_OK", where, seconds, file=sys.stderr, flush=True)
         answer({"ok": True, "where": where, "seconds": seconds})
@@ -112,10 +153,8 @@ def main():
             if not text:
                 raise ValueError("sin texto")
             count += 1
-            wav = engine.generate(text, language_id="es",
-                                  audio_prompt_path=str(VOICE),
-                                  exaggeration=WARMTH, cfg_weight=LOOSE,
-                                  temperature=VARIED)
+            began = time.monotonic()
+            wav = speak(engine, text)
             # Un archivo por frase, borrando el anterior: no se acumulan.
             path = folder / f"{count}.wav"
             torchaudio.save(str(path), wav, engine.sr)
@@ -123,7 +162,8 @@ def main():
             if old.exists():
                 os.unlink(old)
             answer({"ok": True, "id": ident, "wav": str(path),
-                    "seconds": round(wav.shape[-1] / engine.sr, 2)})
+                    "seconds": round(wav.shape[-1] / engine.sr, 2),
+                    "took": round(time.monotonic() - began, 2)})
         except BaseException as exc:              # noqa: BLE001
             # Una frase que falla no mata la voz: se dice y se sigue.
             # Con el mensaje, no solo el tipo: «RuntimeError» a secas no dice si fue

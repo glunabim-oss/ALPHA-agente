@@ -58,6 +58,11 @@ def modo() -> str:
     return dicho if dicho in MODOS else ""
 
 
+def voz_pc() -> bool:
+    """La persona quiere que ALPHA hable con la voz de este PC aunque escuche en línea."""
+    return bool(ajustes().get("voz_pc"))
+
+
 def ajusta(**cambios) -> dict:
     now = ajustes()
     now.update(cambios)
