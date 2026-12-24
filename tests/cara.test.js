@@ -15,15 +15,17 @@ const vm=require('node:vm');
 
 const codigo=fs.readFileSync(path.join(__dirname,'../ui/cara.js'),'utf8');
 
-function abre({tonos,punto,conLista}={}){
-  const dibujos=[], pintados=[], lista={hijos:[],replaceChildren(...k){this.hijos=k}};                               // cada trozo de imagen que se pinta, con su transparencia
+function abre({tonos,atuendo,punto,puntos,faltan,conLista}={}){
+  const dibujos=[], pintados=[], deQue=[], rellenos=[], lista={hijos:[],replaceChildren(...k){this.hijos=k}};                               // cada trozo de imagen que se pinta, con su transparencia
   const todo=()=>new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>0:todo(),apply:()=>todo(),set:()=>true});
   const lienzoDe=()=>{
     const c={width:720,height:880,addEventListener(){}};
     const g={globalAlpha:1,lienzo:c,
-      drawImage(...a){if(a.length===9)dibujos.push({de:a[0],y:a[2],alfa:g.globalAlpha})},
-      getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(punto||4),width:w,height:h}),
-      putImageData(px){pintados.push([...px.data])},
+      // Cada lienzo recuerda la última imagen que se le dibujó: así la prueba da a cada foto sus puntos.
+      drawImage(...a){if(a[0]&&a[0].de)c.ultima=a[0].de;if(a.length===9)dibujos.push({de:a[0],y:a[2],alfa:g.globalAlpha})},
+      getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray((puntos&&puntos[c.ultima])||punto||4),width:w,height:h}),
+      putImageData(px){pintados.push([...px.data]);deQue.push(c.ultima)},
+      fillRect(...a){rellenos.push(a)},
       createLinearGradient:()=>todo(),createRadialGradient:()=>todo()};
     const pincel=new Proxy(g,{get:(o,k)=>k in o?o[k]:()=>{},set:(o,k,v)=>{o[k]=v;return true}});
     c.getContext=tipo=>tipo==='2d'?pincel:null;   // sin WebGL: la cara de frente
@@ -32,13 +34,14 @@ function abre({tonos,punto,conLista}={}){
   const reloj={t:1000,cuadro:null,azar:7};
   const caja={
     document:{getElementById:id=>id==='nucleo'?lienzoDe():id==='lecturas'&&conLista?lista:null,createElement:()=>lienzoDe(),documentElement:{}},
-    Image:class{set src(v){queueMicrotask(()=>this.onload&&this.onload())}},
+    Image:class{set src(v){this.de=v;queueMicrotask(()=>(faltan||[]).includes(v)?this.onerror&&this.onerror():this.onload&&this.onload())}},
     requestAnimationFrame:fn=>{reloj.cuadro=fn},
     performance:{now:()=>reloj.t},
     addEventListener(){},queueMicrotask,
   };
   // Los tonos del retrato los pone la hoja de estilos: aquí, lo que la prueba diga.
-  if(tonos!==undefined)caja.getComputedStyle=()=>({getPropertyValue:nombre=>nombre==='--retrato'?tonos:''});
+  if(tonos!==undefined||atuendo!==undefined)
+    caja.getComputedStyle=()=>({getPropertyValue:nombre=>(nombre==='--retrato'?tonos:nombre==='--atuendo'?atuendo:'')||''});
   vm.createContext(caja);
   // Un azar que se repite: la prueba mide lo mismo cada vez.
   caja.azar=()=>{reloj.azar=(reloj.azar*1103515245+12345)%2147483648;return reloj.azar/2147483648};
@@ -56,7 +59,9 @@ function abre({tonos,punto,conLista}={}){
     }
     return serie;
   };
-  return {cara,corre,pintados,lista};
+  // Cómo quedó pintada una foto, por su nombre: el orden en que cargan no es cosa de la prueba.
+  const pintado=de=>pintados[deQue.indexOf(de)];
+  return {cara,corre,pintados,pintado,rellenos,lista};
 }
 const lista=async()=>{const c=abre();await new Promise(r=>setTimeout(r,5));return c};
 // Cuántas veces abre y cierra: sube de .45 y vuelve a bajar de .2.
@@ -173,13 +178,14 @@ const espera=()=>new Promise(r=>setTimeout(r,5));
 
 test('Sin hoja de estilos, el retrato toma los tonos de serie: lo oscuro es el fondo de la ventana y lo claro, la luz',async()=>{
   const negro=abre();await espera();
-  assert.equal(negro.pintados.length,6,'las cinco fotos y el velo de la silueta');
-  for(const p of negro.pintados.slice(0,5))assert.deepEqual(p,[0x15,0x11,0x0e,0],'las cinco fotos pasan por la misma tabla');
+  assert.equal(negro.pintados.length,7,'las cinco fotos, el velo de la silueta y el recorte del traje');
+  for(const foto of ['/rostro.jpg','/busto.jpg','/cerrados.jpg','/boca1.jpg','/boca2.jpg'])
+    assert.deepEqual(negro.pintado(foto),[0x15,0x11,0x0e,0],foto+': las cinco fotos pasan por la misma tabla');
   // El velo: fuera de la silueta (negro) tapa del todo con el color del fondo; dentro (blanco), nada.
-  assert.deepEqual(negro.pintados[5],[0x15,0x11,0x0e,255]);
+  assert.deepEqual(negro.pintado('/silueta.png'),[0x15,0x11,0x0e,255]);
   const blanco=abre({punto:[255,255,255,255]});await espera();
-  assert.deepEqual(blanco.pintados[0],[0xfc,0xee,0xde,255]);
-  assert.equal(blanco.pintados[5][3],0);
+  assert.deepEqual(blanco.pintado('/rostro.jpg'),[0xfc,0xee,0xde,255]);
+  assert.equal(blanco.pintado('/silueta.png')[3],0);
 });
 
 test('Los tonos los pone la hoja de estilos: con otros colores, el retrato cambia con la ventana',async()=>{
@@ -209,4 +215,56 @@ test('Con qué piensa, oye y habla se escribe junto a ella; el equipo no, y sin 
   assert.deepEqual(v.lista.hijos,[]);
   const sin=abre();await espera();
   sin.cara.lecturas([{t:'cerebro',v:'Haiku'}]);            // la página no tiene la lista: no pasa nada
+});
+
+// ───── Lo que lleva puesto ─────
+// El traje tiene sus propios tonos, los de la tela. Con los de la piel, un hombro bien iluminado
+// se veía como un hombro desnudo: eso fue lo que se quiso quitar.
+const CLARO=[255,255,255,255], OSCURO=[0,0,0,255];
+
+test('Donde hay traje el busto toma los tonos de la tela, y donde no, los de la piel',async()=>{
+  const con=abre({punto:CLARO,puntos:{'/atuendo.png':CLARO}});await espera();
+  assert.deepEqual(con.pintado('/busto.jpg'),[0xd2,0xc7,0xb9,255],'tela clara, no piel clara');
+  const sin=abre({punto:CLARO,puntos:{'/atuendo.png':OSCURO}});await espera();
+  assert.deepEqual(sin.pintado('/busto.jpg'),[0xfc,0xee,0xde,255]);
+  // En el borde (gris en la máscara), a medias entre los dos: no hay un corte.
+  const borde=abre({punto:CLARO,puntos:{'/atuendo.png':[128,128,128,255]}});await espera();
+  const [r,g,b]=borde.pintado('/busto.jpg');
+  assert.ok(r>0xd2&&r<0xfc&&g>0xc7&&g<0xee&&b>0xb9&&b<0xde,'a medias: '+[r,g,b]);
+});
+
+test('El traje solo está en el busto: la cara, con sus ojos y su boca, sigue con los tonos de la piel',async()=>{
+  const v=abre({punto:CLARO,puntos:{'/atuendo.png':CLARO}});await espera();
+  for(const foto of ['/rostro.jpg','/cerrados.jpg','/boca1.jpg','/boca2.jpg'])
+    assert.deepEqual(v.pintado(foto),[0xfc,0xee,0xde,255],foto);
+});
+
+test('Los tonos del traje los pone la hoja de estilos, aparte de los de la piel',async()=>{
+  const v=abre({atuendo:'#000000 0, #00ff00 1',punto:CLARO,puntos:{'/atuendo.png':CLARO}});await espera();
+  assert.deepEqual(v.pintado('/busto.jpg'),[0,255,0,255]);
+  assert.deepEqual(v.pintado('/rostro.jpg'),[0xfc,0xee,0xde,255],'la piel no cambia');
+});
+
+test('Si la imagen del traje no llega, el busto se pinta igual, entero con los tonos de la piel',async()=>{
+  const v=abre({punto:CLARO,faltan:['/atuendo.png']});await espera();
+  assert.deepEqual(v.pintado('/busto.jpg'),[0xfc,0xee,0xde,255]);
+  assert.equal(v.pintados.length,6);
+});
+
+test('La cara no pisa el traje: de la boca se toma lo justo, y por debajo de la barbilla manda el busto',async()=>{
+  // Hubo una mancha clara junto al cuello: el parche de la boca era tan ancho que traía un trozo del
+  // fondo del retrato y lo ponía encima del cuello del traje.
+  const v=abre();await espera();
+  const W=461, H=563;                                   // lo que mide el retrato dentro del busto
+  const [ojos,boca]=v.rellenos.filter(r=>r[2]<W&&r[3]<H).map(([x,y,w,h])=>({x0:x/W,x1:(x+w)/W,y0:y/H,y1:(y+h)/H}));
+  // Al abrir la boca, el retrato cambia de .441 a .639 a lo ancho y de .713 a .830 a lo alto (medido en las fotos).
+  assert.ok(boca.x0<.43&&boca.x1>.65&&boca.y0<.70&&boca.y1>.84,'cubre lo que cambia al hablar: '+JSON.stringify(boca));
+  assert.ok(boca.x0>.36&&boca.x1<.72,'y no llega a los lados del cuello: '+JSON.stringify(boca));
+  // Al parpadear cambia de .326 a .776 y de .442 a .527.
+  assert.ok(ojos.x0<.31&&ojos.x1>.79&&ojos.y0<.43&&ojos.y1>.54,'cubre lo que cambia al parpadear: '+JSON.stringify(ojos));
+  // Y el recorte del traje se saca de su imagen: lo blanco, opaco; lo negro, nada.
+  const con=abre({puntos:{'/atuendo.png':[255,255,255,255]}});await espera();
+  assert.deepEqual(con.pintado('/atuendo.png'),[0,0,0,255]);
+  const sin=abre({puntos:{'/atuendo.png':[0,0,0,255]}});await espera();
+  assert.deepEqual(sin.pintado('/atuendo.png'),[0,0,0,0]);
 });

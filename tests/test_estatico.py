@@ -97,6 +97,25 @@ class PaginaTests(unittest.TestCase):
         fondo = re.search(r"--fondo:(#[0-9a-fA-F]{6})", (UI / "cara.css").read_text(encoding="utf-8")).group(1)
         self.assertEqual(lee(hoja)[0], (fondo.lower(), 0.0))
 
+    def test_the_tones_of_what_she_wears_are_the_same_in_the_styles_and_in_the_code(self):
+        # El traje tiene sus tonos aparte de los de la piel, y pasa lo mismo que con ellos: los de serie
+        # son por si la hoja no carga, y la sombra del traje es el fondo de la ventana.
+        css, js = (UI / "cara.css").read_text(encoding="utf-8"), (UI / "cara.js").read_text(encoding="utf-8")
+        hoja = re.search(r"--atuendo:([^;]+);", css).group(1)
+        serie = re.search(r"ATUENDO_DE_SERIE = '([^']+)'", js).group(1)
+        lee = lambda texto: [(c.lower(), float(k)) for c, k in re.findall(r"(#[0-9a-fA-F]{6})\s+([\d.]+)", texto)]
+        self.assertGreaterEqual(len(lee(hoja)), 2)
+        self.assertEqual(lee(hoja), lee(serie))
+        fondo = re.search(r"--fondo:(#[0-9a-fA-F]{6})", css).group(1)
+        self.assertEqual(lee(hoja)[0], (fondo.lower(), 0.0))
+        # Y no son los de la piel: con los mismos tonos, un hombro iluminado parecería desnudo.
+        piel = re.search(r"--retrato:([^;]+);", css).group(1)
+        self.assertNotEqual(lee(hoja), lee(piel))
+        # La imagen que dice dónde está el traje viaja con la ventana.
+        self.assertIn("/atuendo.png", servidor.ARCHIVOS)
+        self.assertTrue((UI / "atuendo.png").is_file())
+        self.assertIn("'/atuendo.png'", js)
+
     def test_the_state_of_the_whole_window_is_not_also_the_name_of_a_piece(self):
         # El puente pone en <body> como esta la ventana (activa, hablando, lee...). Hubo una fila de
         # un panel que se llamaba «activa»: mientras ALPHA escuchaba o hablaba, sus estilos caian

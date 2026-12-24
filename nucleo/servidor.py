@@ -41,6 +41,7 @@ ARCHIVOS = {
     "/icono.svg": ("icono.svg", "image/svg+xml"),
     # La letra de la ventana (Manrope, con licencia abierta): viaja con ALPHA, no se pide a internet.
     "/manrope.woff2": ("manrope.woff2", "font/woff2"),
+    "/atuendo.png": ("atuendo.png", "image/png"),
 }
 # La ventana solo habla con este servidor y, en la conversacion fluida, con ElevenLabs.
 NORMA = ("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "

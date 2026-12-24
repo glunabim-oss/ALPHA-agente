@@ -28,6 +28,8 @@
   /* Los tonos del retrato, de la sombra a la luz: color y a que claridad le toca. El
      primero es el fondo de la ventana, para que el retrato no tenga marco. */
   --retrato:#15110e 0, #1e1511 .10, #3e221a .26, #92543e .50, #d89a7a .72, #f4d6be .90, #fceede 1;
+  /* Y los de lo que lleva puesto (el traje), de la sombra a la luz de la tela. */
+  --atuendo:#15110e 0, #201c1a .14, #37312d .34, #5b524b .56, #857a70 .76, #b0a598 .92, #d2c7b9 1;
   --letra:"Manrope","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
   --mono:"Cascadia Mono","Consolas","SF Mono",ui-monospace,monospace;
   --radio:16px;
@@ -91,8 +93,10 @@ header{
 .retrato{position:relative;min-width:0;min-height:0;overflow:hidden;container-type:inline-size}
 /* El retrato cubre la columna entera. Si la columna es muy alta y estrecha no crece mas:
    se le cortaria la cara por los lados. */
-.marco{position:absolute;left:0;right:0;top:0;height:min(100%,200cqw)}
-canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0;display:block;cursor:default}
+/* El encuadre se cierra sobre la cara: del traje asoma el cuello alto y poco mas. */
+.marco{position:absolute;left:0;right:0;top:0;height:min(100%,200cqw);overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0;display:block;cursor:default;
+  transform:scale(1.12);transform-origin:51.4% 3%}
 body.suena canvas{cursor:pointer}
 /* Se funde con el fondo por abajo, y por la derecha solo a la altura de los hombros:
    la cara queda entera. */
@@ -103,7 +107,7 @@ body.suena canvas{cursor:pointer}
   mask-image:linear-gradient(to bottom,transparent 50%,#000 72%);
 }
 .marco::after{
-  background:linear-gradient(to bottom,transparent 54%,color-mix(in srgb,var(--fondo) 82%,transparent) 84%,var(--fondo) 100%);
+  background:linear-gradient(to bottom,transparent 68%,color-mix(in srgb,var(--fondo) 72%,transparent) 88%,var(--fondo) 100%);
 }
 .presencia{
   position:absolute;left:32px;right:20px;bottom:24px;z-index:2;
@@ -472,7 +476,7 @@ footer{flex:none;width:100%;padding:0 0 18px}
 @media (max-width:719px){
   .puente{grid-template-columns:minmax(0,1fr);grid-template-rows:32vh minmax(0,1fr);padding:0}
   .centro{padding:0 18px}
-  canvas{object-position:50% 34%}
+  canvas{object-position:50% 34%;transform:none}
   .marco::before{display:none}
   .marco::after{background:linear-gradient(to bottom,transparent 68%,var(--fondo) 100%)}
   .presencia{left:18px;bottom:6px}

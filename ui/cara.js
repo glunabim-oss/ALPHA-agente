@@ -41,39 +41,71 @@ function lee_tonos(texto){
   }
   return paradas.length >= 2 ? paradas.sort((a, b) => a[0] - b[0]) : null;
 }
-const de_la_hoja = typeof getComputedStyle === 'function'
-  ? getComputedStyle(document.documentElement).getPropertyValue('--retrato') : '';
-const TONOS = lee_tonos(de_la_hoja) || lee_tonos(TONOS_DE_SERIE);
-const FONDO = TONOS[0][1];
-const TABLA = new Uint8ClampedArray(256*3);          // de cada claridad, su color
-for(let v = 0; v < 256; v++){
-  const k = Math.min(1, Math.max(0, (v - NEGRO)/(BLANCO - NEGRO)));
-  let i = 1;
-  while(i < TONOS.length - 1 && k > TONOS[i][0]) i++;
-  const [a, ca] = TONOS[i - 1], [b, cb] = TONOS[i], f = b > a ? Math.min(1, Math.max(0, (k - a)/(b - a))) : 0;
-  for(let c = 0; c < 3; c++) TABLA[v*3 + c] = ca[c] + (cb[c] - ca[c])*f;
+/* Lo que lleva puesto (el traje) toma otros tonos, los de la tela: con los de la piel, un
+   hombro bien iluminado pareceria desnudo. Donde esta lo dice atuendo.png (blanco = traje)
+   y sus tonos, --atuendo en la hoja de estilos. */
+const ATUENDO_DE_SERIE = '#15110e 0, #201c1a .14, #37312d .34, #5b524b .56, #857a70 .76, #b0a598 .92, #d2c7b9 1';
+const de_la_hoja = nombre => typeof getComputedStyle === 'function'
+  ? getComputedStyle(document.documentElement).getPropertyValue(nombre) : '';
+function tabla(tonos){                               // de cada claridad, su color
+  const t = new Uint8ClampedArray(256*3);
+  for(let v = 0; v < 256; v++){
+    const k = Math.min(1, Math.max(0, (v - NEGRO)/(BLANCO - NEGRO)));
+    let i = 1;
+    while(i < tonos.length - 1 && k > tonos[i][0]) i++;
+    const [a, ca] = tonos[i - 1], [b, cb] = tonos[i], f = b > a ? Math.min(1, Math.max(0, (k - a)/(b - a))) : 0;
+    for(let c = 0; c < 3; c++) t[v*3 + c] = ca[c] + (cb[c] - ca[c])*f;
+  }
+  return t;
 }
+const TONOS = lee_tonos(de_la_hoja('--retrato')) || lee_tonos(TONOS_DE_SERIE);
+const FONDO = TONOS[0][1];
+const TABLA = tabla(TONOS);
+const TABLA_ATUENDO = tabla(lee_tonos(de_la_hoja('--atuendo')) || lee_tonos(ATUENDO_DE_SERIE));
 const CAPAS = {};                                   // cada foto, ya con los tonos de la ventana
 const capa = document.createElement('canvas');     // lo que se ve en este instante
 let lista = false;
-for(const [nombre, src] of Object.entries(FUENTES)){
+function carga(nombre, src, atuendo){
   const img = new Image();
   img.onload = () => {
-    CAPAS[nombre] = preparar(img);
+    CAPAS[nombre] = preparar(img, atuendo);
     if(nombre === 'base') lista = true;
   };
   img.onerror = () => {};                           // sin esa variante, no parpadea: no se rompe
   img.src = src;
 }
-function preparar(img){
+for(const [nombre, src] of Object.entries(FUENTES)) if(nombre !== 'busto') carga(nombre, src);
+let corte = null;                                   // el traje, como recorte: para que nada de la cara lo pise
+{ // El busto espera a saber donde esta el traje; si esa imagen no llega, va entero con los tonos de la piel.
+  const donde = new Image();
+  donde.onload = () => {
+    const lona = document.createElement('canvas');
+    lona.width = lienzo.width; lona.height = lienzo.height;
+    const g = lona.getContext('2d');
+    g.drawImage(donde, 0, 0, lona.width, lona.height);
+    const px = g.getImageData(0, 0, lona.width, lona.height), d = px.data;
+    for(let i = 0; i < d.length; i += 4){ d[i + 3] = d[i]; d[i] = d[i + 1] = d[i + 2] = 0; }
+    g.putImageData(px, 0, 0);
+    corte = lona;
+    carga('busto', FUENTES.busto, donde);
+  };
+  donde.onerror = () => carga('busto', FUENTES.busto);
+  donde.src = '/atuendo.png';
+}
+function preparar(img, atuendo){
   const lona = document.createElement('canvas');
   const W = lona.width = lienzo.width, H = lona.height = lienzo.height;
   const g = lona.getContext('2d');
+  let m = null;                                     // cuanto de traje hay en cada punto, de 0 a 255
+  if(atuendo){
+    g.drawImage(atuendo, 0, 0, W, H);
+    m = g.getImageData(0, 0, W, H).data;
+  }
   g.drawImage(img, 0, 0, W, H);
   const px = g.getImageData(0, 0, W, H), d = px.data;
   for(let i = 0; i < d.length; i += 4){
-    const k = Math.round(d[i]*.299 + d[i + 1]*.587 + d[i + 2]*.114)*3;
-    d[i] = TABLA[k]; d[i + 1] = TABLA[k + 1]; d[i + 2] = TABLA[k + 2];
+    const k = Math.round(d[i]*.299 + d[i + 1]*.587 + d[i + 2]*.114)*3, f = m ? m[i]/255 : 0;
+    for(let c = 0; c < 3; c++) d[i + c] = TABLA[k + c] + (TABLA_ATUENDO[k + c] - TABLA[k + c])*f;
   }
   g.putImageData(px, 0, 0);
   return lona;
@@ -241,10 +273,12 @@ const escena = document.createElement('canvas'), recorte = document.createElemen
   escena.width = lienzo.width; escena.height = lienzo.height;
   recorte.width = pluma.width = BUSTO.w; recorte.height = pluma.height = BUSTO.h;
   // Del retrato compuesto solo se toman los ojos y la boca: es lo unico que cambia. Lo demas ya esta en el busto.
+  // La boca, justa: al abrirse cambia de .44 a .64 a lo ancho y de .71 a .83 a lo alto. Mas ancho, el parche
+  // traeria el cuello y el fondo del retrato, que ya no son los del busto (ahora ahi esta el cuello del traje).
   const g = pluma.getContext('2d');
   g.fillStyle = '#000'; g.filter = 'blur(7px)';
   g.fillRect(.22*BUSTO.w, .385*BUSTO.h, .66*BUSTO.w, .20*BUSTO.h);
-  g.fillRect(.33*BUSTO.w, .615*BUSTO.h, .42*BUSTO.w, .21*BUSTO.h);
+  g.fillRect(.40*BUSTO.w, .66*BUSTO.h, .28*BUSTO.w, .20*BUSTO.h);
   // Y un velo que tapa el fondo de la foto alli donde no esta ella: detras solo queda el color de la ventana.
   const img = new Image();
   img.onload = () => {
@@ -264,21 +298,27 @@ function compone_busto(){
   const r = recorte.getContext('2d');
   r.globalCompositeOperation = 'copy'; r.drawImage(capa, 0, 0, BUSTO.w, BUSTO.h);
   r.globalCompositeOperation = 'destination-in'; r.drawImage(pluma, 0, 0);
+  // Y por debajo de la barbilla manda el traje: la cara no lo pisa.
+  if(corte){ r.globalCompositeOperation = 'destination-out'; r.drawImage(corte, -BUSTO.x, -BUSTO.y); }
   const g = escena.getContext('2d');
   g.globalCompositeOperation = 'copy'; g.drawImage(CAPAS.busto, 0, 0);
   g.globalCompositeOperation = 'source-over'; g.drawImage(recorte, BUSTO.x, BUSTO.y);
-  if(velo) g.drawImage(velo, 0, 0);
+  // El fondo de la foto se quita: queda transparente y detras se ve la ventana. Asi, al girar,
+  // la cabeza no arrastra un trozo de fondo por encima del traje.
+  if(velo){ g.globalCompositeOperation = 'destination-out'; g.drawImage(velo, 0, 0); g.globalCompositeOperation = 'source-over'; }
 }
 
-/* ---------- la cabeza gira sobre el cuello ----------
+/* ---------- la cabeza gira dentro del cuello del traje ----------
    El busto se tiende sobre una malla con su relieve (la nariz delante, las sienes y
-   el cuello detras). La cabeza gira de verdad sobre el eje del cuello; el cuello se
-   retuerce poco a poco hacia abajo y los hombros no se mueven: solo respiran. */
+   el cuello detras) y se pinta en dos capas. Primero el traje, quieto: los hombros no
+   se retuercen, solo suben y bajan al respirar. Encima la cabeza, que gira de verdad sobre
+   el eje del cuello, entera, y asoma del cuello alto. Cual es cual lo dice atuendo.png; sin
+   esa imagen se pinta de una vez, y el cuello se retuerce poco a poco hacia los hombros. */
 const lona_gl = document.createElement('canvas');
 const GIRO = .36, CABECEO = .19, LADEO = .11;   // radianes con el gesto al maximo: unos 21, 11 y 6 grados
 const RELIEVE = {de:-.06, a:.30};               // lo que significan el negro y el blanco de relieve.png, en anchos
 const MALLA = [120, 147];
-let gl = null, u_ang = null, relieve_listo = false, n_indices = 0;
+let gl = null, u_ang = null, u_capa = null, relieve_listo = false, atuendo_listo = false, n_indices = 0;
 (function prepara_giro(){
   lona_gl.width = lienzo.width; lona_gl.height = lienzo.height;
   try{ gl = lona_gl.getContext('webgl', {premultipliedAlpha:true, alpha:true, antialias:true, depth:true}); }
@@ -291,6 +331,7 @@ let gl = null, u_ang = null, relieve_listo = false, n_indices = 0;
   gl.attachShader(prog, sombra(gl.VERTEX_SHADER, `
     attribute vec3 p;                    // donde cae en el busto (x, y) y cuanto sobresale (z)
     uniform vec4 ang;                    // giro, cabeceo, ladeo (radianes) y respiracion
+    uniform mediump float capa;          // que se pinta: 0 el traje, 1 la cabeza, -1 todo de una vez
     varying vec2 uv;
     const float ASP = ${(lienzo.height/lienzo.width).toFixed(4)}, CAMARA = 2.4;
     const vec2 EJE = vec2(.5135, .45);   // el eje del cuello, y la altura de las orejas
@@ -299,8 +340,9 @@ let gl = null, u_ang = null, relieve_listo = false, n_indices = 0;
       uv = p.xy;
       float w0 = 1. - p.z/CAMARA;
       vec3 q = vec3((p.x - EJE.x)*w0, (EJE.y - p.y)*ASP*w0, p.z);
-      // cuanto sigue a la cabeza cada punto: todo lo de la barbilla hacia arriba, nada los hombros
-      float sigue = smoothstep(.775, .625, p.y);
+      // cuanto sigue a la cabeza cada punto: la capa de la cabeza, del todo; la del traje, nada.
+      // De una vez: todo lo de la barbilla hacia arriba, nada los hombros, y el cuello a medias.
+      float sigue = capa < -.5 ? smoothstep(.775, .625, p.y) : capa;
       float a = ang.x*sigue, b = ang.y*sigue, c = ang.z*sigue;
       float yn = (EJE.y - NUCA)*ASP;
       vec2 r = vec2(q.x, q.y - yn);
@@ -311,8 +353,20 @@ let gl = null, u_ang = null, relieve_listo = false, n_indices = 0;
       float w = 1. - q.z/CAMARA;
       gl_Position = vec4((q.x/w + EJE.x - .5)*2., (q.y/w/ASP + .5 - EJE.y)*2., -q.z, 1.);
     }`));
-  gl.attachShader(prog, sombra(gl.FRAGMENT_SHADER,
-    'precision mediump float; varying vec2 uv; uniform sampler2D cara; void main(){ gl_FragColor = texture2D(cara, uv); }'));
+  gl.attachShader(prog, sombra(gl.FRAGMENT_SHADER, `
+    precision mediump float;
+    varying vec2 uv;
+    uniform sampler2D cara, donde;       // el busto, y donde esta el traje (blanco)
+    uniform mediump float capa;
+    void main(){
+      vec4 c = texture2D(cara, uv);
+      float m = texture2D(donde, uv).r;
+      // En el corte, el traje llega entero hasta la mitad y la cabeza se desvanece despues:
+      // de frente no queda costura, y al girar la barbilla tiene el borde suave.
+      float a = capa < -.5 ? 1. : capa < .5 ? smoothstep(0., .5, m) : 1. - smoothstep(.5, 1., m);
+      if(c.a*a < .004) discard;          // lo que no se ve no tapa a lo de detras
+      gl_FragColor = c*a;
+    }`));
   gl.linkProgram(prog);
   if(!gl.getProgramParameter(prog, gl.LINK_STATUS)){ gl = null; return; }
   gl.useProgram(prog);
@@ -321,7 +375,20 @@ let gl = null, u_ang = null, relieve_listo = false, n_indices = 0;
                        [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   gl.enable(gl.DEPTH_TEST);
-  u_ang = gl.getUniformLocation(prog, 'ang');
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);     // una capa sobre otra, y sobre la ventana
+  u_ang = gl.getUniformLocation(prog, 'ang'); u_capa = gl.getUniformLocation(prog, 'capa');
+  gl.uniform1i(gl.getUniformLocation(prog, 'cara'), 0); gl.uniform1i(gl.getUniformLocation(prog, 'donde'), 1);
+  const donde = new Image();
+  donde.onload = () => {
+    if(!gl) return;
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    for(const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+                         [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, donde);
+    gl.activeTexture(gl.TEXTURE0);
+    atuendo_listo = true;
+  };
+  donde.src = '/atuendo.png';
   const sitio = gl.getAttribLocation(prog, 'p');
   const img = new Image();
   img.onload = () => {
@@ -351,11 +418,18 @@ function girada(){
   catch(e){ gl = null; return escena; }
 }
 function gira_gl(){
+  gl.activeTexture(gl.TEXTURE0);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, escena);
   gl.uniform4f(u_ang, cabeza.giro*GIRO, cabeza.cabeceo*CABECEO, cabeza.ladeo*LADEO, Math.sin(t*1.05));
   gl.viewport(0, 0, lona_gl.width, lona_gl.height);
   gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.drawElements(gl.TRIANGLES, n_indices, gl.UNSIGNED_SHORT, 0);
+  if(!atuendo_listo){                                  // sin saber donde esta el traje, todo de una vez
+    gl.uniform1f(u_capa, -1); gl.drawElements(gl.TRIANGLES, n_indices, gl.UNSIGNED_SHORT, 0);
+    return lona_gl;
+  }
+  gl.uniform1f(u_capa, 0); gl.drawElements(gl.TRIANGLES, n_indices, gl.UNSIGNED_SHORT, 0);     // el traje, quieto
+  gl.clear(gl.DEPTH_BUFFER_BIT);                                                              // la cabeza va siempre encima
+  gl.uniform1f(u_capa, 1); gl.drawElements(gl.TRIANGLES, n_indices, gl.UNSIGNED_SHORT, 0);
   return lona_gl;
 }
 
