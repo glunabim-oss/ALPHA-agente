@@ -28,6 +28,11 @@ a la derecha:
 - PRIVADA, EN ESTE PC. Tu voz no sale de la máquina. A cambio instala de 1 a
   9 GB y usa el procesador o la gráfica: tarda más en abrir y en contestar.
 
+EL RITMO AL HABLAR. En el botón "voz" hay una barra: a la derecha, ALPHA habla
+más deprisa. Vale para cualquier voz. De partida va algo más rápida que la voz
+tal cual (x1,15), que al natural suena a lectura y no a conversación. Con "oír
+a este ritmo" dice una frase de muestra.
+
 LA VOZ GRATIS, A ELEGIR. En el botón "voz" sale la lista de voces en español
 del navegador. Con Microsoft Edge hay varias "naturales": en línea, gratis y
 sin límite, de distintos países. Elige una, pulsa "oír" para escucharla, y

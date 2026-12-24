@@ -148,6 +148,24 @@ class RutaTests(CasoServidor):
         self.pide("/api/voz_pc", {"usar": False})
         self.assertEqual(hecho, [], "en este PC el oído y la voz siguen haciendo falta")
 
+    def test_the_speaking_pace_starts_brisk_and_is_remembered_within_limits(self):
+        self.abre()
+        # De partida, algo más deprisa que la voz tal cual: al natural suena a lectura.
+        self.assertEqual(json.loads(self.pide("/api/estado")[2])["velocidad"], 1.15)
+        self.assertEqual(json.loads(self.pide("/api/velocidad", {"valor": 1.3})[2])["velocidad"], 1.3)
+        self.assertEqual(lugar.ajustes()["velocidad"], 1.3)
+        self.assertEqual(json.loads(self.pide("/api/velocidad", {"valor": 9})[2])["velocidad"], 1.6)
+        self.assertEqual(json.loads(self.pide("/api/velocidad", {"valor": 0.1})[2])["velocidad"], 0.8)
+        codigo, _, crudo = self.pide("/api/velocidad", {"valor": "rápida"})
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (400, "VELOCIDAD_RARA"))
+        self.assertEqual(lugar.velocidad(), 0.8, "un valor que no vale cambió lo guardado")
+
+    def test_a_broken_saved_pace_falls_back_to_the_default(self):
+        lugar.ajusta(velocidad="deprisa")
+        self.assertEqual(lugar.velocidad(), 1.15)
+        lugar.ajusta(velocidad=float("nan"))
+        self.assertEqual(lugar.velocidad(), 1.15)
+
     def test_the_browser_voice_the_person_chose_is_remembered(self):
         self.abre()
         self.assertEqual(json.loads(self.pide("/api/estado")[2])["voz_navegador"], "")

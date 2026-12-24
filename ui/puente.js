@@ -348,6 +348,7 @@ function pideModo(){
   }
   // La voz profesional se ofrece una vez elegido el modo: la primera pregunta, sola.
   if(estado.modo){
+    vozRitmo(caja);
     vozGratis(caja);
     vozMia(caja);
     vozPro(caja);
@@ -358,6 +359,35 @@ function pideModo(){
   }
   $('hablado').append(caja);
   document.body.classList.add('hablando');
+}
+// A qué ritmo hablo. Vale para cualquier voz: la del navegador, la del PC o la profesional.
+const comoSuena=v=>'×'+Number(v).toFixed(2).replace('.',',')
+  +(v<.95?' · pausada':v<1.08?' · la voz tal cual':v<1.25?' · de conversación':v<1.45?' · rápida':' · muy rápida');
+function vozRitmo(caja){
+  const texto=document.createElement('p');
+  const fuerte=document.createElement('b');
+  fuerte.textContent='Ritmo al hablar.';
+  const cuanto=document.createElement('span');
+  cuanto.textContent=comoSuena(velocidad());
+  texto.append(fuerte,' Mueve la barra a la derecha para que hable más deprisa. Vale para cualquier voz. Ahora: ',cuanto);
+  const barra=document.createElement('input');
+  barra.type='range';barra.min='0.8';barra.max='1.6';barra.step='0.05';barra.value=String(velocidad());
+  barra.oninput=()=>{cuanto.textContent=comoSuena(barra.value)};
+  barra.onchange=async()=>{
+    try{estado=await dame('velocidad',{valor:Number(barra.value)})}catch(e){fallo(e)}
+    barra.value=String(velocidad());
+    cuanto.textContent=comoSuena(velocidad());
+  };
+  const oye=document.createElement('button');
+  oye.type='button';oye.textContent='oír a este ritmo';
+  oye.onclick=async()=>{
+    if(ocupada||viva){aviso('Espera a que termine lo que estoy haciendo.');return}
+    oye.disabled=true;
+    callada=false;
+    try{await diEnAlto('Así hablo a este ritmo. Si quieres que vaya más deprisa, mueve la barra.')}
+    finally{oye.disabled=false;if(!viva&&!ocupada)pon('reposo')}
+  };
+  caja.append(texto,barra,oye);
 }
 // La voz del navegador: gratis. Edge trae voces naturales en línea; aquí se
 // elige cuál y se oye antes. Lo elegido se guarda en este PC.
@@ -373,7 +403,7 @@ function vozGratis(caja){
     return;
   }
   texto.append(fuerte,naturales
-    ?' Edge trae '+naturales+' voces naturales en español: en línea, gratis y sin límite. Elige la que más te guste y pulsa «oír».'
+    ?' Edge trae '+(naturales===1?'una voz natural':naturales+' voces naturales')+' en español: en línea, gratis y sin límite. Elige la que más te guste y pulsa «oír».'
     :' Aquí solo está la voz de Windows, la que suena a robot. Las naturales gratis vienen con Microsoft Edge: si ALPHA se abre con Edge y no salen, comprueba que hay internet.');
   const lista=document.createElement('select');
   for(const v of hay){
@@ -548,9 +578,25 @@ function nivelDe(sonido){
   }catch(e){return null}
 }
 const ritmo=()=>.2+Math.random()*.42;
+// A qué ritmo hablo: 1 es la voz tal cual sale. De partida algo más, que al
+// natural las voces sintéticas suenan a lectura y no a conversación.
+const VELOCIDAD=1.15;
+const velocidad=()=>{const v=Number(estado&&estado.velocidad);return v>=.5&&v<=2?v:VELOCIDAD};
+// Decir algo en alto con la voz que esté puesta: la profesional o la del PC si
+// están, y si no (o si fallan) la del navegador.
+async function diEnAlto(texto){
+  let audio=null;
+  if(proActiva()||((estado.modo==='local'||vozMiaPuesta())&&estado.voz.viva)){
+    try{audio=await (await pide('di',{texto})).blob()}catch(e){}
+  }
+  if(callada)return;
+  if(audio)await suena(audio);else await vozSistema(texto);
+}
 function suena(blob){
   return new Promise(resuelve=>{
     const url=URL.createObjectURL(blob), sonido=new Audio(url);
+    // Más deprisa sin subir el tono: sirve igual para la voz del PC y la profesional.
+    try{sonido.preservesPitch=true;sonido.defaultPlaybackRate=velocidad();sonido.playbackRate=velocidad()}catch(e){}
     sonando=sonido;
     pon('respondiendo');
     const mide=nivelDe(sonido);
@@ -655,7 +701,7 @@ function suenaCon(voz,texto){
   return new Promise(resuelve=>{
     let u;
     // Si el navegador no acepta esa voz, no ha sonado: se dice, no se cuelga.
-    try{u=new SpeechSynthesisUtterance(texto.slice(0,3000));u.voice=voz;u.lang=voz.lang}
+    try{u=new SpeechSynthesisUtterance(texto.slice(0,3000));u.voice=voz;u.lang=voz.lang;u.rate=velocidad()}
     catch(e){resuelve(false);return}
     pon('respondiendo');
     const late=setInterval(()=>AlphaCara.voz(ritmo()),90);

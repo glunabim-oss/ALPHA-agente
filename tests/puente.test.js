@@ -757,12 +757,14 @@ const CON_PRO={clave:true,activa:true,voz:'v-valeria',nombre:'Valeria',modelo:'e
 const VOCES_PRO=[{id:'v-valeria',nombre:'Valeria',detalle:'mujer · en español'},{id:'v-mateo',nombre:'Mateo',detalle:'hombre · en español'}];
 const dentro=(caja,tag)=>caja.children.filter(k=>k.tag===tag);
 const boton=(caja,texto)=>caja.children.find(k=>k.tag==='button'&&k.textContent===texto);
+// Los campos de clave: en la caja hay además la barra del ritmo, que también es un «input».
+const claves=caja=>dentro(caja,'input').filter(k=>k.type==='password');
 
 test('La primera pregunta va sola: la voz profesional se ofrece después, con el botón «voz»',async()=>{
   const v=await abre({},{estado:{modo:'',voz_pro:SIN_PRO}});
   const primera=v.ids.hablado.children[0];
   assert.doesNotMatch(primera.textContent,/ElevenLabs/);
-  assert.equal(dentro(primera,'input').length,0);
+  assert.equal(claves(primera).length,0);
 });
 
 test('Sin clave de voz profesional explica qué es, qué cuesta y qué sale del PC, y deja pegarla',async()=>{
@@ -773,7 +775,7 @@ test('Sin clave de voz profesional explica qué es, qué cuesta y qué sale del 
   assert.match(caja.textContent,/Voz profesional \(de pago, opcional\)/);
   assert.match(caja.textContent,/Lo que yo digo viaja a ElevenLabs; lo que dices tú, no/);
   assert.match(caja.textContent,/4 céntimos de dólar por cada mil letras/);
-  const campo=dentro(caja,'input')[0];
+  const campo=claves(caja)[0];
   assert.equal(campo.type,'password');
   await boton(caja,'poner voz profesional').onclick();
   assert.equal(v.llamo('voz_clave').length,0,'mandó una clave vacía');
@@ -783,7 +785,7 @@ test('Sin clave de voz profesional explica qué es, qué cuesta y qué sale del 
   assert.equal(campo.value,'','la clave se quedó escrita en la pantalla');
   // La caja se vuelve a pintar, ya con las voces: sin volver a pedirlas.
   caja=v.ids.hablado.children.find(k=>k.id==='modos');
-  assert.equal(dentro(caja,'input').length,0);
+  assert.equal(claves(caja).length,0);
   const lista=dentro(caja,'select').at(-1);
   assert.equal(lista.children.map(o=>o.textContent).join(' | '),'Valeria — mujer · en español | Mateo — hombre · en español');
   assert.equal(lista.value,'v-valeria');
@@ -800,7 +802,7 @@ test('Una clave de voz que el servicio rechaza se dice y deja pegar otra',async(
   const v=await abre({voz_clave:()=>{throw mal}},{estado:{voz_pro:SIN_PRO}});
   v.ids.voz.onclick();
   const caja=v.ids.hablado.children[0];
-  dentro(caja,'input')[0].value='sk_mala_mala_mala_mala_mala';
+  claves(caja)[0].value='sk_mala_mala_mala_mala_mala';
   await boton(caja,'poner voz profesional').onclick();
   assert.match(v.ids.aviso.textContent,/ElevenLabs no acepta esa clave.*\[CLAVE_VOZ_MALA\]/);
   assert.ok(v.ids.hablado.children.includes(caja));
@@ -832,7 +834,7 @@ test('Con la voz puesta: se elige otra, se prueba y se quita',async()=>{
   await boton(caja,'quitar voz profesional').onclick();
   caja=v.ids.hablado.children.find(k=>k.id==='modos');
   assert.equal(dentro(caja,'select').length,1,'tras quitarla sigue la lista de voces profesionales');
-  assert.equal(dentro(caja,'input').length,1,'tras quitarla no deja poner otra');
+  assert.equal(claves(caja).length,1,'tras quitarla no deja poner otra');
   assert.doesNotMatch(v.ids.pie.textContent,/ElevenLabs/);
 });
 
@@ -1070,4 +1072,103 @@ test('En el modo «en este PC» no se ofrece aparte: ya habla con ella',async()=
   const v=await abre({},{estado:{equipo:PLAN_SI,voz:VOZ_VIVA}});
   v.ids.voz.onclick();
   assert.equal(seccionMia(v.ids.hablado.children[0]),undefined);
+});
+
+// ───── El ritmo al hablar ─────────────────────
+// Las voces sintéticas, tal cual salen, hablan despacio: suena a lectura, no a conversación.
+const conRitmo=dichas=>c=>{
+  c.speechSynthesis={getVoices:()=>VOCES,cancel(){},resume(){},
+    speak:u=>{dichas.push([u.text,u.rate]);setTimeout(()=>{u.onstart();u.onend()},1)}};
+};
+const barraDe=caja=>caja.children.find(k=>k.tag==='input'&&k.type==='range');
+const seccionRitmo=caja=>caja.children.find(k=>k.tag==='p'&&/Ritmo al hablar/.test(k.textContent));
+
+test('La voz del navegador habla de partida algo más deprisa que tal cual, y al ritmo guardado si lo hay',async()=>{
+  const dichas=[];
+  const turno=()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},FIN];
+  const v=await abre({turno},{estado:LINEA,prepara:c=>{conRitmo(dichas)(c);dictable(async()=>'')(c)}});
+  await v.escribe('hola');
+  assert.deepEqual(dichas,[['Hola.',1.15]]);
+  const dichas2=[];
+  const w=await abre({turno},{estado:{...LINEA,velocidad:1.4},prepara:c=>{conRitmo(dichas2)(c);dictable(async()=>'')(c)}});
+  await w.escribe('hola');
+  assert.deepEqual(dichas2,[['Hola.',1.4]]);
+});
+
+test('El audio de la voz del PC y de la profesional suena al mismo ritmo, sin subir el tono',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Son las cinco.'},{t:'voz',n:1},FIN],voz:()=>new Blob(['ID3'],{type:'audio/mpeg'})},
+    {estado:{...LINEA,voz_pro:CON_PRO,velocidad:1.3},prepara:dictable(async()=>'')});
+  await v.escribe('qué hora es');
+  const sonido=v.caja.sonidos[0];
+  assert.equal(sonido.playbackRate,1.3);
+  assert.equal(sonido.defaultPlaybackRate,1.3,'el navegador vuelve al ritmo por defecto al cargar el audio');
+  assert.equal(sonido.preservesPitch,true);
+});
+
+test('Un ritmo guardado que no tiene sentido no rompe la voz: se usa el de partida',async()=>{
+  const dichas=[];
+  const v=await abre({turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},FIN]},
+    {estado:{...LINEA,velocidad:'mucho'},prepara:c=>{conRitmo(dichas)(c);dictable(async()=>'')(c)}});
+  await v.escribe('hola');
+  assert.deepEqual(dichas,[['Hola.',1.15]]);
+});
+
+test('El botón «voz» deja regular el ritmo con una barra, lo guarda y se nota en la frase siguiente',async()=>{
+  const dichas=[], pedidas=[];
+  let puesta=1.15;
+  const estadoDe=()=>({...ESTADO,...LINEA,velocidad:puesta});
+  const v=await abre({estado:estadoDe,velocidad:c=>{pedidas.push(c.valor);puesta=c.valor;return estadoDe()},
+      turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},FIN]},
+    {prepara:c=>{conRitmo(dichas)(c);dictable(async()=>'')(c)}});
+  v.ids.voz.onclick();
+  const caja=v.ids.hablado.children[0];
+  assert.match(seccionRitmo(caja).textContent,/Ritmo al hablar\. Mueve la barra a la derecha para que hable más deprisa\. Vale para cualquier voz\. Ahora: ×1,15 · de conversación/);
+  const barra=barraDe(caja);
+  assert.deepEqual([barra.min,barra.max,barra.step,barra.value],['0.8','1.6','0.05','1.15']);
+  // Mientras se mueve dice cuánto, sin guardar todavía.
+  barra.value='1.35';
+  barra.oninput();
+  assert.match(seccionRitmo(caja).textContent,/Ahora: ×1,35 · rápida/);
+  assert.deepEqual(pedidas,[]);
+  await barra.onchange();
+  assert.deepEqual(pedidas,[1.35]);
+  boton(caja,'cerrar').onclick();
+  await v.escribe('hola');
+  assert.deepEqual(dichas,[['Hola.',1.35]]);
+});
+
+test('«Oír a este ritmo» dice una muestra con la voz puesta, a ese ritmo',async()=>{
+  const dichas=[];
+  const v=await abre({},{estado:{...LINEA,velocidad:1.25},prepara:c=>{conRitmo(dichas)(c);dictable(async()=>'')(c)}});
+  v.ids.voz.onclick();
+  const caja=v.ids.hablado.children[0];
+  await boton(caja,'oír a este ritmo').onclick();
+  assert.equal(dichas.length,1);
+  assert.match(dichas[0][0],/Así hablo a este ritmo/);
+  assert.equal(dichas[0][1],1.25);
+  assert.equal(boton(caja,'oír a este ritmo').disabled,false);
+  assert.equal(v.ver().etapa,'reposo');
+  // Con la voz profesional, la muestra la dice ella.
+  const pedidos=[];
+  const w=await abre({di:c=>{pedidos.push(c.texto);return new Blob(['ID3'],{type:'audio/mpeg'})}},
+    {estado:{...LINEA,voz_pro:CON_PRO,velocidad:1.25},prepara:c=>{conRitmo(dichas)(c);dictable(async()=>'')(c)}});
+  w.ids.voz.onclick();
+  await boton(w.ids.hablado.children[0],'oír a este ritmo').onclick();
+  assert.equal(pedidos.length,1);
+  assert.equal(w.caja.sonidos.length,1);
+  assert.equal(w.caja.sonidos[0].playbackRate,1.25);
+  assert.equal(dichas.length,1,'habló también la del navegador');
+});
+
+test('Si el ritmo no se puede guardar, se dice y la barra vuelve a donde estaba',async()=>{
+  const mal=Object.assign(Error('Esa velocidad no es un número.'),{codigo:'VELOCIDAD_RARA'});
+  const v=await abre({velocidad:()=>{throw mal}},{estado:{...LINEA,velocidad:1.15},prepara:c=>{conRitmo([])(c);dictable(async()=>'')(c)}});
+  v.ids.voz.onclick();
+  const caja=v.ids.hablado.children[0];
+  const barra=barraDe(caja);
+  barra.value='1.5';
+  await barra.onchange();
+  assert.equal(barra.value,'1.15');
+  assert.match(v.ids.aviso.textContent,/no es un número/);
+  assert.match(seccionRitmo(caja).textContent,/×1,15/);
 });

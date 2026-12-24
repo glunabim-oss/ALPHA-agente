@@ -58,6 +58,22 @@ def modo() -> str:
     return dicho if dicho in MODOS else ""
 
 
+# A qué ritmo habla ALPHA. 1 es la voz tal cual sale; al natural las voces
+# sintéticas van despacio y suenan a lectura, no a conversación.
+VELOCIDAD = 1.15
+VELOCIDAD_MIN, VELOCIDAD_MAX = 0.8, 1.6
+
+
+def velocidad() -> float:
+    try:
+        dicha = float(ajustes().get("velocidad", VELOCIDAD))
+    except (TypeError, ValueError):
+        return VELOCIDAD
+    if dicha != dicha:                             # NaN
+        return VELOCIDAD
+    return min(VELOCIDAD_MAX, max(VELOCIDAD_MIN, dicha))
+
+
 def voz_pc() -> bool:
     """La persona quiere que ALPHA hable con la voz de este PC aunque escuche en línea."""
     return bool(ajustes().get("voz_pc"))

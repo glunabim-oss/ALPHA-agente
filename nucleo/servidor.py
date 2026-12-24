@@ -207,6 +207,7 @@ class Alpha:
                "voz_pro": vozpro.estado(),
                "voz_navegador": str(lugar.ajustes().get("voz_navegador") or ""),
                "voz_pc": lugar.voz_pc(),
+               "velocidad": lugar.velocidad(),
                "instalando": instala.estado(),
                "habilidades": sorted(habilidades.todas())}
         out.update(self.sentidos.estado())
@@ -320,6 +321,16 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "voz_navegador":
             # Que voz del navegador prefiere la persona. Vacio: la que ALPHA elija.
             lugar.ajusta(voz_navegador=str(dato.get("nombre") or "")[:160])
+            self._responde(_json(a.estado()))
+        elif ruta == "velocidad":
+            # A qué ritmo habla. Se guarda entre los límites; lo que no es un número, se dice.
+            try:
+                pedida = float(dato.get("valor"))
+            except (TypeError, ValueError):
+                raise Fallo("Esa velocidad no es un número.", "VELOCIDAD_RARA", 400) from None
+            if pedida != pedida:
+                raise Fallo("Esa velocidad no es un número.", "VELOCIDAD_RARA", 400)
+            lugar.ajusta(velocidad=round(min(lugar.VELOCIDAD_MAX, max(lugar.VELOCIDAD_MIN, pedida)), 2))
             self._responde(_json(a.estado()))
         elif ruta == "voz_pc":
             # Hablar con la voz de este PC aunque se escuche en línea: la voz se
