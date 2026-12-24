@@ -1378,10 +1378,122 @@ test('Fluida: la cara sigue a la conversación y lo que se dice queda escrito',a
   v.cara.length=0;
   late();
   assert.deepEqual(v.cara,[['voz',.1*2.6]]);
+  // Si suena, es que habla, diga lo que diga la librería: la cara pasa a hablar, que es cuando mueve la boca.
   a.sale=.3;
   v.cara.length=0;
   late();
-  assert.deepEqual(v.cara,[['voz',.3*2.6]]);
+  assert.deepEqual(v.cara.filter(c=>c[0]!=='lecturas'),[['estado','habla'],['voz',.3*2.6]]);
+  assert.equal(v.ids.estado.textContent,'respondiendo · Esc la calla');
+});
+
+test('Fluida: con su sonido medido, la cara habla mientras suena y te atiende cuando calla, sin parpadear en las pausas',async()=>{
+  const {v,a,pasa}=await hablando();
+  const fases=()=>v.cara.filter(c=>c[0]==='estado').map(c=>c[1]);
+  a.sale=.3;pasa(2);
+  assert.equal(fases().at(-1),'habla','suena antes de que la librería diga nada');
+  v.cara.length=0;
+  a.opciones.onModeChange({mode:'speaking'});
+  a.opciones.onModeChange({mode:'listening'});          // la librería cambia de idea en cada pausa…
+  a.sale=0;pasa(6);                                     // …y una pausa de 300 ms entre frases
+  a.sale=.25;pasa(4);
+  assert.deepEqual(fases(),[],'ni la librería ni una pausa corta la sacan de hablar');
+  assert.deepEqual(v.cara.filter(c=>c[0]==='voz').at(-1),['voz',.25*2.6],'la boca, con su sonido');
+  a.sale=0;a.entra=.2;pasa(9);                          // calla 450 ms: puede ser una pausa entre frases
+  assert.deepEqual(fases(),[]);
+  pasa(6);                                              // 750 ms: ha callado de verdad
+  assert.equal(fases().at(-1),'oye');
+  assert.equal(v.ids.estado.textContent,'escuchando');
+  assert.deepEqual(v.cara.at(-1),['voz',.2*2.6],'y lo que se ve ya es tu voz');
+});
+
+test('Fluida: a la boca le llega su voz mientras suena, y nada mientras la medida solo se apaga',async()=>{
+  // La voz de muestra de ALPHA tal como la da la librería de ElevenLabs, leída cada 50 ms y cada 100 ms
+  // (un equipo que va justo), y la misma voz medida sin suavizar, que dice cuándo suena de verdad.
+  const medidas=JSON.parse(fs.readFileSync(path.join(__dirname,'datos/voz-medidas.json'),'utf8'));
+  const fina=medidas.archivo.serie;
+  const suena=t=>{const i=Math.floor(t/.033);return Math.max(fina[i-2]||0,fina[i-1]||0,fina[i]||0,fina[i+1]||0)>.06};
+  const final=Math.max(...fina.map((x,i)=>x>.06?(i+1)*.033:0));          // cuándo acaba de hablar
+  const abre=x=>x.nivel>.14;                            // lo que le hace falta a la cara para abrir la boca
+  const parte=(l,cumple)=>l.filter(cumple).length/l.length;
+  const enSilencio=l=>l.filter(x=>!suena(x.t)&&!suena(x.t-.1)&&!suena(x.t-.2));
+  for(const cual of ['fluida','fluida_lenta']){
+    const {serie,cada}=medidas[cual], caso=`leída cada ${cada*1000} ms`;
+    const {v,a,reloj,pasa}=await hablando();
+    a.entra=0;
+    const llega=[], fases=[];
+    for(const [i,sale] of serie.entries()){
+      a.sale=sale;
+      v.cara.length=0;
+      reloj.t+=cada*1000-50;
+      pasa(1);
+      const t=+((i+1)*cada).toFixed(2);
+      llega.push({t,nivel:v.cara.filter(c=>c[0]==='voz').at(-1)[1]});
+      for(const c of v.cara)if(c[0]==='estado')fases.push([t,c[1]]);
+    }
+    // La medida de la librería, sola, no sirve para esto: tras acabar la voz sigue un buen rato por encima de cero.
+    const cruda=serie.map((x,i)=>({t:(i+1)*cada,nivel:x*2.6}));
+    assert.ok(parte(enSilencio(cruda),abre)>.3,`${caso}: tal cual, la boca seguiría moviéndose en los silencios`);
+    assert.ok(cruda.filter(x=>x.t>final+.2&&abre(x)).length*cada>=.35,`${caso}: y casi medio segundo tras acabar`);
+    assert.ok(parte(enSilencio(llega),abre)<.04,`${caso}: en los silencios no le llega nada: `+parte(enSilencio(llega),abre).toFixed(2));
+    const sonando=llega.filter(x=>suena(x.t));
+    assert.ok(parte(sonando,abre)>.6,`${caso}: mientras suena, le llega casi siempre: `+parte(sonando,abre).toFixed(2));
+    let larga=0, racha=0;
+    for(const x of sonando){racha=abre(x)?0:racha+1;larga=Math.max(larga,racha)}
+    assert.ok(larga*cada<.31,`${caso}: y nunca más de 300 ms seguidos sin nada mientras suena: `+Math.round(larga*cada*1000)+' ms');
+    assert.ok(llega.filter(x=>x.t>final+.2).every(x=>!abre(x)),`${caso}: acaba de hablar y cierra la boca`);
+    // La cara habla de principio a fin, sin dejarlo en las pausas entre frases, y lo deja antes de un
+    // segundo tras la última sílaba (con la medida sola seguiría «hablando» casi segundo y medio).
+    assert.deepEqual(fases.map(f=>f[1]),['habla','oye'],`${caso}: empieza a hablar una vez y lo deja una vez: `+JSON.stringify(fases));
+    assert.ok(fases[0][0]<.35,`${caso}: habla en cuanto suena`);
+    assert.ok(fases[1][0]>final+.4&&fases[1][0]<final+1,`${caso}: y lo deja al poco de callar: `+(fases[1][0]-final).toFixed(2)+' s después');
+  }
+});
+
+test('Fluida: queda apuntado a cuánto baja la medida de su sonido cuando calla',async()=>{
+  // La boca y lo de cortarla cuentan con que en silencio esa medida sea cero. Si en algún equipo no lo es, que se vea.
+  const {a,pasa,apuntado}=await hablando();
+  pasa(4);                                   // antes de que suene nada no cuenta: aún no se sabe si se puede medir
+  a.sale=.4;pasa(4);
+  a.sale=.21;pasa(20);                       // calla, pero la medida no baja de ahí
+  const dicho=await apuntado();
+  assert.deepEqual({mide:dicho.mide,suelo:dicho.suelo},{mide:true,suelo:.21});
+});
+
+test('Fluida: si su sonido no se deja medir, la boca va a compás con lo que dice la librería',async()=>{
+  const {v,a,pasa,apuntado}=await hablando();
+  const fases=()=>v.cara.filter(c=>c[0]==='estado').map(c=>c[1]);
+  a.sale=0;a.entra=0;                                   // la librería da siempre cero, y con cascos el micrófono no la oye
+  a.opciones.onModeChange({mode:'speaking'});
+  assert.equal(v.ids.estado.textContent,'respondiendo · Esc la calla');
+  v.cara.length=0;
+  pasa(20);
+  const niveles=v.cara.filter(c=>c[0]==='voz').map(c=>c[1]);
+  assert.equal(niveles.length,20);
+  assert.ok(niveles.every(n=>n>=.2&&n<=1),'un nivel que abre la boca, no el cero del micrófono: '+niveles.slice(0,4));
+  assert.ok(new Set(niveles).size>10,'y que cambia');
+  assert.deepEqual(fases(),[],'sigue hablando todo el rato');
+  // La librería dice que calla: la cara lo deja en el acto y no vuelve a «hablar» por su cuenta.
+  a.opciones.onModeChange({mode:'listening'});
+  pasa(6);
+  assert.deepEqual(fases(),['oye']);
+  assert.equal(v.ids.estado.textContent,'escuchando');
+  a.opciones.onModeChange({mode:'speaking'});
+  pasa(2);
+  assert.equal(fases().at(-1),'habla');
+  // Bajarle la voz al oírte encima sigue funcionando sin esa medida.
+  a.entra=.4;pasa(3);
+  assert.deepEqual(a.sesion.volumenes,[.15]);
+  a.opciones.onInterruption({event_id:3});
+  a.entra=.1;
+  v.cara.length=0;
+  a.opciones.onModeChange({mode:'listening'});
+  assert.equal(v.ids.estado.textContent,'escuchando','sin medida, manda la librería y al momento');
+  pasa(9);
+  assert.deepEqual(fases(),['oye'],'y no vuelve a «hablar» por su cuenta');
+  assert.equal(v.ids.estado.textContent,'escuchando');
+  assert.deepEqual(v.cara.at(-1),['voz',.1*2.6]);
+  const dicho=await apuntado();
+  assert.deepEqual({mide:dicho.mide,suelo:dicho.suelo},{mide:false,suelo:0},'y queda apuntado que no se pudo medir');
 });
 
 test('Fluida: si la cortas a media frase, queda escrito solo lo que llegó a decir',async()=>{
@@ -1738,12 +1850,18 @@ test('Fluida: si se te oye encima de su voz se le baja para que ElevenLabs te oi
   assert.equal(a.sesion.cerrada,0,'bajarle la voz no cuelga');
   a.opciones.onInterruption({event_id:7});     // ElevenLabs te oyó y la cortó
   assert.deepEqual(a.sesion.volumenes,[.15,1]);
+  assert.equal(v.ids.estado.textContent,'escuchando','cortada, te atiende al momento');
+  // Tú sigues hablando y la medida de su sonido tarda en caer: eso no le vuelve a bajar una voz que ya calló.
+  pasa(6);
+  a.sale=0;
   a.opciones.onModeChange({mode:'listening'});
+  pasa(12);
+  assert.deepEqual(a.sesion.volumenes,[.15,1]);
   assert.equal(v.ids.estado.textContent,'escuchando');
   const dicho=await apuntado();
   assert.deepEqual({via:dicho.via,cortes:dicho.cortes,manos:dicho.manos,bajadas:dicho.bajadas,falsas:dicho.falsas,
-                    fondo:dicho.fondo,pico:dicho.pico,conversacion:dicho.conversacion},
-    {via:'directa',cortes:1,manos:0,bajadas:1,falsas:0,fondo:.05,pico:.3,conversacion:'conv_abc12345'});
+                    fondo:dicho.fondo,pico:dicho.pico,conversacion:dicho.conversacion,mide:dicho.mide,suelo:dicho.suelo},
+    {via:'directa',cortes:1,manos:0,bajadas:1,falsas:0,fondo:.05,pico:.3,conversacion:'conv_abc12345',mide:true,suelo:0});
 });
 
 test('Fluida: si le baja la voz y nadie la corta era ruido: vuelve, pide más la próxima vez y a la tercera en falso lo deja',async()=>{
@@ -1838,7 +1956,7 @@ test('Fluida: la boca sigue a su voz mientras suena de verdad, aunque la librer�
   pasa(1);
   assert.deepEqual(v.cara,[['voz',.3*2.6]]);
   a.sale=0;
-  pasa(9);                                          // 450 ms sin sonido suyo: ya es tu turno
+  pasa(15);                                         // 750 ms sin sonido suyo: ya es tu turno
   v.cara.length=0;
   pasa(1);
   assert.deepEqual(v.cara,[['voz',.05*2.6]]);

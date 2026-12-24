@@ -516,18 +516,41 @@ class CuentaTests(Caso):
 class CajaNegraTests(Caso):
     def test_a_fluid_conversation_leaves_what_happened_with_interrupting(self):
         self.assertEqual(fluida.apunta({"conversacion": "conv_abc12345", "via": "directa", "segundos": 66, "cortes": 0,
-                                        "manos": 2, "bajadas": 3, "falsas": 3, "fondo": 0.214, "pico": 0.31, "vad": 0.92}),
+                                        "manos": 2, "bajadas": 3, "falsas": 3, "fondo": 0.214, "pico": 0.31, "vad": 0.92,
+                                        "mide": True, "suelo": 0.004}),
                          {"apuntado": True})
         (linea,) = registro.ultimos()
         self.assertEqual({k: linea[k] for k in ("fluida", "via", "conversacion", "segundos", "cortes", "manos",
-                                                "bajadas", "falsas", "fondo", "pico", "vad", "modelo")},
+                                                "bajadas", "falsas", "fondo", "pico", "vad", "modelo", "mide", "suelo")},
                          {"fluida": True, "via": "directa", "conversacion": "conv_abc12345", "segundos": 66,
                           "cortes": 0, "manos": 2, "bajadas": 3, "falsas": 3, "fondo": 0.21, "pico": 0.31,
-                          "vad": 0.92, "modelo": "claude-haiku-5-5"})
+                          "vad": 0.92, "modelo": "claude-haiku-5-5", "mide": True, "suelo": 0.0})
         visto = "\n".join(comprobar.turnos())
         self.assertIn("fluida haiku-5-5", visto)
         self.assertIn("66 s por la via directa  cortes 0  a mano 2  bajo la voz 3 (en falso 3)", visto)
-        self.assertIn("microfono mientras ella habla: fondo 0.21, pico 0.31  ·  voz encima segun ElevenLabs: 0.92", visto)
+        self.assertIn("microfono mientras ella habla: fondo 0.21, pico 0.31  ·  voz encima segun ElevenLabs: 0.92"
+                      "  ·  su sonido: medido (en silencio baja a 0.0)", visto)
+
+    def test_it_says_when_her_sound_could_not_be_measured(self):
+        # La boca y lo de bajarle la voz dependen de medir lo que suena: si no se pudo, que se vea.
+        fluida.apunta({"conversacion": "conv_abc12345", "via": "directa", "segundos": 20, "mide": False})
+        self.assertIs(registro.ultimos()[-1]["mide"], False)
+        self.assertIn("su sonido: SIN MEDIR", "\n".join(comprobar.turnos()))
+        # Y si en silencio la medida no baja a cero, se ve: la boca y lo de cortarla cuentan con que si.
+        fluida.apunta({"via": "directa", "mide": True, "suelo": 0.216})
+        self.assertIn("su sonido: medido (en silencio baja a 0.22)", "\n".join(comprobar.turnos()))
+        fluida.apunta({"via": "directa", "mide": True, "suelo": "mucho"})
+        self.assertEqual(registro.ultimos()[-1]["suelo"], 0.0)
+        # Solo vale un si de verdad: cualquier otra cosa que mande la ventana es un no.
+        for raro in ("true", 1, None, [True]):
+            fluida.apunta({"via": "directa", "mide": raro})
+            self.assertIs(registro.ultimos()[-1]["mide"], False, raro)
+
+    def test_an_older_record_without_that_fact_still_prints(self):
+        registro.apunta({"fluida": True, "modelo": "claude-haiku-5-5", "via": "directa", "segundos": 5})
+        visto = "\n".join(comprobar.turnos())
+        self.assertIn("5 s por la via directa", visto)
+        self.assertNotIn("su sonido", visto)
 
     def test_whatever_the_window_sends_only_numbers_and_known_words_are_written(self):
         fluida.apunta({"conversacion": "../../etc", "via": "<script>", "segundos": "muchos", "cortes": -4,

@@ -138,17 +138,45 @@ function ojos(g, c){
   zona(g, piel, ZONA_OJOS, (c - .78) / .22);
 }
 
-/* La boca sigue a la voz: no a un reloj. */
-let boca = 0;
+/* La boca. Abre con la voz y cierra en las pausas.
+   El nivel de la voz dice CUANDO se mueve; como se mueve lo pone un compas de silabas,
+   porque el nivel solo no articula: el de un archivo que suena se queda pegado arriba,
+   el que da ElevenLabs llega tan suavizado que no baja entre silabas, y la voz del
+   navegador no se deja medir.
+   El nivel llega ademas muy distinto segun de donde venga, asi que se mide contra lo mas
+   alto que ha sonado hace poco: una voz floja tambien abre la boca del todo. Antes se
+   media en absoluto y sin compas: una voz normal no pasaba de la boca entreabierta, que
+   apenas se distingue de la cerrada, y parecia que no movia los labios. */
+let boca = 0, techo = .3, media = 0, cerrada = true;
+let silaba = {desde: 0, hasta: 0, abre: 0};
+const SUELO = .07;                       // por debajo de esto no se sube mas el volumen: seria abrir la boca con ruido
+function apertura(){
+  if(fase !== 'habla'){ cerrada = true; return 0; }
+  const dt = ritmo*.016;
+  techo = Math.max(SUELO, fuerza, techo*(1 - dt*.25));     // lo mas alto reciente: baja despacio
+  media += (fuerza - media)*Math.min(1, dt/.2);            // lo de los ultimos 200 ms
+  // Calla, o el sonido se viene abajo (el final de una silaba, una consonante): cierra.
+  if(fuerza < techo*.14 || fuerza < media*.5){ cerrada = true; return 0; }
+  // Una silaba: abre, cierra y deja un instante la boca cerrada antes de la siguiente.
+  // Tras un cierre empieza otra en el acto: la boca abre cuando vuelve el sonido.
+  if(cerrada || t >= silaba.hasta){
+    const calla = !cerrada && Math.random() < .1;
+    silaba = {desde: t, hasta: t + (calla ? .12 + Math.random()*.10 : .17 + Math.random()*.10),
+              abre: calla ? 0 : .6 + Math.random()*.4};
+    cerrada = false;
+  }
+  const k = (t - silaba.desde)/(silaba.hasta - silaba.desde);
+  return k > .74 ? 0 : Math.min(1, (.65 + .35*fuerza/techo)*silaba.abre*Math.sin(Math.PI*k/.74)*1.3);
+}
 function componer(){
   capa.width = lienzo.width; capa.height = lienzo.height;
   const g = capa.getContext('2d');
   g.drawImage(CAPAS.base, 0, 0);
   mirada(g);
-  const pide = fase === 'habla' ? Math.min(1, suave*1.5) : 0;
-  boca += (pide - boca) * hacia(.45);
-  zona(g, CAPAS.boca1, ZONA_BOCA, boca * 2.4);
-  zona(g, CAPAS.boca2, ZONA_BOCA, (boca - .5) * 2.6);
+  const pide = apertura();
+  boca += (pide - boca) * hacia(pide > boca ? .5 : .38);   // abre de golpe, cierra algo mas despacio
+  zona(g, CAPAS.boca1, ZONA_BOCA, boca * 3.2);
+  zona(g, CAPAS.boca2, ZONA_BOCA, (boca - .28) * 1.9);
   cerrado = parpadeo();
   ojos(g, cerrado);
   // los ojos dan luz propia, y laten muy despacio: va en la cara, para que gire con ella
@@ -539,6 +567,7 @@ return Object.freeze({
   quieta(si){ quieta_falla = !!si; },
   voz(nivel){ fuerza = Math.max(0, Math.min(1, +nivel || 0)); },
   nivel(){ return suave; },
+  boca(){ return boca; },                 // cuanto abre ahora, de 0 a 1
   lecturas(filas){ LECTURAS = (filas || []).map(f => ({t: String(f.t).toUpperCase(), v: String(f.v).toUpperCase()})); },
 });
 })();

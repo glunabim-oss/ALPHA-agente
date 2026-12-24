@@ -361,8 +361,11 @@ def turnos(cuantos: int = 12) -> list[str]:
                           f" {t.get('segundos', 0)} s por la via {t.get('via', '?')}"
                           f"  cortes {t.get('cortes', 0)}  a mano {t.get('manos', 0)}"
                           f"  bajo la voz {t.get('bajadas', 0)} (en falso {t.get('falsas', 0)})")
+            # Si la ventana no consigue medir su sonido, la boca va a compas y no con la voz.
+            sonido = "" if "mide" not in t else "  ·  su sonido: " + (
+                f"medido (en silencio baja a {t.get('suelo', 0)})" if t["mide"] else "SIN MEDIR")
             lineas.append(f"      microfono mientras ella habla: fondo {t.get('fondo', 0)}, pico {t.get('pico', 0)}"
-                          f"  ·  voz encima segun ElevenLabs: {t.get('vad', 0)}")
+                          f"  ·  voz encima segun ElevenLabs: {t.get('vad', 0)}{sonido}")
             continue
         oido, voz = t.get("oido_estado") or {}, t.get("voz_estado") or {}
         lineas.append(f"  {str(t.get('cuando', ''))[11:]}  {t.get('modelo', '?').replace('claude-', ''):11}"

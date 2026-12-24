@@ -479,7 +479,10 @@ def apunta(dato) -> dict:
     persona con la voz de ALPHA bajada; `bajadas`, las que ALPHA bajo la voz al oir algo
     (`falsas`: nadie la corto despues); `manos`, las que se la callo a mano. `fondo` y
     `pico` son el microfono mientras ella suena (lo de siempre y lo mas alto), y `vad` lo
-    mas seguro que estuvo ElevenLabs de oir una voz encima (de 0 a 1).
+    mas seguro que estuvo ElevenLabs de oir una voz encima (de 0 a 1). `mide` dice si la
+    ventana consiguio medir el sonido de ALPHA: sin esa medida, la boca va a compas y lo
+    de bajarle la voz se guia por lo que la libreria dice de quien habla. `suelo` es lo
+    mas bajo que dio esa medida: la boca y lo de cortarla cuentan con que en silencio sea cero.
     """
     dato = dato if isinstance(dato, dict) else {}
 
@@ -495,7 +498,8 @@ def apunta(dato) -> dict:
              "segundos": numero("segundos", 86400), "cortes": numero("cortes", 9999),
              "manos": numero("manos", 9999), "bajadas": numero("bajadas", 9999), "falsas": numero("falsas", 9999),
              "fondo": round(numero("fondo", 1, float), 2), "pico": round(numero("pico", 1, float), 2),
-             "vad": round(numero("vad", 1, float), 2)}
+             "vad": round(numero("vad", 1, float), 2), "mide": dato.get("mide") is True,
+             "suelo": round(numero("suelo", 1, float), 2)}
     registro.apunta(linea)
     return {"apuntado": True}
 

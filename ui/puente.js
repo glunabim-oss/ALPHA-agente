@@ -997,6 +997,7 @@ async function conversa(){
 // librería oficial. Aquí se le da el pase, se mueve la cara y se le prestan las manos:
 // cuando el agente quiere hacer algo en el PC, se lo pide a esta ventana.
 let sesion=null, abriendo=false, bocaReloj=null, ultimoDicho=null, ultimoTuyo='';
+let dicen=false;                 // lo que la librería dice de quién habla ahora: true si es ella
 // La conexión directa (WebRTC) es la rápida. Hay redes que no la dejan pasar: ahí se sigue
 // por la otra vía (WebSocket), y ya no se vuelve a intentar la directa mientras dure la ventana.
 let sinDirecta=false;
@@ -1010,10 +1011,22 @@ const NOTA='[Nota de ALPHA';
 // Cuándo «suena» lo dice el sonido que sale, no la librería: en la vía directa su «está
 // hablando» cambia en cada pausa y también cuando hablas tú más alto que ella.
 const BAJA=.15, BAJA_DURA=1500, BAJA_DESCANSO=1200, CALIENTA=6, SUENA=.02, COLA=400, EN_FALSO=3;
+// Recién cortada ya no suena, pero la medida de su sonido tarda un segundo en caer (viene
+// suavizada): durante este rato no se la da por sonando, o tu voz, que sigue, contaría como
+// dicha encima de la suya. Si vuelve a hablar antes, la librería lo dice y se acaba la espera.
+const CORTADA=1200;
+// Para la boca hace falta saber cuándo calla de verdad, y esa medida no lo dice: viene tan
+// suavizada que casi no baja entre frases y tarda un segundo en apagarse al acabar. Lo que sí
+// se le nota es la caída: cuando ya no suena nada, baja en cada lectura un paso fijo, de al
+// menos CAE de lo más alto que ha sonado; y por debajo de APAGADA de eso ya solo queda el
+// final de la caída. En esos dos casos no es su voz, y la boca se cierra. La cara deja de
+// hablar cuando lleva SIGUE sin su voz: lo bastante para no dejarlo en cada pausa entre
+// frases, y mucho menos que el segundo largo que tarda la medida en apagarse.
+const CAE=.035, APAGADA=.35, SIGUE=700;
 const fino={margen:.10,falsas:0};               // lo aprendido de este micrófono; dura lo que la ventana
 const nuevaMarcha=via=>({via,cortes:0,manos:0,bajadas:0,falsas:0,fondo:0,pico:0,vad:0,
-  baja:'',desde:0,seguidas:0,calienta:CALIENTA,descanso:0,sono:-1e9});
-const ellaSuena=()=>!!marcha&&!marcha.baja&&performance.now()-marcha.sono<COLA;
+  baja:'',desde:0,seguidas:0,calienta:CALIENTA,descanso:0,sono:-1e9,mide:false,suelo:1,calla:0,tope:0,antes:0,voz:-1e9});
+const ellaSuena=()=>!!marcha&&!marcha.baja&&performance.now()>=marcha.calla&&performance.now()-marcha.sono<COLA;
 function vuelveVoz(){
   if(!marcha||!marcha.baja)return;
   marcha.baja='';
@@ -1037,13 +1050,27 @@ function oyeLaConversacion(){
   let sale=0, entra=0;
   try{sale=Number(sesion.getOutputVolume())||0;entra=Number(sesion.getInputVolume())||0}catch(e){}
   const ahora=performance.now();
-  if(!m.baja&&sale>SUENA){
+  if(sale>SUENA)m.mide=true;
+  if(m.mide)m.suelo=Math.min(m.suelo,sale);             // a cuánto baja cuando calla: todo esto cuenta con que sea a cero
+  m.tope=Math.max(sale,m.tope*.995);
+  const viva=sale>SUENA&&m.antes-sale<=CAE*m.tope&&sale>=APAGADA*m.tope;      // suena su voz, no su cola
+  m.antes=sale;
+  // Hay equipos donde la librería no consigue medir lo que suena y da siempre cero. Mientras
+  // no haya llegado ninguna medida en esta conversación, vale lo que la librería dice de quién habla.
+  if(!m.baja&&ahora>=m.calla&&(sale>SUENA||(!m.mide&&dicen))){
     if(ahora-m.sono>=COLA){m.calienta=CALIENTA;m.seguidas=0}      // frase nueva: se mide otra vez el fondo
     m.sono=ahora;
   }
-  const habla=ellaSuena();
-  // La boca y el aro, con el sonido de verdad: el suyo al hablar, el tuyo al escuchar.
-  AlphaCara.voz(Math.min(1,(habla?sale:entra)*2.6));
+  // La cara dice lo que pasa de verdad: habla mientras su voz está viva, y te atiende cuando
+  // calla o le bajas la voz.
+  const libre=!m.baja&&ahora>=m.calla;
+  if(libre&&m.mide&&viva)m.voz=ahora;
+  const habla=libre&&(m.mide?ahora-m.voz<SIGUE:dicen);      // sin medida de su sonido, lo que diga la librería
+  if(habla&&etapa!=='respondiendo')pon('respondiendo');
+  else if(!habla&&etapa==='respondiendo')pon('escuchando');
+  // La boca y el aro, con el sonido de verdad: el suyo al hablar (nada mientras se apaga), el
+  // tuyo al escuchar. Sin medida de su sonido, la boca lleva un compás.
+  AlphaCara.voz(habla?(m.mide?(viva?Math.min(1,sale*2.6):0):ritmo()):Math.min(1,entra*2.6));
   AlphaTablero.micro(Math.min(1,entra*2.6));
   if(m.baja){
     if(m.baja!=='mano'&&ahora-m.desde>BAJA_DURA){
@@ -1071,7 +1098,7 @@ function oyeLaConversacion(){
   }
 }
 function callaYa(){                 // el gesto de callarla, en cualquier modo
-  if(sesion)return (etapa==='respondiendo'||ellaSuena())&&bajaVoz('mano');
+  if(sesion)return (etapa==='respondiendo'||ellaSuena()||dicen)&&bajaVoz('mano');
   if(etapa!=='respondiendo')return false;
   calla();
   return true;
@@ -1149,7 +1176,7 @@ function cuelgaFluida(como){
   const estaba=viva||!!sesion;
   let cual='';
   try{cual=String(sesion&&sesion.getId&&sesion.getId()||'')}catch(e){}
-  viva=false;sesion=null;ultimoDicho=null;
+  viva=false;sesion=null;ultimoDicho=null;dicen=false;
   clearInterval(bocaReloj);bocaReloj=null;
   if(!estaba)return;
   pon('reposo');
@@ -1161,7 +1188,7 @@ function cuelgaFluida(como){
     empezoFluida=null;marcha=null;
     // Para no adivinar: por dónde fue, cuántas veces la cortaste y cuánto se oía el micrófono mientras hablaba.
     if(m)dame('fluida_apunta',{conversacion:cual,via:m.via,segundos,cortes:m.cortes,manos:m.manos,bajadas:m.bajadas,
-      falsas:m.falsas,fondo:dos(m.fondo),pico:dos(m.pico),vad:dos(m.vad)}).catch(()=>{});
+      falsas:m.falsas,fondo:dos(m.fondo),pico:dos(m.pico),vad:dos(m.vad),mide:m.mide,suelo:m.mide?dos(m.suelo):0}).catch(()=>{});
     cuentaFluida(cual,segundos);
   }
 }
@@ -1189,13 +1216,20 @@ async function conversaFluida(){
       workletPaths:{rawAudioProcessor:'/elevenlabs-entra.js',audioConcatProcessor:'/elevenlabs-sale.js'},
       onDisconnect:como=>cuelgaFluida(como),
       onError:dicho=>aviso('ElevenLabs: '+dicho,true),
-      onModeChange:({mode})=>{if(sesion)pon(mode==='speaking'?'respondiendo':'escuchando')},
+      onModeChange:({mode})=>{
+        dicen=mode==='speaking';
+        if(dicen&&marcha)marcha.calla=0;                // vuelve a hablar: lo de «recién cortada» se acabó
+        // Con su sonido medido manda el sonido (lo lleva el reloj de la conversación); sin él, esto.
+        if(sesion&&!(marcha&&(marcha.mide||marcha.baja)))pon(dicen?'respondiendo':'escuchando');
+      },
       // La cortó ElevenLabs: te oyó. Su voz vuelve a su sitio para lo siguiente que diga.
       onInterruption:()=>{
         if(!marcha)return;
         marcha.cortes++;
         if(marcha.baja&&marcha.baja!=='mano')fino.falsas=0;         // bajarle la voz sirvió
         vuelveVoz();
+        marcha.calla=performance.now()+CORTADA;dicen=false;         // la han cortado: ya no suena
+        if(etapa==='respondiendo')pon('escuchando');
       },
       // Lo que ElevenLabs cree que oye: si mientras ella suena oye una voz, se le baja la suya.
       onVadScore:v=>{
