@@ -33,6 +33,7 @@ class El{
   get firstElementChild(){return this.children[0]}
 }
 
+const CONSUMO={usados:17231,tope:100000,vuelve:1798761600,plan:'creator',de_mas:0,moneda:'usd'};
 const ESTADO={clave:true,paquete:true,modo:'local',modelo:'claude-opus-5-6',esfuerzo:'low',internet:true,ocupada:false,
   modelos:[{id:'claude-opus-5-6',nombre:'Opus'},{id:'claude-sonnet-5-6',nombre:'Sonnet'}],
   gasto:{usd:1.5,mes:'2026-12'},tecla:{puesta:true,dicha:'Ctrl + Alt + Espacio',porque:''},
@@ -57,7 +58,8 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
   const busca=(en,id)=>{for(const k of en.children){if(typeof k==='string')continue;if(k.id===id)return k;const d=busca(k,id);if(d)return d}return null};
   const llamadas=[], cara=[], relojes=[], dichoSistema=[];
-  const todas={estado:()=>({...ESTADO,...estado}),pulso:()=>({llamada:false,avisos:[]}),calla:()=>({}),...rutas};
+  const todas={estado:()=>({...ESTADO,...estado}),pulso:()=>({llamada:false,avisos:[]}),calla:()=>({}),
+    voz_consumo:()=>CONSUMO,...rutas};
   const caja={
     document:{getElementById:id=>ids[id]||busca(ids.hablado,id),createElement:tag=>new El(tag),body:new El('body')},
     location:{hash:llave},sessionStorage:{getItem:()=>'',setItem(){}},history:{replaceState(){}},
@@ -107,7 +109,7 @@ test('Al abrir enseña el modelo, el gasto y la tecla, y no pide la clave si ya 
   const v=await abre();
   assert.equal(v.ids.modelo.value,'claude-opus-5-6');
   assert.equal(v.ids.modelo.children.length,2);
-  assert.equal(v.ids.gasto.textContent,'1,50 $ este mes');
+  assert.equal(v.ids.gasto.textContent,'Claude 1,50 $ este mes');
   assert.equal(v.ids.estado.textContent,'en espera · Ctrl + Alt + Espacio');
   assert.equal(v.ids.aviso.hidden,true);
   assert.equal(v.ids.hablado.children.length,0);
@@ -201,7 +203,7 @@ test('Un turno escrito: se ve lo pedido, lo hecho y lo dicho, y suena cada frase
                                ['dice','Encantada, Gabriel. Dime.']]);
   assert.deepEqual(pedidas,[1,2]);
   assert.equal(v.caja.sonidos.length,2);
-  assert.equal(v.ids.gasto.textContent,'1,51 $ este mes');
+  assert.equal(v.ids.gasto.textContent,'Claude 1,51 $ este mes');
   assert.deepEqual(v.ver(),{etapa:'reposo',ocupada:false,viva:false,cerrada:false});
   assert.equal(v.ids.dicho.value,'');
 });
@@ -1421,4 +1423,142 @@ test('Fluida: si tampoco pasa por la otra vía, se dice y no se queda conectando
   assert.match(v.ids.aviso.textContent,/No he podido abrir la conversación con ElevenLabs: could not establish pc connection/);
   assert.equal(v.ver().viva,false);
   assert.equal(v.ids.estado.textContent,'en espera · Ctrl + Alt + Espacio');
+});
+
+// ───── Lo gastado en ElevenLabs ─────────────────────
+const consumoDe=caja=>caja.children.find(k=>k.className==='consumo');
+
+test('Arriba se ve lo gastado en ElevenLabs junto a lo de Claude; sin clave de ElevenLabs ni se pregunta',async()=>{
+  const v=await abre({},{estado:{voz_pro:CON_PRO}});
+  assert.equal(v.ids.gasto.textContent,'Claude 1,50 $ este mes');
+  assert.equal(v.ids.gastoVoz.hidden,false);
+  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs 17.231 de 100.000 créditos');
+  assert.match(v.ids.gastoVoz.title,/17\.231 de 100\.000 créditos en este periodo \(17 %\) · se renuevan el \d+ de [a-z]+ · plan creator\./);
+  assert.equal(v.ids.gastoVoz.classList.contains('cae'),false);
+  assert.deepEqual(v.llamo('voz_consumo')[0][1],{},'al abrir vale la cuenta guardada: no se fuerza otra petición a ElevenLabs');
+  const sin=await abre({},{estado:{voz_pro:SIN_PRO}});
+  assert.equal(sin.ids.gastoVoz.hidden,true);
+  assert.equal(sin.llamo('voz_consumo').length,0);
+});
+
+test('Cuando quedan pocos créditos de ElevenLabs se nota, y lo que pasa del plan se dice',async()=>{
+  const v=await abre({voz_consumo:()=>({...CONSUMO,usados:104000,de_mas:1.2})},{estado:{voz_pro:CON_PRO}});
+  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs 104.000 de 100.000 créditos');
+  assert.equal(v.ids.gastoVoz.classList.contains('cae'),true);
+  assert.match(v.ids.gastoVoz.title,/y 1,20 USD por encima del plan/);
+  // Un plan gratis sin fecha de renovación ni tope conocido no rompe la cuenta.
+  const raro=await abre({voz_consumo:()=>({usados:812,tope:0,vuelve:0,plan:'',de_mas:0,moneda:'usd'})},{estado:{voz_pro:CON_PRO}});
+  assert.equal(raro.ids.gastoVoz.textContent,'ElevenLabs 812 créditos');
+  assert.equal(raro.ids.gastoVoz.classList.contains('cae'),false);
+});
+
+test('Si la clave no deja ver el consumo, se dice por qué en vez de enseñar un cero, y no molesta con un aviso',async()=>{
+  const mal=Object.assign(Error('Tu clave de ElevenLabs no tiene permiso para ver el consumo (user_read).'),{codigo:'CLAVE_VOZ_PERMISO'});
+  const v=await abre({voz_consumo:()=>{throw mal},voz_voces:()=>({voces:VOCES_PRO})},{estado:{voz_pro:CON_PRO}});
+  assert.equal(v.ids.gastoVoz.hidden,false);
+  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs: sin dato');
+  assert.match(v.ids.gastoVoz.title,/user_read/);
+  assert.equal(v.ids.aviso.hidden,true,'no ver el consumo no impide nada: no es para un aviso');
+  v.ids.voz.onclick();
+  await espera();
+  assert.match(consumoDe(v.ids.hablado.children[0]).textContent,/^No puedo ver lo que llevas gastado: .*user_read/);
+});
+
+test('En la caja de la voz se lee la cuenta entera de ElevenLabs',async()=>{
+  const v=await abre({voz_voces:()=>({voces:VOCES_PRO})},{estado:{voz_pro:CON_PRO}});
+  v.ids.voz.onclick();
+  await espera();
+  assert.match(consumoDe(v.ids.hablado.children[0]).textContent,
+    /^Llevas gastados 17\.231 de 100\.000 créditos en este periodo \(17 %\) · se renuevan el \d+ de [a-z]+ · plan creator\.$/);
+});
+
+test('Después de hablar con la voz profesional, la cuenta de ElevenLabs se pone al día',async()=>{
+  let usados=17231;
+  const v=await abre({voz_consumo:()=>({...CONSUMO,usados}),
+    turno:()=>[{t:'texto',d:'Hecho.'},{t:'voz',n:1},FIN],voz:()=>wav()},{estado:{voz_pro:CON_PRO}});
+  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs 17.231 de 100.000 créditos');
+  usados=17237;
+  await v.escribe('hazlo');
+  await espera();
+  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs 17.237 de 100.000 créditos');
+  // Sin voz profesional en uso, un turno no gasta en ElevenLabs: no se pregunta.
+  const otra=await abre({turno:()=>[{t:'texto',d:'Hecho.'},FIN]},{estado:{voz_pro:{...CON_PRO,activa:false,voz:''}}});
+  const antes=otra.llamo('voz_consumo').length;
+  await otra.escribe('hazlo');
+  await espera();
+  assert.equal(otra.llamo('voz_consumo').length,antes);
+});
+
+// Los segundos de espera, en un momento; y un reloj que la prueba mueve.
+const deprisa=(a,reloj)=>c=>{
+  c.ElevenLabsAgents=a.lib;
+  const real=c.setTimeout;
+  c.setTimeout=(fn,ms)=>real(fn,ms>=1000?1:ms);
+  c.performance={now:()=>reloj.t};
+};
+const conId=(a,id)=>{
+  const real=a.lib.Conversation.startSession;
+  a.lib.Conversation.startSession=async o=>{const s=await real(o);s.getId=()=>id;return s};
+  return a;
+};
+
+test('Fluida: al colgar dice lo que duró y lo que costó, tal como lo cuenta ElevenLabs, y pone la cuenta al día',async()=>{
+  const reloj={t:1000}, a=conId(agentes(),'conv_0701makew42ce1aadrb68dd8968j'), pedidas=[];
+  let veces=0;
+  const v=await abre({fluida_pase:()=>PASE,
+    // Recién colgada aún no está apuntada: se vuelve a preguntar.
+    fluida_cuenta:c=>{pedidas.push(c.conversacion);return ++veces<3?{lista:false,segundos:0,creditos:null,usd:null}
+      :{lista:true,segundos:66,creditos:1412,usd:0.0931}},
+    voz_consumo:c=>({...CONSUMO,usados:c.fresco?18643:17231})},{estado:FLUIDA,prepara:deprisa(a,reloj)});
+  v.ids.mic.onclick();
+  await espera();
+  reloj.t+=64000;                                      // lo que mide la ventana; manda lo que diga ElevenLabs
+  v.ids.mic.onclick();
+  await espera(60);
+  assert.deepEqual(pedidas,Array(3).fill('conv_0701makew42ce1aadrb68dd8968j'));
+  assert.deepEqual(v.lineas().at(-1),['hace','conversación de 1 min 06 s · 1.412 créditos de ElevenLabs (0,09 $)']);
+  assert.deepEqual(v.llamo('voz_consumo').at(-1)[1],{fresco:true},'al colgar se pide la cuenta de verdad, no la guardada');
+  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs 18.643 de 100.000 créditos');
+  assert.equal(v.ver().viva,false);
+});
+
+test('Fluida: si ElevenLabs no llega a decir lo que costó, se dice lo que duró y que falta el coste',async()=>{
+  const reloj={t:0}, a=conId(agentes(),'conv_abc12345');
+  const v=await abre({fluida_pase:()=>PASE,fluida_cuenta:()=>({lista:false,segundos:0,creditos:null,usd:null})},
+    {estado:FLUIDA,prepara:deprisa(a,reloj)});
+  v.ids.mic.onclick();
+  await espera();
+  reloj.t+=42000;
+  v.ids.mic.onclick();
+  await espera(60);
+  assert.equal(v.llamo('fluida_cuenta').length,4,'no se pregunta para siempre');
+  assert.deepEqual(v.lineas().at(-1),['hace','conversación de 42 s · ElevenLabs aún no ha dicho lo que costó']);
+});
+
+test('Fluida: si la cuenta falla o no hay identificador que preguntar, queda la duración y nada se cuelga',async()=>{
+  const reloj={t:0}, a=conId(agentes(),'conv_abc12345');
+  const mal=Object.assign(Error('A tu clave de ElevenLabs le falta un permiso para esto.'),{codigo:'CLAVE_VOZ_PERMISO'});
+  const v=await abre({fluida_pase:()=>PASE,fluida_cuenta:()=>{throw mal}},{estado:FLUIDA,prepara:deprisa(a,reloj)});
+  v.ids.mic.onclick();
+  await espera();
+  reloj.t+=125000;
+  v.ids.mic.onclick();
+  await espera(60);
+  assert.equal(v.llamo('fluida_cuenta').length,1,'un fallo no se reintenta cuatro veces');
+  assert.deepEqual(v.lineas().at(-1),['hace','conversación de 2 min 05 s · ElevenLabs aún no ha dicho lo que costó']);
+  assert.equal(v.ids.aviso.hidden,true);
+  // Con un identificador que no es de conversación (la sala, antes de conectar del todo) no se pregunta.
+  const b=conId(agentes(),'room_1798000000000');
+  const w=await abre({fluida_pase:()=>PASE},{estado:FLUIDA,prepara:deprisa(b,reloj)});
+  w.ids.mic.onclick();
+  await espera();
+  reloj.t+=120000;
+  w.ids.mic.onclick();
+  await espera(60);
+  assert.equal(w.llamo('fluida_cuenta').length,0);
+  assert.deepEqual(w.lineas().at(-1),['hace','conversación de 2 min · ElevenLabs aún no ha dicho lo que costó']);
+  // Y se puede volver a abrir.
+  w.ids.mic.onclick();
+  await espera();
+  assert.equal(w.ver().viva,true);
 });

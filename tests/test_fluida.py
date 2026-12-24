@@ -32,6 +32,7 @@ class Eleven:
         self.voces_malas = set()         # modelos de voz que esta cuenta no admite
         self.sin_ajustes = False         # rechaza los ajustes finos (turnos, ritmo)
         self.firmada = ""                # otra direccion firmada que la de costumbre
+        self.conversaciones = {}         # id -> lo que ElevenLabs cuenta de ella
         yo = self
 
         class Atiende(BaseHTTPRequestHandler):
@@ -89,6 +90,11 @@ class Eleven:
                             return self._sale(404, {"detail": {"status": "agent_not_found", "message": "Agent not found"}})
                     yo.agentes[cual] = cuerpo
                     return self._sale(200, {"agent_id": cual})
+                if ruta.startswith("/v1/convai/conversations/") and self.command == "GET":
+                    cual = ruta.rsplit("/", 1)[1]
+                    if cual not in yo.conversaciones:
+                        return self._sale(404, {"detail": {"status": "not_found", "message": "Conversation not found"}})
+                    return self._sale(200, yo.conversaciones[cual])
                 if ruta == "/v1/convai/conversation/token" and self.command == "GET":
                     cual = (consulta.get("agent_id") or [""])[0]
                     if cual not in yo.agentes:
@@ -380,6 +386,54 @@ class ManosTests(Caso):
                 self.assertTrue(campo["description"], nombre)
 
 
+# Con la forma de la referencia oficial (GET /v1/convai/conversations/{id}), recortada.
+def conversacion(estado="done", **datos):
+    return {"agent_id": "agent_1", "conversation_id": "conv_0701makew42ce1aadrb68dd8968j", "status": estado,
+            "transcript": [], "has_audio": True,
+            "metadata": {"start_time_unix_secs": 1798000000, "call_duration_secs": 66, "cost": 412, "cost_fiat": 0.0931,
+                         "termination_reason": "", "charging": {"tier": "free", "llm_charge": 12, "call_charge": 400,
+                                                                "free_minutes_consumed": 1.1}, **datos}}
+
+
+class CuentaTests(Caso):
+    CUAL = "conv_0701makew42ce1aadrb68dd8968j"
+
+    def test_it_says_how_long_a_conversation_lasted_and_what_elevenlabs_charged(self):
+        self.eleven.conversaciones[self.CUAL] = conversacion()
+        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": True, "segundos": 66, "creditos": 412, "usd": 0.0931})
+        self.assertEqual(self.eleven.hechas(), [("GET", "/v1/convai/conversations/" + self.CUAL)])
+
+    def test_just_after_hanging_up_it_is_not_ready_and_says_so_instead_of_zero(self):
+        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": False, "segundos": 0, "creditos": None, "usd": None})
+        self.eleven.conversaciones[self.CUAL] = conversacion("processing", cost=None, cost_fiat=None, call_duration_secs=66)
+        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": False, "segundos": 66, "creditos": None, "usd": None})
+
+    def test_a_conversation_without_a_price_yet_gives_the_time_and_no_made_up_cost(self):
+        hecha = conversacion()
+        del hecha["metadata"]["cost"], hecha["metadata"]["cost_fiat"]
+        self.eleven.conversaciones[self.CUAL] = hecha
+        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": True, "segundos": 66, "creditos": None, "usd": None})
+        self.eleven.conversaciones[self.CUAL] = {"status": "failed", "metadata": "raro"}
+        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": True, "segundos": 0, "creditos": None, "usd": None})
+
+    def test_only_a_conversation_id_goes_into_the_address(self):
+        for malo in ("", None, "agent_1", "conv_1/../../agents", "conv_abc?x=1", "../v1/user", "conv_" + "a" * 200):
+            with self.assertRaises(Fallo, msg=malo) as visto:
+                fluida.cuenta(malo)
+            self.assertEqual(visto.exception.code, "FLUIDA_CUAL")
+        self.assertEqual(self.eleven.hechas(), [])
+
+    def test_without_permission_or_without_a_key_it_is_said(self):
+        self.eleven.sin_permiso = True
+        with self.assertRaises(Fallo) as visto:
+            fluida.cuenta(self.CUAL)
+        self.assertEqual(visto.exception.code, "CLAVE_VOZ_PERMISO")
+        lugar.CLAVE_VOZ.unlink()
+        with self.assertRaises(Fallo) as visto:
+            fluida.cuenta(self.CUAL)
+        self.assertEqual(visto.exception.code, "FLUIDA_SIN_CLAVE")
+
+
 class PuertaTests(CasoServidor):
     def setUp(self):
         super().setUp()
@@ -410,6 +464,14 @@ class PuertaTests(CasoServidor):
         self.assertEqual(json.loads(crudo)["fluida"]["cerebro"], "claude-opus-5-5")
         self.assertEqual(self.pide("/api/fluida_cerebro", {"cerebro": "otro"})[0], 400)
         self.assertEqual(self.pide("/api/fluida_decide", {"n": 99, "si": True})[0], 404)
+
+    def test_the_window_can_ask_what_a_conversation_cost(self):
+        self.eleven.conversaciones["conv_abc12345"] = conversacion()
+        codigo, _, crudo = self.pide("/api/fluida_cuenta", {"conversacion": "conv_abc12345"})
+        self.assertEqual(codigo, 200, crudo)
+        self.assertEqual(json.loads(crudo), {"lista": True, "segundos": 66, "creditos": 412, "usd": 0.0931})
+        self.assertEqual(self.pide("/api/fluida_cuenta", {"conversacion": "room_1"})[0], 400)
+        self.assertNotIn(BUENA, crudo.decode())
 
     def test_the_hands_need_the_key_of_the_window_like_everything_else(self):
         self.assertEqual(self.pide("/api/fluida_mano", {"nombre": "recordar", "args": {"dato": "x"}}, llave=False)[0], 403)

@@ -248,8 +248,43 @@ function pintaEstado(){
   else if(estado.instalando&&estado.instalando.error)aviso(estado.instalando.error+REINTENTA,true);
   else if(!estado.oido.listo)aviso('Para hablarme falta instalar el oído: de momento puedes escribirme. Cierra ALPHA y ejecuta PREPARAR_VOZ.cmd: reconoce este PC e instala lo que le va bien.');
   lecturas();
+  consumoVoz();
 }
-const gasto=usd=>{$('gasto').textContent=(usd||0).toFixed(2).replace('.',',')+' $ este mes'};
+const gasto=usd=>{$('gasto').textContent='Claude '+(usd||0).toFixed(2).replace('.',',')+' $ este mes'};
+
+// ───── Lo gastado en ElevenLabs ─────────────────────
+// La cuenta la lleva ElevenLabs y va en créditos, no en dinero: de la misma bolsa
+// salen la voz profesional y la conversación fluida. Aquí se enseña tal cual la da.
+const miles=n=>String(Math.round(n||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+const dura=s=>s<60?s+' s':Math.floor(s/60)+' min'+(s%60?' '+String(s%60).padStart(2,'0')+' s':'');
+function consumoDicho(c){
+  const partes=[miles(c.usados)+(c.tope?' de '+miles(c.tope):'')+' créditos en este periodo'
+    +(c.tope?' ('+Math.round(100*c.usados/c.tope)+' %)':'')];
+  if(c.vuelve)partes.push('se renuevan el '+new Date(c.vuelve*1000).toLocaleDateString('es-ES',{day:'numeric',month:'long'}));
+  if(c.plan)partes.push('plan '+c.plan);
+  if(c.de_mas)partes.push('y '+c.de_mas.toFixed(2).replace('.',',')+' '+(c.moneda||'usd').toUpperCase()+' por encima del plan');
+  return partes.join(' · ');
+}
+let consumoVisto=null, consumoFallo='';
+async function consumoVoz(fresco){
+  const sitio=$('gastoVoz');
+  if(!(estado&&estado.voz_pro&&estado.voz_pro.clave)){sitio.hidden=true;consumoVisto=null;consumoFallo='';return null}
+  try{
+    const c=await dame('voz_consumo',fresco?{fresco:true}:{});
+    consumoVisto=c;consumoFallo='';
+    sitio.textContent='ElevenLabs '+miles(c.usados)+(c.tope?' de '+miles(c.tope):'')+' créditos';
+    sitio.title='Lo que ElevenLabs cuenta que llevas gastado: '+consumoDicho(c)+'. De ahí salen la voz profesional y la conversación fluida.';
+    // Cuando queda poco se nota antes de que se corte a media frase.
+    sitio.classList.toggle('cae',c.tope>0&&c.usados>=c.tope*.9);
+  }catch(e){
+    consumoVisto=null;consumoFallo=(e&&e.message)||String(e);
+    sitio.textContent='ElevenLabs: sin dato';
+    sitio.title=consumoFallo;
+    sitio.classList.toggle('cae',false);
+  }
+  sitio.hidden=false;
+  return consumoVisto;
+}
 
 // ───── Lo que ALPHA se instala sola ─────────────────────
 // Al abrirse en un PC nuevo instala el oído sin que nadie abra nada. Aquí se ve
@@ -586,7 +621,13 @@ function vozPro(caja){
     try{estado=await dame('voz_quita');vocesPro=null;avisado='';aviso();pintaEstado();pideModo()}
     catch(e){fallo(e)}
   };
-  caja.append(lista,prueba,quita);
+  const cuenta=document.createElement('p');
+  cuenta.className='consumo';
+  cuenta.textContent='Mirando lo que llevas gastado…';
+  consumoVoz().then(c=>{
+    cuenta.textContent=c?'Llevas gastados '+consumoDicho(c)+'.':'No puedo ver lo que llevas gastado: '+consumoFallo;
+  });
+  caja.append(lista,prueba,quita,cuenta);
 }
 
 // ───── La voz de ALPHA ─────────────────────
@@ -794,7 +835,7 @@ function pasa(ev){
       // Claude no acepta la clave guardada: se pide otra aquí mismo.
       if(ev.codigo==='CLAVE_MALA')pideLlave('Claude no acepta la clave guardada.');
       break;
-    case 'fin': if(typeof ev.mes==='number')gasto(ev.mes); tiempos(ev); break;
+    case 'fin': if(typeof ev.mes==='number')gasto(ev.mes); tiempos(ev); if(proActiva())consumoVoz(); break;
   }
 }
 function permiso(ev,alDecidir){
@@ -978,8 +1019,32 @@ function falloFluido(e){
   // La clave no vale o le falta permiso para Agents: se enseña dónde ponerla.
   if(e&&/^(CLAVE_VOZ|FLUIDA_SIN_CLAVE)/.test(e.codigo||''))pideModo();
 }
+// ElevenLabs tarda unos segundos en apuntar una conversación recién colgada: se le
+// pregunta unas pocas veces y, si no llega, se dice al menos lo que duró.
+const CUENTA_ESPERAS=[2000,4000,8000,14000];
+async function cuentaFluida(cual,segundos){
+  let dicha=null;
+  if(/^conv_[A-Za-z0-9]+$/.test(cual||''))for(const espera of CUENTA_ESPERAS){
+    await new Promise(r=>setTimeout(r,espera));
+    if(cerrada)return;
+    try{
+      const c=await dame('fluida_cuenta',{conversacion:cual});
+      if(c.lista){dicha=c;break}
+    }catch(e){break}
+  }
+  if(cerrada)return;
+  const duro=dicha&&dicha.segundos?dicha.segundos:segundos;
+  if(duro>0||dicha)di('conversación de '+dura(duro)
+    +(dicha&&dicha.creditos!=null?' · '+miles(dicha.creditos)+' créditos de ElevenLabs':'')
+    +(dicha&&dicha.usd?' ('+dicha.usd.toFixed(2).replace('.',',')+' $)':'')
+    +(dicha?'':' · ElevenLabs aún no ha dicho lo que costó'),'hace');
+  consumoVoz(true);
+}
+let empezoFluida=null;
 function cuelgaFluida(como){
   const estaba=viva||!!sesion;
+  let cual='';
+  try{cual=String(sesion&&sesion.getId&&sesion.getId()||'')}catch(e){}
   viva=false;sesion=null;ultimoDicho=null;
   clearInterval(bocaReloj);bocaReloj=null;
   if(!estaba)return;
@@ -987,6 +1052,11 @@ function cuelgaFluida(como){
   if(como&&como.reason==='error')aviso('La conversación se ha cortado: '+(como.message||'se perdió la conexión')+'. Pulsa el micrófono para seguir.',true);
   else if(como&&como.reason==='agent')di('conversación cerrada · pulsa el micrófono para seguir','hace');
   dame('estado').then(e=>{estado=e;lecturas()}).catch(()=>{});
+  if(empezoFluida!==null){
+    const segundos=Math.round((performance.now()-empezoFluida)/1000);
+    empezoFluida=null;
+    cuentaFluida(cual,segundos);
+  }
 }
 async function conversaFluida(){
   if(viva||abriendo||cerrada)return;
@@ -1038,7 +1108,7 @@ async function conversaFluida(){
       di('por esta red no pasa la conexión directa: sigo por la otra vía','hace');
     }
     if(cerrada){try{abierta.endSession()}catch(e){}return}
-    sesion=abierta;viva=true;
+    sesion=abierta;viva=true;empezoFluida=performance.now();
     if(dado.nota){try{sesion.sendContextualUpdate(dado.nota)}catch(e){}}
     pon('escuchando');
     // La boca y el aro se mueven con el sonido de verdad: el suyo al hablar, el tuyo al escuchar.

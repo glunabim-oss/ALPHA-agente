@@ -9,10 +9,12 @@ La peticion sigue la referencia oficial (elevenlabs.io/docs/api-reference):
   POST /v1/text-to-speech/{voice_id}?output_format=...   cabecera xi-api-key
   GET  /v2/voices      las voces de la cuenta
   GET  /v1/models      los modelos que la cuenta puede usar
+  GET  /v1/user/subscription   lo gastado en este periodo y el tope del plan
 """
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -30,6 +32,8 @@ INTENTOS = 2                     # fallos seguidos antes de dejar de insistir en
 MUESTRA = "Hola. Así sueno con esta voz. ¿Te gusta?"
 
 ESTADO = {"porque": "", "fallos": 0}
+FRESCO = 45                      # segundos que vale la cuenta ya pedida: no se pregunta a cada frase
+CUENTA = {"cuando": 0.0, "dato": None, "vetada": False}
 
 
 # ───── La clave ───────────────────────────────────────────────────────────
@@ -216,10 +220,12 @@ def guarda_clave(valor: str) -> dict:
     elegida = next((v for v in lista if v["id"] == antes.get("voz")), lista[0])
     lugar.ajusta(voz_pro={"voz": elegida["id"], "nombre": elegida["nombre"], "modelo": _modelo(valor)})
     ESTADO.update(porque="", fallos=0)
+    CUENTA.update(cuando=0.0, dato=None, vetada=False)   # otra clave puede ser otra cuenta
     return {"voces": lista}
 
 
 def quita_clave() -> dict:
+    CUENTA.update(cuando=0.0, dato=None, vetada=False)
     try:
         lugar.CLAVE_VOZ.unlink()
     except FileNotFoundError:
@@ -245,6 +251,58 @@ def elige(voz_id: str) -> dict:
 
 def activa() -> bool:
     return hay_clave() and bool(_ajustes().get("voz"))
+
+
+# ───── Lo gastado ─────────────────────────────────────────────────────
+
+def _entero(valor) -> int:
+    try:
+        return max(0, int(valor))
+    except (TypeError, ValueError):
+        return 0
+
+
+def consumo(fresco: bool = False) -> dict:
+    """Lo gastado en la cuenta de ElevenLabs en este periodo, tal como lo cuenta ElevenLabs.
+
+    Son creditos, no dinero: la voz profesional y la conversacion fluida gastan de
+    la misma bolsa. `fresco` salta la cuenta guardada (al colgar una conversacion).
+    """
+    clave = _clave()
+    if not clave:
+        raise Fallo("No hay clave de ElevenLabs puesta.", "VOZ_SIN_CLAVE", 409)
+    sin_permiso = Fallo("Tu clave de ElevenLabs no tiene permiso para ver el consumo (user_read). En "
+                        "elevenlabs.io, en Developers, API Keys, edita la clave y dale acceso a todo, "
+                        "o añade el de lectura de usuario.", "CLAVE_VOZ_PERMISO", 403)
+    if not fresco and time.monotonic() - CUENTA["cuando"] < FRESCO:
+        if CUENTA["dato"] is not None:
+            return CUENTA["dato"]
+        if CUENTA["vetada"]:                       # no va a cambiar sola: no se insiste a cada frase
+            raise sin_permiso
+    try:
+        crudo = _pide("GET", "/v1/user/subscription", clave)
+    except Fallo as exc:
+        if exc.code == "CLAVE_VOZ_PERMISO":
+            CUENTA.update(cuando=time.monotonic(), dato=None, vetada=True)
+            raise sin_permiso from None
+        raise
+    try:
+        dato = json.loads(crudo.decode("utf-8", "replace"))
+    except ValueError:
+        dato = None
+    if not isinstance(dato, dict) or "character_count" not in dato:
+        raise Fallo("ElevenLabs ha contestado algo que no entiendo al pedir el consumo.", "VOZ_RARA", 502)
+    de_mas = dato.get("current_overage") if isinstance(dato.get("current_overage"), dict) else {}
+    try:
+        extra = max(0.0, float(de_mas.get("amount") or 0))
+    except (TypeError, ValueError):
+        extra = 0.0
+    cuenta = {"usados": _entero(dato.get("character_count")), "tope": _entero(dato.get("character_limit")),
+              "vuelve": _entero(dato.get("next_character_count_reset_unix")),
+              "plan": str(dato.get("tier") or "")[:40],
+              "de_mas": round(extra, 2), "moneda": str(dato.get("currency") or "usd")[:8]}
+    CUENTA.update(cuando=time.monotonic(), dato=cuenta, vetada=False)
+    return cuenta
 
 
 def _frase(texto: str, voz_id: str, modelo: str, clave: str) -> bytes:

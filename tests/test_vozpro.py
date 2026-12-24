@@ -30,6 +30,13 @@ VOCES = [
 MODELOS = [{"model_id": m, "can_do_text_to_speech": True} for m in
            ("eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_v4", "eleven_v4_turbo")] + \
           [{"model_id": "eleven_voice_changer_v2", "can_do_text_to_speech": False}]
+# Con la forma de la referencia oficial (GET /v1/user/subscription), y campos que ALPHA no usa.
+CUENTA = {"tier": "creator", "character_count": 17231, "character_limit": 100000, "status": "active",
+          "next_character_count_reset_unix": 1798761600, "currency": "usd", "billing_period": "monthly_period",
+          "max_credit_limit_extension": 0, "can_extend_character_limit": True, "voice_limit": 30,
+          "current_overage": {"amount": "0", "currency": "usd"}, "open_invoices": [], "has_open_invoices": False}
+SIN_VER = {"detail": {"status": "missing_permissions",
+                      "message": "The API key you used is missing the permission user_read to execute this operation."}}
 
 
 class Eleven:
@@ -37,6 +44,7 @@ class Eleven:
 
     def __init__(self):
         self.vistas, self.modelos, self.falla, self.tarda = [], MODELOS, None, 0
+        self.cuenta = (200, dict(CUENTA))
         yo = self
 
         class Atiende(BaseHTTPRequestHandler):
@@ -64,6 +72,8 @@ class Eleven:
                     return self._sale(200, {"voices": VOCES, "has_more": False})
                 if trozos.path == "/v1/models":
                     return self._sale(200, yo.modelos)
+                if trozos.path == "/v1/user/subscription":
+                    return self._sale(*yo.cuenta)
                 if trozos.path.startswith("/v1/text-to-speech/"):
                     time.sleep(yo.tarda)
                     if yo.falla:
@@ -90,7 +100,8 @@ def con_eleven(caso):
     caso.addCleanup(eleven.cierra)
     for parche in (mock.patch.object(vozpro, "BASE", eleven.base),
                    mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}),
-                   mock.patch.dict(vozpro.ESTADO, {"porque": "", "fallos": 0})):
+                   mock.patch.dict(vozpro.ESTADO, {"porque": "", "fallos": 0}),
+                   mock.patch.dict(vozpro.CUENTA, {"cuando": 0.0, "dato": None, "vetada": False})):
         parche.start()
         caso.addCleanup(parche.stop)
     return eleven
@@ -242,6 +253,86 @@ class DecirTests(Caso):
         self.assertEqual((vista["ruta"], vista["cuerpo"]["text"]), ("/v1/text-to-speech/v-hombre", vozpro.MUESTRA))
 
 
+class ConsumoTests(Caso):
+    def setUp(self):
+        super().setUp()
+        vozpro.guarda_clave(BUENA)
+        self.eleven.vistas.clear()
+
+    def pedidas(self):
+        return [v for v in self.eleven.vistas if v["ruta"] == "/v1/user/subscription"]
+
+    def test_it_says_what_elevenlabs_counts_credits_used_the_limit_and_when_they_come_back(self):
+        self.assertEqual(vozpro.consumo(), {"usados": 17231, "tope": 100000, "vuelve": 1798761600,
+                                            "plan": "creator", "de_mas": 0.0, "moneda": "usd"})
+        (una,) = self.pedidas()
+        self.assertEqual((una["metodo"], una["clave"], una["cuerpo"]), ("GET", BUENA, None))
+
+    def test_it_is_not_asked_again_at_every_phrase_only_when_it_matters(self):
+        vozpro.consumo()
+        self.eleven.cuenta = (200, {**CUENTA, "character_count": 17500})
+        self.assertEqual(vozpro.consumo()["usados"], 17231)          # la guardada: aun vale
+        self.assertEqual(len(self.pedidas()), 1)
+        self.assertEqual(vozpro.consumo(fresco=True)["usados"], 17500)   # al colgar se pide de verdad
+        self.assertEqual(len(self.pedidas()), 2)
+        with mock.patch.object(vozpro, "FRESCO", 0):
+            vozpro.consumo()
+        self.assertEqual(len(self.pedidas()), 3)
+
+    def test_a_key_that_may_not_see_the_usage_says_which_permission_is_missing(self):
+        self.eleven.cuenta = (401, SIN_VER)
+        with self.assertRaises(Fallo) as visto:
+            vozpro.consumo()
+        self.assertEqual(visto.exception.code, "CLAVE_VOZ_PERMISO")
+        self.assertIn("user_read", str(visto.exception))
+        self.assertIn("API Keys", str(visto.exception))
+        self.assertNotIn(BUENA, str(visto.exception))
+        # No va a cambiar sola: no se insiste a cada frase, pero al arreglarla se ve en cuanto se pide de verdad.
+        with self.assertRaises(Fallo):
+            vozpro.consumo()
+        self.assertEqual(len(self.pedidas()), 1)
+        self.eleven.cuenta = (200, dict(CUENTA))
+        self.assertEqual(vozpro.consumo(fresco=True)["usados"], 17231)
+        self.assertEqual(vozpro.consumo()["usados"], 17231)
+
+    def test_a_failure_is_not_remembered_as_a_figure(self):
+        self.eleven.cuenta = (500, {"detail": "boom"})
+        with self.assertRaises(Fallo):
+            vozpro.consumo()
+        self.eleven.cuenta = (200, dict(CUENTA))
+        self.assertEqual(vozpro.consumo()["usados"], 17231)
+
+    def test_an_answer_that_is_not_the_account_is_an_error_not_a_zero(self):
+        self.eleven.cuenta = (200, {"hola": 1})
+        with self.assertRaises(Fallo) as visto:
+            vozpro.consumo()
+        self.assertEqual(visto.exception.code, "VOZ_RARA")
+
+    def test_a_free_plan_without_renewal_date_and_odd_values_does_not_break(self):
+        self.eleven.cuenta = (200, {"tier": "free", "character_count": "812", "character_limit": 10000,
+                                    "next_character_count_reset_unix": None, "current_overage": None, "currency": None})
+        self.assertEqual(vozpro.consumo(), {"usados": 812, "tope": 10000, "vuelve": 0, "plan": "free",
+                                            "de_mas": 0.0, "moneda": "usd"})
+
+    def test_what_is_owed_beyond_the_plan_is_told(self):
+        self.eleven.cuenta = (200, {**CUENTA, "character_count": 104000, "current_overage": {"amount": "1.2"}})
+        dicho = vozpro.consumo()
+        self.assertEqual((dicho["usados"], dicho["tope"], dicho["de_mas"]), (104000, 100000, 1.2))
+
+    def test_without_a_key_nothing_is_asked(self):
+        vozpro.quita_clave()
+        with self.assertRaises(Fallo) as visto:
+            vozpro.consumo()
+        self.assertEqual(visto.exception.code, "VOZ_SIN_CLAVE")
+        self.assertEqual(self.pedidas(), [])
+
+    def test_another_key_or_no_key_forgets_the_figure_of_the_old_account(self):
+        vozpro.consumo()
+        self.eleven.cuenta = (200, {**CUENTA, "character_count": 5})
+        vozpro.guarda_clave(BUENA)
+        self.assertEqual(vozpro.consumo()["usados"], 5)
+
+
 class ComprobarTests(Caso):
     def test_without_a_key_it_is_optional_not_a_failure(self):
         from nucleo import comprobar
@@ -280,6 +371,18 @@ class EnElServidorTests(CasoServidor):
         self.assertEqual(len(dicho["voces"]), 4)
         self.assertNotIn(BUENA.encode(), crudo)
         self.assertNotIn(BUENA.encode(), self.pide("/api/estado")[2])
+
+    def test_the_usage_comes_through_the_door_without_the_key(self):
+        self.abre()
+        self.assertEqual(self.pide("/api/voz_consumo")[0], 409)          # sin clave no hay cuenta que dar
+        self.pide("/api/voz_clave", {"clave": BUENA})
+        codigo, _, crudo = self.pide("/api/voz_consumo", {"fresco": True})
+        self.assertEqual(codigo, 200, crudo)
+        self.assertEqual(json.loads(crudo)["usados"], 17231)
+        self.assertNotIn(BUENA.encode(), crudo)
+        self.eleven.cuenta = (401, SIN_VER)
+        codigo, _, crudo = self.pide("/api/voz_consumo", {"fresco": True})
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (403, "CLAVE_VOZ_PERMISO"))
 
     def test_a_bad_key_comes_back_as_an_error_the_window_can_show(self):
         self.abre()

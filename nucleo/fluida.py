@@ -24,11 +24,13 @@ Referencia oficial (elevenlabs.io/docs/eleven-agents/api-reference):
   PATCH /v1/convai/agents/{id}              lo cambia
   GET   /v1/convai/conversation/token       el pase de una conversacion (WebRTC)
   GET   /v1/convai/conversation/get-signed-url   lo mismo, para la via WebSocket
+  GET   /v1/convai/conversations/{id}       lo que duro y costo una conversacion
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 import urllib.parse
 
@@ -411,6 +413,40 @@ def usa(agente, nombre, args) -> dict:
         detalle = mano.detalle(args) if mano.detalle else str(args.get("orden") or "")
         return {"ok": True, "ve": ve, "dice": PIDE_PERMISO, "permiso": _NUMERO[0], "detalle": detalle[:2000]}
     return _hace(mano, args, ve)
+
+
+CONVERSACION = re.compile(r"conv_[A-Za-z0-9]{6,80}")
+
+
+def cuenta(cual) -> dict:
+    """Lo que ha durado y costado una conversacion, segun ElevenLabs.
+
+    Al colgar tarda unos segundos en estar apuntado: mientras, `lista` es falso y
+    la ventana vuelve a preguntar. Los creditos salen de la misma bolsa que la voz.
+    """
+    cual = str(cual or "")
+    if not CONVERSACION.fullmatch(cual):
+        raise Fallo("Esa conversacion no se reconoce.", "FLUIDA_CUAL", 400)
+    pendiente = {"lista": False, "segundos": 0, "creditos": None, "usd": None}
+    try:
+        dato = _llama("GET", "/v1/convai/conversations/" + cual)
+    except Fallo as exc:
+        if exc.code == "VOZ_FALTA":                # recien colgada: aun no figura
+            return pendiente
+        raise
+    datos = dato.get("metadata") if isinstance(dato.get("metadata"), dict) else {}
+
+    def numero(valor, tipo):
+        try:
+            return max(tipo(0), tipo(valor)) if valor is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    usd = numero(datos.get("cost_fiat"), float)
+    return {"lista": str(dato.get("status") or "") in ("done", "failed"),
+            "segundos": numero(datos.get("call_duration_secs"), int) or 0,
+            "creditos": numero(datos.get("cost"), int),
+            "usd": round(usd, 4) if usd is not None else None}
 
 
 def decide(numero, si: bool) -> dict:

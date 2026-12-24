@@ -152,11 +152,17 @@ flecha. Si no quieres que algo salga, no se lo pidas con eso delante.
 CUÁNTO CUESTA
 -------------
 Se paga por uso, de tu saldo de Claude. Arriba a la derecha se ve lo que ALPHA
-calcula que llevas gastado en el mes; la cifra buena es la de la Consola de
-Claude. Arriba puedes cambiar de modelo: Opus es el más capaz, Sonnet cuesta
-la mitad y Haiku muy poco.
-La conversación fluida va aparte: la cobra ElevenLabs, por minuto, en tu
-cuenta de ElevenLabs. ALPHA no puede calcular ese gasto: se ve en su web.
+calcula que llevas gastado en Claude en el mes; la cifra buena es la de la
+Consola de Claude. Arriba puedes cambiar de modelo: Opus es el más capaz,
+Sonnet cuesta la mitad y Haiku muy poco.
+La voz profesional y la conversación fluida van aparte: las cobra ElevenLabs,
+en tu cuenta de ElevenLabs. Si has puesto tu clave de ElevenLabs, al lado de
+lo de Claude se ve lo que llevas gastado allí: los créditos usados y los que
+da tu plan, tal como los cuenta ElevenLabs (cambia de color cuando queda
+poco). Con el botón "voz" se lee además cuándo se renuevan. Al colgar una
+conversación fluida, ALPHA escribe lo que duró y los créditos que costó.
+Si en vez de la cifra pone "sin dato", a la clave le falta permiso para
+ver el consumo: pasa el ratón por encima y dice cómo dárselo.
 
 Para gastar menos, si vuelves a hablarle tras más de cinco minutos de
 silencio y la conversación ya era larga, empieza una nueva: recuerda lo
