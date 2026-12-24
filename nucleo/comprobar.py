@@ -14,7 +14,7 @@ import platform
 import sys
 import time
 
-from . import VERSION, herramientas, lugar, nube, pc, tecla, ventana
+from . import VERSION, herramientas, lugar, nube, pc, registro, tecla, ventana
 from .agente import Agente
 from .errores import Fallo
 
@@ -202,7 +202,30 @@ def texto(pasos) -> str:
                f"Gasto de ALPHA este mes, segun su cuenta: {nube.gasto()['usd']:.4f} $"]
     if mal:
         lineas += ["", "Lo que no funciona:"] + [f"  - {p.nombre}: {p.detalle[:400]}" for p in mal]
+    lineas += turnos()
     return "\n".join(lineas)
+
+
+def turnos(cuantos: int = 12) -> list[str]:
+    """Los ultimos turnos de verdad: que oyo, que dijo y cuanto tardo cada parte."""
+    hechos = registro.ultimos(cuantos)
+    if not hechos:
+        return []
+    seg = lambda v: "-" if v is None else f"{v:.1f}"          # noqa: E731
+    lineas = ["", "ULTIMOS TURNOS (segundos: audio / entender / pensar / voz / total)"]
+    for t in hechos:
+        oido, voz = t.get("oido_estado") or {}, t.get("voz_estado") or {}
+        lineas.append(f"  {str(t.get('cuando', ''))[11:]}  {t.get('modelo', '?').replace('claude-', ''):11}"
+                      f" {seg(t.get('audio'))} / {seg(t.get('oido'))} / {seg(t.get('piensa'))}"
+                      f" / {seg(t.get('voz'))} / {seg(t.get('total'))}"
+                      f"  oido {oido.get('cual', '?')}@{oido.get('donde') or '?'}"
+                      f"  voz {'natural' if voz.get('instalada') else 'windows'}@{voz.get('donde') or '?'}"
+                      + (f"  FALLO {t['fallo']}" if t.get("fallo") else ""))
+        if t.get("oyo"):
+            lineas.append(f"      oyo:  {t['oyo']}")
+        if t.get("dijo"):
+            lineas.append(f"      dijo: {t['dijo']}")
+    return lineas
 
 
 def main() -> int:

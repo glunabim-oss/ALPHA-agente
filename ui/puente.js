@@ -16,7 +16,7 @@ history.replaceState(null,'','/');
 
 const PULSO=1500, SILENCIOS=6;
 let estado=null, viva=false, ocupada=false, cerrada=false, etapa='reposo';
-let parrafo=null, dichoTodo='', sinVoz=false, callada=false;
+let parrafo=null, callada=false;
 let pista=Promise.resolve(), sonando=null, salida=null, avisoReloj=null;
 
 // ───── Hablar con el servidor ─────────────────────
@@ -96,10 +96,38 @@ function lecturas(){
   const nombre=(estado.modelos.find(m=>m.id===estado.modelo)||{}).nombre||estado.modelo;
   AlphaCara.lecturas([
     {t:'cerebro',v:nombre},
-    {t:'oído',v:viva?'abierto':'cerrado'},
-    {t:'voz',v:estado.voz.instalada?'natural':'sistema'},
+    {t:'oído',v:(NOMBRE_OIDO[estado.oido.cual]||'—')+donde(estado.oido.donde)},
+    {t:'voz',v:estado.voz.instalada?'natural'+donde(estado.voz.donde):'de Windows'},
     {t:'internet',v:estado.internet?'sí':'no'},
   ]);
+}
+const NOMBRE_OIDO={small:'pequeño',medium:'mediano','large-v3':'grande'};
+const donde=d=>d==='cuda'?' · gráfica':d==='cpu'?' · procesador':'';
+const seg=s=>s.toFixed(1).replace('.',',')+' s';
+// Cuánto tardó cada parte del turno. «Va lento» sin esto no dice dónde.
+function tiempos(ev){
+  const t=ev.tiempos;
+  if(!t)return;
+  const partes=[];
+  if(t.audio)partes.push('te escuché '+seg(t.audio));
+  if(t.oido)partes.push('entenderte '+seg(t.oido));
+  if(t.piensa!=null)partes.push('pensar '+seg(t.piensa));
+  if(t.voz!=null)partes.push('voz '+seg(t.voz));
+  partes.push('total '+seg(t.total));
+  if(ev.usd)partes.push(ev.usd.toFixed(3).replace('.',',')+' $');
+  di(partes.join(' · '),'hace').classList.add('tiempos');
+}
+// Lo que hace a ALPHA lenta o sorda sin que nada falle: se dice, una vez.
+let avisado='';
+function lentitud(){
+  let msg='';
+  if(estado.voz.instalada&&estado.voz.donde==='cpu')
+    msg='La voz natural está funcionando con el procesador y no con la gráfica: cada frase tarda mucho. Cierra ALPHA y ejecuta ACTIVAR_VOZ_NATURAL.cmd.';
+  else if(estado.oido.listo&&estado.oido.donde==='cpu')
+    msg='El oído está funcionando con el procesador y no con la gráfica: tarda en entenderte. Cierra ALPHA y ejecuta ACTIVAR_GRAFICA.cmd.';
+  else if(estado.oido.listo&&estado.oido.cual==='small')
+    msg='Solo tienes el oído pequeño, que entiende el español a medias. Cierra ALPHA y ejecuta ACTIVAR_AUDIO.cmd para bajar el mediano.';
+  if(msg&&msg!==avisado){avisado=msg;aviso(msg,true)}
 }
 function pintaEstado(){
   const lista=$('modelo');
@@ -245,10 +273,9 @@ function pasa(ev){
     case 'texto':
       if(!parrafo)parrafo=di('','dice');
       parrafo.textContent+=ev.d;
-      dichoTodo+=ev.d;
       $('hablado').scrollTop=$('hablado').scrollHeight;
       break;
-    case 'sigue': parrafo=null; dichoTodo+=' '; break;
+    case 'sigue': parrafo=null; break;
     case 'accion': {
       const linea=di(ev.ve+(ev.ok?'':' · '+(ev.dice||'falló')),'hace');
       if(!ev.ok)linea.classList.add('falla');
@@ -259,9 +286,9 @@ function pasa(ev){
     case 'permiso': permiso(ev); parrafo=null; break;
     case 'nota': di(ev.d,'hace').classList.add('falla'); parrafo=null; break;
     case 'voz': encola(async()=>(await pide('voz',{n:ev.n})).blob()); break;
-    case 'muda': sinVoz=true; break;
+    case 'muda': if(ev.d)pista=pista.then(()=>callada?null:vozSistema(ev.d)); break;  // esa frase, con la voz de Windows
     case 'fallo': aviso(ev.d+(ev.codigo?' ['+ev.codigo+']':''),true); break;
-    case 'fin': if(typeof ev.mes==='number')gasto(ev.mes); break;
+    case 'fin': if(typeof ev.mes==='number')gasto(ev.mes); tiempos(ev); break;
   }
 }
 function permiso(ev){
@@ -295,19 +322,19 @@ function permiso(ev){
 // Un turno entero: mandar, leer lo que pasa, y esperar a que acabe de hablar.
 async function turno(ruta,cuerpo,audio=false){
   if(ocupada||cerrada)return;
-  ocupada=true;callada=false;sinVoz=false;parrafo=null;dichoTodo='';
+  ocupada=true;callada=false;parrafo=null;
   despierta();
   aviso();
   pon(audio?'entendiendo':'pensando');
   try{
     await fluye(ruta,cuerpo,audio);
-    // Sin voz natural, se dice entero con la del sistema: muda nunca.
-    if(sinVoz&&dichoTodo.trim()&&!callada)await vozSistema(dichoTodo.trim());
     await pista;
   }catch(e){fallo(e)}
   finally{
     ocupada=false;
     if(!viva)pon('reposo');
+    // Tras un turno ya se sabe con qué corre la voz y el oído: se enseña, y se avisa si va mal.
+    dame('estado').then(e=>{estado=e;lecturas();lentitud()}).catch(()=>{});
   }
 }
 

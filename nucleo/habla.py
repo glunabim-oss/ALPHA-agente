@@ -84,17 +84,20 @@ class Hablador:
             frase = self.cola.get()
             if frase is None:
                 break
-            if self.callada.is_set() or self.muda:
+            if self.callada.is_set():
                 continue
-            try:
-                audio = self.di(frase)
-            except Exception:                     # noqa: BLE001 - la voz no tumba el turno
-                audio = None
+            audio = None
+            if not self.muda:
+                try:
+                    audio = self.di(frase)
+                except Exception:                 # noqa: BLE001 - la voz no tumba el turno
+                    audio = None
             if audio is None:
-                # Sin voz natural no se insiste frase a frase: se dice una vez y
-                # la pantalla usa la voz del sistema.
+                # Sin voz natural no se insiste: desde aqui, cada frase se le pasa a la
+                # pantalla para que la diga con la voz del sistema. Solo las que faltan:
+                # mandar el texto entero repetia en otra voz lo que ya habia sonado.
                 self.muda = True
-                self.emite({"t": "muda"})
+                self.emite({"t": "muda", "d": frase})
                 continue
             if not self.callada.is_set():
                 self.emite({"t": "voz", "n": self.guarda(audio)})

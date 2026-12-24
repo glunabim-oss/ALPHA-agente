@@ -33,6 +33,20 @@ class NoSeParaTests(unittest.TestCase):
         self.assertIn("1 de 2 bien.", informe)
         self.assertIn("  - Voz: No ha salido audio.", informe)
 
+    def test_the_report_shows_the_last_turns_with_their_times(self):
+        from nucleo import registro
+        casa_de_prueba(self)
+        self.assertEqual(comprobar.turnos(), [])
+        registro.apunta({"modelo": "claude-opus-5-6", "audio": 3.2, "oido": 0.8, "piensa": 2.1,
+                         "voz": None, "total": 6.4, "oyo": "qué hora es", "dijo": "Las cinco.",
+                         "fallo": "", "oido_estado": {"cual": "medium", "donde": "cuda"},
+                         "voz_estado": {"instalada": True, "donde": "cpu"}})
+        informe = comprobar.texto([comprobar.Paso("Sistema", True, "va")])
+        self.assertIn("3.2 / 0.8 / 2.1 / - / 6.4", informe)
+        self.assertIn("oido medium@cuda  voz natural@cpu", informe)
+        self.assertIn("oyo:  qué hora es", informe)
+        self.assertIn("dijo: Las cinco.", informe)
+
     def test_every_step_has_a_distinct_name(self):
         nombres = [nombre for nombre, _ in comprobar.PASOS]
         self.assertEqual(len(nombres), len(set(nombres)))

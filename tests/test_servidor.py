@@ -3,11 +3,13 @@ import json
 import re
 import threading
 import unittest
+from unittest import mock
 from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 
 from nucleo import agente, avisos, nube, servidor
+from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -30,7 +32,7 @@ class Falsos:
 
     def estado(self):
         return {"voz": {"instalada": self.voz, "viva": self.voz, "donde": "cuda", "porque": ""},
-                "oido": {"listo": True, "porque": ""}}
+                "oido": {"listo": True, "porque": "", "cual": "medium", "donde": "cuda"}}
 
     def calienta(self):
         pass
@@ -147,8 +149,11 @@ class TurnoTests(Caso):
 
     def test_a_spoken_turn_says_what_it_heard_first(self):
         self.abre(respuesta([{"type": "text", "text": "Las cinco."}]))
-        eventos = self.turno(audio=b"RIFF-un-wav")
-        self.assertEqual(eventos[0], {"t": "oido", "d": "¿Qué hora es?"})
+        # Tres segundos de audio a 16 kHz, con su cabecera.
+        eventos = self.turno(audio=b"RIFF\x00\x00\x00\x00WAVE" + b"\x00" * (32 + 96000))
+        self.assertEqual({k: v for k, v in eventos[0].items() if k != "s"},
+                         {"t": "oido", "d": "¿Qué hora es?", "audio": 3.0})
+        self.assertIsInstance(eventos[0]["s"], float)
         self.assertIn("¿Qué hora es?", self.red.pedidos[0]["messages"][0]["content"][0]["text"])
 
     def test_silence_costs_nothing(self):
@@ -158,7 +163,6 @@ class TurnoTests(Caso):
         self.assertEqual(self.red.pedidos, [], "llamó a Claude sin que nadie dijera nada")
 
     def test_a_deaf_ear_is_a_failure_with_its_reason(self):
-        from nucleo.errores import Fallo
         self.abre(sentidos=Falsos(oido=Fallo("Activa primero el motor con ACTIVAR_AUDIO.cmd.",
                                               "VOICE_MISSING", 409)))
         eventos = self.turno(audio=b"RIFF")
@@ -178,7 +182,9 @@ class TurnoTests(Caso):
         self.abre(respuesta([{"type": "text", "text": "Primera frase. Segunda frase larga."}]),
                   sentidos=Falsos(voz=False))
         eventos = self.turno(dato={"texto": "hola"})
-        self.assertEqual([e["t"] for e in eventos].count("muda"), 1)
+        self.assertEqual([e["d"] for e in eventos if e["t"] == "muda"],
+                         ["Primera frase.", "Segunda frase larga."])
+        self.assertEqual(len(self.sentidos.dichas), 1, "siguió pidiendo una voz que no hay")
         self.assertEqual([e for e in eventos if e["t"] == "voz"], [])
 
     def test_permission_runs_through_the_same_door(self):
@@ -238,6 +244,119 @@ class PulsoTests(Caso):
         self.abre()
         self.assertEqual(self.pide("/api/salir")[0], 200)
         self.assertTrue(self.alpha.salir.wait(2))
+
+
+class TiemposTests(Caso):
+    """«Va lento» no dice dónde. Cada turno dice cuánto tardó cada parte, y lo deja apuntado."""
+
+    def test_a_turn_reports_how_long_each_part_took(self):
+        self.abre(respuesta([{"type": "text", "text": "Son las cinco de la tarde."}]))
+        fin = self.turno(audio=b"RIFF-un-wav")[-1]
+        self.assertEqual(sorted(fin["tiempos"]), ["audio", "oido", "piensa", "total", "voz"])
+        for parte in ("oido", "piensa", "voz", "total"):
+            self.assertIsInstance(fin["tiempos"][parte], float, parte)
+        self.assertGreaterEqual(fin["tiempos"]["total"], fin["tiempos"]["piensa"])
+
+    def test_the_black_box_keeps_what_was_heard_said_and_how_long(self):
+        from nucleo import registro
+        self.abre(respuesta([{"type": "text", "text": "Son las cinco de la tarde."}]))
+        self.turno(audio=b"RIFF-un-wav")
+        ultimo = registro.ultimos(5)[-1]
+        self.assertEqual(ultimo["oyo"], "¿Qué hora es?")
+        self.assertEqual(ultimo["dijo"], "Son las cinco de la tarde.")
+        self.assertEqual(ultimo["modelo"], "claude-opus-5-6")
+        self.assertEqual(ultimo["oido_estado"]["cual"], "medium")
+        self.assertEqual(ultimo["voz_estado"]["donde"], "cuda")
+        self.assertIsInstance(ultimo["oido"], float)          # el tiempo no pisa al estado
+        self.assertEqual(ultimo["fallo"], "")
+        self.assertIn("total", ultimo)
+
+    def test_a_failed_turn_is_in_the_black_box_with_its_code(self):
+        from nucleo import registro
+        self.abre(401)
+        self.turno(dato={"texto": "hola"})
+        self.assertEqual(registro.ultimos(1)[0]["fallo"], "CLAVE_MALA")
+
+    def test_silence_leaves_no_line(self):
+        from nucleo import registro
+        self.abre(sentidos=Falsos(oido=""))
+        self.turno(audio=b"RIFF-silencio")
+        self.assertEqual(registro.ultimos(5), [])
+
+    def test_the_black_box_does_not_grow_for_ever(self):
+        from nucleo import lugar, registro
+        casa_de_prueba(self)
+        for n in range(registro.GUARDA + 25):
+            registro.apunta({"n": n})
+        lineas = lugar.TURNOS.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lineas), registro.GUARDA)
+        self.assertEqual(registro.ultimos(1)[0]["n"], registro.GUARDA + 24)
+
+
+class OidoDeVerdadTests(unittest.TestCase):
+    """La clase de verdad, con el motor de voz sustituido: qué oído elige y cómo oye."""
+
+    def setUp(self):
+        casa_de_prueba(self)
+        from sentidos import voice
+        self.voice = voice
+        self.elegidos, self.pedidos = [], []
+        self.bajados = ["small", "medium"]
+        self.respuestas = {}
+        for nombre, falso in (("ears_here", lambda: list(self.bajados)),
+                              ("ear_size", lambda cual=None: self.elegidos.append(cual) or cual),
+                              ("transcribe", self._transcribe)):
+            parche = mock.patch.object(voice, nombre, falso)
+            parche.start()
+            self.addCleanup(parche.stop)
+
+    def _transcribe(self, audio, dictate=False):
+        self.pedidos.append(dictate)
+        sale = self.respuestas.get(dictate, "hola")
+        if isinstance(sale, Exception):
+            raise sale
+        return sale
+
+    def test_it_picks_the_best_ear_that_is_downloaded(self):
+        servidor.Sentidos().oye(b"x")
+        self.assertEqual(self.elegidos, ["medium"], "se quedó con el oído pequeño")
+        self.elegidos.clear()
+        self.bajados = ["small", "medium", "large-v3"]
+        servidor.Sentidos().oye(b"x")
+        self.assertEqual(self.elegidos, ["large-v3"])
+
+    def test_it_chooses_once_and_respects_a_saved_choice(self):
+        from nucleo import lugar
+        lugar.ajusta(oido="small")
+        s = servidor.Sentidos()
+        s.oye(b"x")
+        s.oye(b"x")
+        self.assertEqual(self.elegidos, ["small"])
+
+    def test_it_listens_with_the_voice_filter_and_strips_the_time_marks(self):
+        self.respuestas[False] = "[00:00:00] Hola, ¿qué tal?\n[00:00:03] ¿Me oyes?"
+        self.assertEqual(servidor.Sentidos().oye(b"x"), "Hola, ¿qué tal? ¿Me oyes?")
+        self.assertEqual(self.pedidos, [False])
+
+    def test_nobody_speaking_is_nothing_not_a_failure(self):
+        self.respuestas[False] = self.voice.Problem("No se detectó voz.", "VOICE_NO_SPEECH", 422)
+        self.assertEqual(servidor.Sentidos().oye(b"x"), "")
+        self.assertEqual(self.pedidos, [False], "volvió a transcribir un silencio sin filtro")
+
+    def test_if_the_filter_breaks_on_this_pc_it_falls_back_and_stays_there(self):
+        self.respuestas[False] = self.voice.Problem("El motor ha fallado.", "VOICE_ENGINE", 502)
+        self.respuestas[True] = "hola sin filtro"
+        s = servidor.Sentidos()
+        self.assertEqual(s.oye(b"x"), "hola sin filtro")
+        self.assertEqual(s.oye(b"x"), "hola sin filtro")
+        self.assertEqual(self.pedidos, [False, True, True], "probó el filtro roto en cada frase")
+
+    def test_a_missing_ear_is_said_as_such(self):
+        self.respuestas[False] = self.voice.Problem("Activa primero el motor.", "VOICE_MISSING", 409)
+        with self.assertRaises(Fallo) as mal:
+            servidor.Sentidos().oye(b"x")
+        self.assertEqual(mal.exception.code, "VOICE_MISSING")
+        self.assertEqual(self.pedidos, [False])
 
 
 class LosDoblesSeParecenTests(unittest.TestCase):

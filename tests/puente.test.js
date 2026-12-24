@@ -36,7 +36,7 @@ class El{
 const ESTADO={clave:true,paquete:true,modelo:'claude-opus-5-6',esfuerzo:'low',internet:true,ocupada:false,
   modelos:[{id:'claude-opus-5-6',nombre:'Opus'},{id:'claude-sonnet-5-6',nombre:'Sonnet'}],
   gasto:{usd:1.5,mes:'2026-12'},tecla:{puesta:true,dicha:'Ctrl + Alt + Espacio',porque:''},
-  voz:{instalada:true,viva:true,donde:'cuda',porque:''},oido:{listo:true,porque:''}};
+  voz:{instalada:true,viva:true,donde:'cuda',porque:''},oido:{listo:true,porque:'',cual:'medium',donde:'cuda'}};
 
 // Un cuerpo que se lee a trozos, como el de verdad: aquí, partido a mitad de línea.
 function flujo(eventos){
@@ -227,11 +227,20 @@ test('Callarla mientras habla no cuelga el turno',async()=>{
   assert.equal(v.ver().etapa,'reposo');
 });
 
-test('Sin voz natural lo dice entero con la voz de Windows: muda nunca',async()=>{
-  const v=await abre({turno:()=>[{t:'texto',d:'Son las cinco. '},{t:'muda'},{t:'texto',d:'¿Algo más?'},FIN]});
+test('Sin voz natural dice cada frase con la voz de Windows según llega: muda nunca',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Son las cinco. '},{t:'muda',d:'Son las cinco.'},
+                                 {t:'texto',d:'¿Algo más?'},{t:'muda',d:'¿Algo más?'},FIN]});
   await v.escribe('qué hora es');
-  assert.deepEqual(v.dichoSistema,['Son las cinco. ¿Algo más?']);
+  assert.deepEqual(v.dichoSistema,['Son las cinco.','¿Algo más?']);
   assert.equal(v.llamo('voz').length,0);
+});
+
+test('Si la voz natural falla a mitad, la de Windows dice solo lo que faltaba',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Primera frase. Segunda frase.'},{t:'voz',n:1},
+                                 {t:'muda',d:'Segunda frase.'},FIN],voz:()=>wav()});
+  await v.escribe('cuéntame');
+  assert.equal(v.caja.sonidos.length,1);
+  assert.deepEqual(v.dichoSistema,['Segunda frase.'],'repitió en otra voz lo que ya había sonado');
 });
 
 test('Mientras hace una cosa no acepta otra, y lo dice',async()=>{
@@ -315,6 +324,44 @@ test('Cerrar lo pide al servidor y deja la pantalla diciéndolo',async()=>{
   assert.equal(v.ids.estado.textContent,'cerrada');
   await v.escribe('hola');
   assert.equal(v.llamo('turno').length,0);
+});
+
+test('Cada turno enseña cuánto tardó cada parte',async()=>{
+  const v=await abre({turno:()=>[{t:'oido',d:'hola',s:0.8},{t:'texto',d:'Hola.'},
+    {t:'fin',usd:0.012,mes:1.6,segundos:5,tiempos:{audio:3.5,oido:0.8,piensa:2.1,voz:3,total:6.4}}]});
+  v.caja.AlphaOido.escucha=(()=>{let n=0;return async()=>n++?new Promise(()=>{}):new Blob(['x'])})();
+  v.ids.mic.onclick();
+  await new Promise(r=>setTimeout(r,40));
+  assert.deepEqual(v.lineas().at(-1),['hace tiempos','te escuché 3,5 s · entenderte 0,8 s · pensar 2,1 s · voz 3,0 s · total 6,4 s · 0,012 $']);
+});
+
+test('Un turno escrito no inventa un tiempo de oído',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Hola.'},
+    {t:'fin',usd:0,mes:1.5,segundos:2,tiempos:{oido:0,piensa:1.5,voz:null,total:2}}]});
+  await v.escribe('hola');
+  assert.deepEqual(v.lineas().at(-1),['hace tiempos','pensar 1,5 s · total 2,0 s']);
+});
+
+test('Enseña con qué oído y dónde corre cada cosa, y avisa si algo la hace lenta',async()=>{
+  const lenta={...ESTADO,voz:{instalada:true,viva:true,donde:'cpu',porque:''}};
+  let veces=0;
+  const v=await abre({estado:()=>veces++?lenta:ESTADO,turno:()=>[FIN]});
+  const filas=v.cara.filter(c=>c[0]==='lecturas').at(-1)[1];
+  assert.deepEqual([...filas].map(f=>f.t+': '+f.v),
+    ['cerebro: Opus','oído: mediano · gráfica','voz: natural · gráfica','internet: sí']);
+  assert.equal(v.ids.aviso.hidden,true);
+  await v.escribe('hola');
+  await new Promise(r=>setTimeout(r,10));
+  assert.match(v.ids.aviso.textContent,/voz natural está funcionando con el procesador/);
+  assert.match(v.ids.aviso.textContent,/ACTIVAR_VOZ_NATURAL\.cmd/);
+});
+
+test('Con solo el oído pequeño lo dice',async()=>{
+  const sorda={...ESTADO,oido:{listo:true,porque:'',cual:'small',donde:'cuda'}};
+  const v=await abre({estado:()=>sorda,turno:()=>[FIN]});
+  await v.escribe('hola');
+  await new Promise(r=>setTimeout(r,10));
+  assert.match(v.ids.aviso.textContent,/oído pequeño/);
 });
 
 test('Sin la llave de la ventana no llama a nada y dice cómo abrirla',async()=>{

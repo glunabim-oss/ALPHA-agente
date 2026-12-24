@@ -12,6 +12,7 @@ MEMORIA = AGENTE / "memoria.json"
 AVISOS = AGENTE / "avisos.json"
 AJUSTES = AGENTE / "ajustes.json"
 GASTO = AGENTE / "gasto.json"
+TURNOS = AGENTE / "turnos.jsonl"
 CAPTURAS = AGENTE / "capturas"
 VENTANA = AGENTE / "ventana"
 # El paquete de la nube va en una carpeta propia, una por version de Python:

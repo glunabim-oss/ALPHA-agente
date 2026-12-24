@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, avisos, nube, tecla
+from . import VERSION, avisos, lugar, nube, registro, tecla
 from .agente import Agente
 from .errores import Fallo
 from .habla import Hablador
@@ -37,11 +37,47 @@ CABE = 8 * 1024 * 1024     # lo mas que se acepta en una peticion
 GUARDA = 40                # audios que se tienen listos a la vez
 
 
+# De mejor a peor entendiendo español. El pequeño lo entiende a medias.
+OIDOS = ("large-v3", "medium", "small")
+
+
 class Sentidos:
     """El oido y la voz, tal como los usa el servidor. Las pruebas ponen otros."""
 
+    def __init__(self):
+        self._elegido = False
+        self._sin_filtro = False
+
+    def _elige_oido(self) -> None:
+        """El mejor oído que tengas bajado, una vez. Sin esto se quedaba en el pequeño."""
+        if self._elegido:
+            return
+        self._elegido = True
+        from sentidos import voice
+        bajados = voice.ears_here()
+        quiere = lugar.ajustes().get("oido")
+        for cual in ([quiere] if quiere in bajados else []) + [o for o in OIDOS if o in bajados]:
+            try:
+                voice.ear_size(cual)
+                return
+            except Fallo:
+                continue
+
     def oye(self, audio: bytes) -> str:
         from sentidos import voice
+        self._elige_oido()
+        if not self._sin_filtro:
+            # Con el filtro de voz, el silencio y el ruido se quitan antes de
+            # transcribir. Sin él, Whisper se inventa frases donde no hay nadie
+            # hablando, y ALPHA contestaba a cosas que nadie dijo.
+            try:
+                return " ".join(voice.MARK.sub("", voice.transcribe(audio, dictate=False)).split())
+            except Fallo as fallo:
+                if fallo.code in ("VOICE_NO_SPEECH", "VOICE_EMPTY"):
+                    return ""
+                if fallo.code in ("VOICE_MISSING", "VOICE_TIMEOUT"):
+                    raise
+                self._sin_filtro = True           # si el filtro no va en este PC, se oye como antes
         return voice.transcribe(audio, dictate=True)
 
     def di(self, texto: str):
@@ -58,13 +94,23 @@ class Sentidos:
     def estado(self) -> dict:
         from sentidos import voice
         voz = voice.speak_state()
+        oido = voice.hear_state()
         return {"voz": {"instalada": voz["installed"], "viva": voz["alive"],
                         "donde": voz["where"], "porque": voz["why"]},
-                "oido": {"listo": voice.audio_ready(), "porque": voice.hear_state()["why"]}}
+                "oido": {"listo": voice.audio_ready(), "porque": oido["why"],
+                         "cual": oido["size"], "donde": oido["where"] or voice.chosen_device() or ""}}
 
     def calienta(self) -> None:
+        """Cargar la voz y el oído al abrir, para que no lo pague la primera frase."""
         from sentidos import voice
         voice.warm_voice()
+        if not voice.audio_ready():
+            return
+        self._elige_oido()
+        sabido = voice.chosen_device()
+        if sabido:
+            threading.Thread(target=voice.start_hearing, args=(sabido,), daemon=True,
+                             name="alpha-oido").start()
 
     def cierra(self) -> None:
         from sentidos import voice
@@ -116,6 +162,13 @@ class Alpha:
                "internet": agente.internet, "ocupada": agente.cerrojo.locked()}
         out.update(self.sentidos.estado())
         return out
+
+
+def _dura(audio: bytes):
+    """Los segundos de un WAV de 16 kHz, que es lo que manda la ventana. Otra cosa, None."""
+    if audio[:4] != b"RIFF" or audio[8:12] != b"WAVE" or len(audio) <= 44:
+        return None
+    return round((len(audio) - 44) / 32000, 1)
 
 
 def _json(dato) -> bytes:
@@ -264,6 +317,7 @@ class Puerta(BaseHTTPRequestHandler):
         def trabajo(emite):
             dicho = texto
             if audio is not None:
+                empezo = time.monotonic()
                 try:
                     dicho = a.sentidos.oye(audio)
                 except Fallo as fallo:
@@ -274,7 +328,8 @@ class Puerta(BaseHTTPRequestHandler):
                 if not dicho:
                     emite({"t": "nada"})
                     return {}
-                emite({"t": "oido", "d": dicho})
+                emite({"t": "oido", "d": dicho, "s": round(time.monotonic() - empezo, 1),
+                       "audio": _dura(audio)})
             return a.agente().turno(dicho, emite)
         self._fluye(trabajo)
 
@@ -308,10 +363,21 @@ class Puerta(BaseHTTPRequestHandler):
             cola.put({"t": "_fin", "fin": fin})
         threading.Thread(target=corre, daemon=True, name="alpha-turno").start()
         fin, sigue = {}, True
+        # Cuánto tarda cada parte: sin esto, «va lento» no dice dónde.
+        empezo, oido_s, primera, voz, oyo, fallo = time.monotonic(), 0.0, None, None, "", ""
+        audio_s = None
         while True:
             evento = cola.get()
             tipo = evento["t"]
+            if tipo == "oido":
+                oido_s, oyo, audio_s = float(evento.get("s") or 0), evento["d"], evento.get("audio")
+            elif tipo == "fallo":
+                fallo = evento.get("codigo", "")
+            elif tipo in ("voz", "muda") and voz is None:
+                voz = time.monotonic()
             if tipo == "texto":
+                if primera is None:
+                    primera = time.monotonic()
                 hablador.alimenta(evento["d"])
             elif tipo == "sigue":
                 hablador.corta()
@@ -326,8 +392,20 @@ class Puerta(BaseHTTPRequestHandler):
             if sigue and not self._linea(evento):
                 sigue = False
                 hablador.calla()
+        tiempos = {"audio": audio_s, "oido": round(oido_s, 1),
+                   "piensa": round(primera - empezo - oido_s, 1) if primera else None,
+                   "voz": round(voz - primera, 1) if voz and primera else None,
+                   "total": round(time.monotonic() - empezo, 1)}
+        if fin or fallo:
+            agente = a.agente()
+            registro.apunta({"modelo": agente.modelo, **tiempos, "usd": fin.get("usd", 0),
+                             "oyo": oyo[:200], "dijo": str(fin.get("dijo", ""))[:200],
+                             "fallo": fallo,
+                             **{k + "_estado": v for k, v in a.sentidos.estado().items()}})
         if sigue:
             fin = {k: v for k, v in fin.items() if k != "dijo"}
+            if fin:
+                fin["tiempos"] = tiempos
             self._linea({"t": "fin", **fin})
 
 

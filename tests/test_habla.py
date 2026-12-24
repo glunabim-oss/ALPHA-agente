@@ -67,11 +67,25 @@ class SinVozTests(unittest.TestCase):
         _, eventos = habla(["Una frase larga. Otra frase larga. Y una tercera frase."],
                            di=lambda t: intentos.append(t))
         self.assertEqual(len(intentos), 1, "siguió pidiendo una voz que no hay")
-        self.assertEqual([e["t"] for e in eventos], ["muda", "_voz_fin"])
+        # Cada frase se le pasa a la pantalla, para que la diga con la voz del sistema.
+        self.assertEqual(eventos, [{"t": "muda", "d": "Una frase larga."},
+                                   {"t": "muda", "d": "Otra frase larga."},
+                                   {"t": "muda", "d": "Y una tercera frase."}, {"t": "_voz_fin"}])
+
+    def test_if_the_voice_breaks_halfway_only_the_rest_goes_to_the_system_voice(self):
+        veces = []
+
+        def di(texto):
+            veces.append(texto)
+            return b"wav" if len(veces) == 1 else None
+        _, eventos = habla(["Primera frase larga. Segunda frase larga. Tercera frase larga."], di=di)
+        self.assertEqual([(e["t"], e.get("d")) for e in eventos],
+                         [("voz", None), ("muda", "Segunda frase larga."),
+                          ("muda", "Tercera frase larga."), ("_voz_fin", None)])
 
     def test_a_voice_that_crashes_is_treated_as_no_voice(self):
         _, eventos = habla(["Una frase larga y completa."], di=lambda t: 1 / 0)
-        self.assertEqual([e["t"] for e in eventos], ["muda", "_voz_fin"])
+        self.assertEqual(eventos, [{"t": "muda", "d": "Una frase larga y completa."}, {"t": "_voz_fin"}])
 
     def test_once_hushed_nothing_more_is_said(self):
         dichas, callar = [], threading.Event()

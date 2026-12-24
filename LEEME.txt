@@ -58,4 +58,7 @@ antes. En la pantalla sale "conversación nueva" cuando pasa.
 DÓNDE GUARDA SUS COSAS
 ----------------------
 En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti y los
-avisos. Borrar esa carpeta la deja como recién instalada.
+avisos. También un registro de los últimos 300 turnos (turnos.jsonl): lo
+que entendió, lo que contestó y cuánto tardó cada parte. Sirve para saber
+por qué algo va lento o mal, no sale de tu PC, y COMPROBAR.cmd enseña los
+últimos. Borrar esa carpeta la deja como recién instalada.
