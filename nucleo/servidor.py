@@ -365,7 +365,7 @@ class Puerta(BaseHTTPRequestHandler):
             audio = vozpro.prueba(str(dato.get("voz") or ""))
             self._responde(audio, _tipo(audio))
         elif ruta == "fluida_pase":
-            self._responde(_json(fluida.pase(a.agente())))
+            self._responde(_json(fluida.pase(a.agente(), str(dato.get("via") or ""))))
         elif ruta == "fluida_mano":
             self._responde(_json(fluida.usa(a.agente(), dato.get("nombre"), dato.get("args"))))
         elif ruta == "fluida_decide":

@@ -31,6 +31,7 @@ class Eleven:
         self.sin_permiso = False
         self.voces_malas = set()         # modelos de voz que esta cuenta no admite
         self.sin_ajustes = False         # rechaza los ajustes finos (turnos, ritmo)
+        self.firmada = ""                # otra direccion firmada que la de costumbre
         yo = self
 
         class Atiende(BaseHTTPRequestHandler):
@@ -93,6 +94,12 @@ class Eleven:
                     if cual not in yo.agentes:
                         return self._sale(404, {"detail": {"status": "agent_not_found", "message": "Agent not found"}})
                     return self._sale(200, {"token": "pase-" + cual, "conversation_id": "conv_1"})
+                if ruta == "/v1/convai/conversation/get-signed-url" and self.command == "GET":
+                    cual = (consulta.get("agent_id") or [""])[0]
+                    if cual not in yo.agentes:
+                        return self._sale(404, {"detail": {"status": "agent_not_found", "message": "Agent not found"}})
+                    return self._sale(200, {"signed_url": yo.firmada or
+                                            f"wss://api.elevenlabs.io/v1/convai/conversation?agent_id={cual}&conversation_signature=cvtkn_1"})
                 self._sale(404, {"detail": "Not Found"})
 
             do_GET = do_POST = do_PATCH = _atiende
@@ -153,7 +160,7 @@ class PrepararTests(Caso):
         memoria.recuerda("Se llama Gabriel y es ingeniero de climatización.")
         dado = fluida.pase(self.agente)
         self.assertEqual(dado["pase"], "pase-agent_1")
-        self.assertEqual(dado["manos"], ["sumar", "ejecutar", "rota"])
+        self.assertEqual(dado["manos"], ["sumar", "ejecutar", "rota", "fecha_y_hora"])
         self.assertEqual(dado["fuera"], [])
         self.assertRegex(dado["nota"], r"^\[\w+ \d+ de \w+ de \d{4}, \d\d:\d\d\]")
         # Las herramientas: del lado del cliente, esperando respuesta, con su esquema.
@@ -169,7 +176,7 @@ class PrepararTests(Caso):
         self.assertEqual(ficha["name"], "ALPHA")
         self.assertEqual(charla["agent"]["language"], "es")
         self.assertEqual(charla["agent"]["prompt"]["llm"], "claude-haiku-5-5")
-        self.assertEqual(charla["agent"]["prompt"]["tool_ids"], ["tool_1", "tool_2", "tool_3"])
+        self.assertEqual(charla["agent"]["prompt"]["tool_ids"], ["tool_1", "tool_2", "tool_3", "tool_4"])
         self.assertEqual(charla["tts"], {"voice_id": "v-valeria", "model_id": "eleven_v4_turbo", "speed": 1.15})
         self.assertIn("interruption", charla["conversation"]["client_events"])
         self.assertIn("client_tool_call", charla["conversation"]["client_events"])
@@ -192,7 +199,7 @@ class PrepararTests(Caso):
         antes = len(self.eleven.vistas)
         self.assertEqual(fluida.pase(self.agente)["pase"], "pase-agent_1")
         self.assertEqual(self.eleven.hechas()[antes:], [("GET", "/v1/convai/conversation/token")])
-        self.assertEqual((len(self.eleven.manos), len(self.eleven.agentes)), (3, 1))
+        self.assertEqual((len(self.eleven.manos), len(self.eleven.agentes)), (4, 1))
 
     def test_what_alpha_learns_reaches_the_agent_without_touching_its_tools(self):
         fluida.pase(self.agente)
@@ -202,6 +209,22 @@ class PrepararTests(Caso):
         self.assertEqual(self.eleven.hechas()[antes:], [("PATCH", "/v1/convai/agents/agent_1"),
                                                         ("GET", "/v1/convai/conversation/token")])
         self.assertIn("Prefiere que le hablen de tú", self.eleven.agentes["agent_1"]["conversation_config"]["agent"]["prompt"]["prompt"])
+
+    def test_when_the_direct_connection_does_not_get_through_it_gives_the_other_way_in(self):
+        fluida.pase(self.agente)
+        antes = len(self.eleven.vistas)
+        dado = fluida.pase(self.agente, "websocket")
+        self.assertNotIn("pase", dado)
+        self.assertTrue(dado["firmada"].startswith("wss://api.elevenlabs.io/v1/convai/conversation?agent_id=agent_1"))
+        self.assertEqual(dado["manos"], ["sumar", "ejecutar", "rota", "fecha_y_hora"])
+        self.assertEqual(self.eleven.hechas()[antes:], [("GET", "/v1/convai/conversation/get-signed-url")])
+        self.assertNotIn(BUENA, json.dumps(dado))
+
+    def test_an_address_that_is_not_elevenlabs_is_never_handed_to_the_window(self):
+        for mala in ("wss://otro.sitio.example/conversation", "https://api.elevenlabs.io/x", "wss://elevenlabs.io.malo.example/x", ""):
+            self.eleven.firmada = mala or "x"
+            with self.assertRaises(Fallo, msg=mala):
+                fluida.pase(self.agente, "websocket")
 
     def test_the_pace_follows_the_slider_within_what_an_agent_voice_allows(self):
         lugar.ajusta(velocidad=1.6)
@@ -217,8 +240,8 @@ class PrepararTests(Caso):
 
     def test_a_tool_whose_shape_elevenlabs_cannot_take_is_left_out_and_said(self):
         dado = fluida.pase(agente.Agente(catalogo=(SUMA, RARA)))
-        self.assertEqual((dado["manos"], dado["fuera"]), (["sumar"], ["rara"]))
-        self.assertEqual([m["name"] for m in self.eleven.manos.values()], ["sumar"])
+        self.assertEqual((dado["manos"], dado["fuera"]), (["sumar", "fecha_y_hora"], ["rara"]))
+        self.assertEqual([m["name"] for m in self.eleven.manos.values()], ["sumar", "fecha_y_hora"])
 
     def test_without_a_voice_chosen_it_takes_the_best_spanish_one_of_the_account(self):
         lugar.ajusta(voz_pro={})
@@ -262,7 +285,7 @@ class CuandoFallaTests(Caso):
         ficha = self.eleven.agentes["agent_1"]["conversation_config"]
         self.assertNotIn("turn", ficha)
         self.assertEqual(ficha["agent"]["language"], "es")
-        self.assertEqual(len(ficha["agent"]["prompt"]["tool_ids"]), 3)
+        self.assertEqual(len(ficha["agent"]["prompt"]["tool_ids"]), 4)
 
     def test_when_nothing_is_accepted_the_reason_elevenlabs_gave_is_shown(self):
         self.eleven.voces_malas = set(fluida.VOCES)
@@ -282,15 +305,15 @@ class CuandoFallaTests(Caso):
         self.eleven.manos.clear()
         memoria.recuerda("Algo nuevo.")               # obliga a poner el agente al día: ahí se nota que faltan
         dado = fluida.pase(self.agente)
-        self.assertEqual(dado["manos"], ["sumar", "ejecutar", "rota"])
-        self.assertEqual(sorted(m["name"] for m in self.eleven.manos.values()), ["ejecutar", "rota", "sumar"])
+        self.assertEqual(dado["manos"], ["sumar", "ejecutar", "rota", "fecha_y_hora"])
+        self.assertEqual(sorted(m["name"] for m in self.eleven.manos.values()), ["ejecutar", "fecha_y_hora", "rota", "sumar"])
 
     def test_a_changed_tool_is_updated_in_place_not_duplicated(self):
         fluida.pase(self.agente)
         otra = caja.Herramienta("sumar", "Suma dos números enteros y dice el total.", SUMA.pide, SUMA.hace, SUMA.ve,
                                 obligado=("a", "b"))
         fluida.pase(agente.Agente(catalogo=(otra, BORRA, ROTA)))
-        self.assertEqual(len(self.eleven.manos), 3)
+        self.assertEqual(len(self.eleven.manos), 4)
         self.assertIn("dice el total", self.eleven.manos["tool_1"]["description"])
 
 
@@ -298,6 +321,12 @@ class ManosTests(Caso):
     def test_it_does_what_the_agent_asks_and_tells_it_the_result(self):
         self.assertEqual(fluida.usa(self.agente, "sumar", {"a": 2, "b": 3}),
                          {"ok": True, "ve": "sumar", "dice": "5", "sale": False})
+
+    def test_the_time_is_asked_to_the_pc_not_guessed_from_when_the_conversation_began(self):
+        dicho = fluida.usa(self.agente, "fecha_y_hora", {})
+        self.assertTrue(dicho["ok"])
+        self.assertRegex(dicho["dice"], r"^\w+ \d+ de \w+ de \d{4}, \d\d:\d\d$")
+        self.assertIn("fecha_y_hora", fluida.instrucciones())
 
     def test_a_failure_is_told_not_hidden(self):
         hecho = fluida.usa(self.agente, "rota", {})

@@ -1241,7 +1241,7 @@ test('Fluida: si la cortas a media frase, queda escrito solo lo que llegó a dec
   await espera();
   a.opciones.onMessage({message:'Te cuento: primero abro el programa y luego busco el archivo.',role:'agent'});
   a.opciones.onAgentResponseCorrection({original_agent_response:'Te cuento: primero abro el programa y luego busco el archivo.',
-    corrected_agent_response:'Te cuento: primero abro'});
+    corrected_agent_response:'Te cuento: primero abro...'});     // ElevenLabs ya lo manda con sus puntos
   a.opciones.onMessage({message:'para, mejor otra cosa',role:'user'});
   assert.deepEqual(v.lineas(),[['dice','Te cuento: primero abro…'],['pides','para, mejor otra cosa']]);
 });
@@ -1382,4 +1382,43 @@ test('Fluida: se ofrece con el botón «voz», no en la primera pregunta, y deja
   assert.ok(botones().includes('rápida · Haiku ✓'));
   await caja.children.find(k=>k.textContent==='equilibrada · Sonnet').onclick();
   assert.equal(elegido,'claude-sonnet-5-5');
+});
+
+test('Fluida: si la conexión directa no pasa por la red, sigue por la otra vía y ya no insiste en la directa',async()=>{
+  const a=agentes(), real=a.lib.Conversation.startSession, vias=[];
+  a.lib.Conversation.startSession=async o=>{
+    vias.push(o.connectionType);
+    if(o.connectionType==='webrtc')throw Error('could not establish pc connection');
+    return real(o);
+  };
+  const pedidos=[];
+  const {v}=await fluida({fluida_pase:c=>{pedidos.push(c);
+    return c.via==='websocket'?{...PASE,pase:undefined,firmada:'wss://api.elevenlabs.io/v1/convai/conversation?agent_id=a&conversation_signature=s'}:PASE}},a);
+  v.ids.mic.onclick();
+  await espera(25);
+  assert.deepEqual(vias,['webrtc','websocket']);
+  assert.deepEqual(pedidos,[{},{via:'websocket'}]);
+  assert.match(a.opciones.signedUrl,/^wss:\/\/api\.elevenlabs\.io\//);
+  assert.equal(a.opciones.conversationToken,undefined);
+  assert.equal(v.ver().viva,true);
+  assert.equal(v.ids.estado.textContent,'escuchando');
+  assert.match(v.lineas().at(-1)[1],/sigo por la otra vía/);
+  // La siguiente vez va directa a la vía que funcionó: no hace esperar otra vez.
+  v.ids.mic.onclick();
+  await espera();
+  v.ids.mic.onclick();
+  await espera(25);
+  assert.deepEqual(vias,['webrtc','websocket','websocket']);
+  assert.deepEqual(pedidos.at(-1),{via:'websocket'});
+});
+
+test('Fluida: si tampoco pasa por la otra vía, se dice y no se queda conectando',async()=>{
+  const a=agentes(Error('could not establish pc connection'));
+  const {v}=await fluida({fluida_pase:c=>c.via?{...PASE,pase:undefined,firmada:'wss://api.elevenlabs.io/x'}:PASE},a);
+  v.ids.mic.onclick();
+  await espera(25);
+  assert.equal(v.llamo('fluida_pase').length,2);
+  assert.match(v.ids.aviso.textContent,/No he podido abrir la conversación con ElevenLabs: could not establish pc connection/);
+  assert.equal(v.ver().viva,false);
+  assert.equal(v.ids.estado.textContent,'en espera · Ctrl + Alt + Espacio');
 });

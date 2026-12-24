@@ -929,6 +929,9 @@ async function conversa(){
 // librería oficial. Aquí se le da el pase, se mueve la cara y se le prestan las manos:
 // cuando el agente quiere hacer algo en el PC, se lo pide a esta ventana.
 let sesion=null, abriendo=false, bocaReloj=null, ultimoDicho=null;
+// La conexión directa (WebRTC) es la rápida. Hay redes que no la dejan pasar: ahí se sigue
+// por la otra vía (WebSocket), y ya no se vuelve a intentar la directa mientras dure la ventana.
+let sinDirecta=false;
 const NOTA='[Nota de ALPHA';
 function cargaAgentes(){
   if(window.ElevenLabsAgents)return Promise.resolve(window.ElevenLabsAgents);
@@ -999,11 +1002,11 @@ async function conversaFluida(){
   $('estado').textContent=estado.fluida.lista?'conectando':'preparando la conversación';
   try{
     // El servidor deja el agente al día en ElevenLabs (la primera vez tarda unos segundos) y da el pase.
-    const dado=await dame('fluida_pase');
+    const dado=await dame('fluida_pase',sinDirecta?{via:'websocket'}:{});
     const libreria=await cargaAgentes();
     if(dado.fuera&&dado.fuera.length)di('en la conversación fluida no puedo usar: '+dado.fuera.join(', '),'hace');
-    const abierta=await libreria.Conversation.startSession({
-      conversationToken:dado.pase,connectionType:'webrtc',
+    const con=via=>libreria.Conversation.startSession({
+      ...(via.firmada?{signedUrl:via.firmada,connectionType:'websocket'}:{conversationToken:via.pase,connectionType:'webrtc'}),
       clientTools:Object.fromEntries(dado.manos.map(n=>[n,manoFluida(n)])),
       // El audio de la librería se sirve desde aquí: la ventana no ejecuta código de fuera.
       workletPaths:{rawAudioProcessor:'/elevenlabs-entra.js',audioConcatProcessor:'/elevenlabs-sale.js'},
@@ -1019,10 +1022,21 @@ async function conversaFluida(){
       },
       // La cortaste a media frase: se deja escrito solo lo que llegó a decir.
       onAgentResponseCorrection:c=>{
-        if(ultimoDicho&&c&&c.corrected_agent_response)ultimoDicho.textContent=c.corrected_agent_response+'…';
+        if(ultimoDicho&&c&&c.corrected_agent_response)
+          ultimoDicho.textContent=String(c.corrected_agent_response).replace(/[\s.…]+$/,'')+'…';
       },
       onUnhandledClientToolCall:c=>di(((c&&c.tool_name)||'?')+' · no sé hacer eso','hace').classList.add('falla'),
     });
+    let abierta;
+    try{abierta=await con(dado)}
+    catch(e){
+      // Sin micrófono no hay vía que valga, y lo que dice ALPHA ya viene explicado: eso no se reintenta.
+      if(dado.firmada||(e&&e.codigo)||/^(NotAllowedError|NotFoundError|SecurityError)$/.test((e&&e.name)||''))throw e;
+      sinDirecta=true;
+      $('estado').textContent='conectando por otra vía';
+      abierta=await con(await dame('fluida_pase',{via:'websocket'}));
+      di('por esta red no pasa la conexión directa: sigo por la otra vía','hace');
+    }
     if(cerrada){try{abierta.endSession()}catch(e){}return}
     sesion=abierta;viva=true;
     if(dado.nota){try{sesion.sendContextualUpdate(dado.nota)}catch(e){}}

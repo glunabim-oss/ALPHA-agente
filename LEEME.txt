@@ -87,6 +87,9 @@ Lo que cambia respecto a los otros modos:
   Claude: sin ella, en este modo no puede hacer esas dos cosas.
 - Lo que no se deshace sigue esperando tu clic, con la orden a la vista.
 Lo que escribes con la conversación abierta entra en ella como si lo dijeras.
+Si tu red no deja pasar la conexión directa (pasa en algunas oficinas), ALPHA
+espera unos quince segundos la primera vez y sigue sola por otra vía; lo dice
+en la pantalla y ya no vuelve a esperar hasta que la cierres.
 
 Lo que sigue es para el modo "en este PC". Con la ventana ya abierta, ALPHA
 mira qué PC es este (procesador, memoria y tarjeta gráfica) e instala sola el
