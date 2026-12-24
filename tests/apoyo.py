@@ -34,6 +34,7 @@ def casa_de_prueba(caso):
                           ("PERSONALIDAD", raiz / "personalidad.txt"), ("HABILIDADES", raiz / "habilidades"),
                           ("MCP", raiz / "mcp.json"),
                           ("CAPTURAS", raiz / "capturas"), ("VENTANA", raiz / "ventana"),
+                          ("TABLERO", raiz / "tablero.json"),
                           ("PAQUETES", raiz / "paquetes")):
         parche = mock.patch.object(lugar, nombre, valor)
         parche.start()

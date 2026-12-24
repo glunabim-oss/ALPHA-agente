@@ -16,3 +16,4 @@
 /.gitattributes export-ignore
 /.gitignore export-ignore
 /README.md export-ignore
+*.png binary

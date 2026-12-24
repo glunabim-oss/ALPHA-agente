@@ -1,5 +1,7 @@
-/* La pantalla de ALPHA: una sola, sin pestañas. Una presencia de luz azul en el
-   centro; lo que se dice y lo que se hace pasa por delante, en la misma pantalla.
+/* La pantalla de ALPHA: un puente de mando. En el centro, su presencia: un busto de
+   luz azul dentro de un aro, con lo que dice debajo. A los lados, paneles con lo que
+   pasa en el equipo y lo que ella hace. En una ventana estrecha los paneles se
+   pliegan y queda solo ella.
    Todo va en este archivo: la política de seguridad de la ventana no admite
    estilos escritos dentro de la página. */
 :root{
@@ -7,10 +9,14 @@
   --luz-clara:#d4f6ff;
   --luz-honda:#0a6f9e;
   --aviso:#ffb347;
+  --bien:#6fe3b0;
   --texto:#dff2fb;
   --tenue:#5d7f94;
   --linea:rgba(77,216,255,.16);
   --mono:"Cascadia Mono","Consolas","SF Mono",ui-monospace,monospace;
+  --sans:-apple-system,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  /* El aro que la rodea: tan grande como deje la altura de la ventana. */
+  --aro:clamp(260px, calc(100vh - 500px), 580px);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -20,9 +26,16 @@ body{
     radial-gradient(90% 60% at 50% 0%, rgba(14,70,110,.14) 0%, transparent 60%),
     #020509;
   color:var(--texto); overflow:hidden;
-  font:16px/1.6 -apple-system,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  font:15px/1.55 var(--sans);
   display:flex; flex-direction:column; -webkit-font-smoothing:antialiased;
 }
+/* Cuando hay algo que leer o que decidir, ella se hace a un lado: el aro encoge. */
+body.lee, body:has(#hablado .llave), body:has(#hablado .permiso){
+  --aro:clamp(200px, calc(100vh - 700px), 320px);
+}
+/* Con un formulario abierto (la clave, la voz) ella se aparta mas, y sobran la onda y las frases: hace falta el sitio. */
+body:has(#hablado .llave){--aro:clamp(140px, calc(100vh - 790px), 300px)}
+body:has(#hablado .llave) .onda, body:has(#hablado .llave) .rapidas{display:none}
 /* El barrido del proyector: muy tenue, pero es lo que la vuelve holograma. */
 .barrido{
   position:fixed; inset:0; pointer-events:none; z-index:9;
@@ -35,16 +48,22 @@ body{
   background:radial-gradient(120% 95% at 50% 55%, transparent 54%, rgba(0,0,0,.62) 100%);
 }
 
+/* ----- la barra de arriba ----- */
 header{
-  display:flex;align-items:center;justify-content:space-between;
-  padding:34px 52px 0;flex:none;z-index:2;
+  position:relative;display:flex;align-items:center;justify-content:space-between;
+  height:64px;margin:0 44px;flex:none;z-index:2;border-bottom:1px solid var(--linea);
   font-family:var(--mono);font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;
 }
 .marca{
   font-size:15px;letter-spacing:.5em;font-weight:300;color:var(--luz);
   text-shadow:0 0 20px rgba(77,216,255,.55);
 }
-.lado{display:flex;align-items:center;gap:16px;color:var(--tenue)}
+.reloj{
+  position:absolute;left:50%;transform:translateX(-50%);
+  display:flex;align-items:baseline;gap:20px;color:var(--tenue);white-space:nowrap;
+}
+.reloj b{font:300 24px var(--mono);letter-spacing:.14em;color:var(--luz-clara)}
+.lado{display:flex;align-items:center;gap:14px;color:var(--tenue)}
 .lado b{color:var(--luz);font-weight:400}
 .punto{
   width:5px;height:5px;background:var(--luz);border-radius:50%;
@@ -52,70 +71,207 @@ header{
 }
 @keyframes late{0%,100%{opacity:1}50%{opacity:.25}}
 
-/* la presencia */
+/* ----- el puente: paneles, ella, paneles ----- */
+.puente{
+  flex:1;min-height:0;z-index:2;
+  display:grid;grid-template-columns:minmax(300px,404px) minmax(0,1fr) minmax(300px,404px);
+  gap:0 28px;padding:20px 44px 0;
+}
+.col{
+  min-height:0;overflow-y:auto;scrollbar-width:none;padding-bottom:20px;
+  display:flex;flex-direction:column;gap:16px;
+}
+.col::-webkit-scrollbar{display:none}
+.panel{
+  position:relative;flex:none;border:1px solid var(--linea);padding:14px 20px 16px;
+  background:linear-gradient(180deg,rgba(10,40,60,.30),rgba(4,14,22,.18));
+}
+.panel[hidden]{display:none}
+.panel::before,.panel::after{content:"";position:absolute;width:12px;height:12px;border:1px solid var(--luz);opacity:.85}
+.panel::before{top:-1px;left:-1px;border-right:0;border-bottom:0}
+.panel::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+.panel h3{
+  font:500 10.5px var(--mono);letter-spacing:.3em;text-transform:uppercase;color:var(--luz);
+  margin-bottom:11px;display:flex;justify-content:space-between;gap:12px;
+}
+.panel h3 i{font-style:normal;color:var(--tenue);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel ul{list-style:none}
+.panel li{
+  padding:6px 0;border-top:1px solid rgba(77,216,255,.07);font-size:13.5px;color:#cfe6f1;
+  display:flex;gap:10px;align-items:baseline;min-width:0;
+}
+.panel li:first-child{border-top:0;padding-top:0}
+.panel li span.que{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel li em{
+  margin-left:auto;font:400 10.5px var(--mono);font-style:normal;color:var(--tenue);
+  letter-spacing:.08em;white-space:nowrap;text-transform:uppercase;
+}
+.panel li b{font:500 12px var(--mono);color:var(--luz-clara);letter-spacing:.04em;white-space:nowrap}
+.panel li .p{color:var(--luz);font-size:9px;transform:translateY(-2px)}
+.panel li .ok{color:var(--bien);font-size:12px}
+.panel li .ya{color:var(--aviso);font-size:12px}
+.panel li .mal{color:var(--aviso);font-size:12px}
+.panel li.vacio{color:var(--tenue);font-size:12.5px;line-height:1.5}
+.panel li.pide{color:var(--tenue);font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase}
+.panel li.pide span.que{white-space:normal}
+.panel li.sale .ok{color:var(--luz)}
+.panel .mas{
+  margin-top:10px;font:400 10px var(--mono);letter-spacing:.22em;color:var(--tenue);text-transform:uppercase;
+  background:none;border:0;cursor:pointer;padding:0;transition:color .2s;
+}
+.panel .mas:hover,.panel .mas:focus-visible{color:var(--luz);outline:none}
+
+/* el equipo, en vivo */
+.fila{display:flex;align-items:center;gap:12px;padding:5px 0}
+.fila span{width:86px;font-size:12.5px;color:#cfe6f1;flex:none}
+.fila svg{flex:1;min-width:0;height:22px}
+.fila svg .area{fill:rgba(77,216,255,.10);stroke:none}
+.fila svg .linea{fill:none;stroke:var(--luz);stroke-width:1.2;vector-effect:non-scaling-stroke}
+.fila em{
+  width:112px;flex:none;text-align:right;font:400 10.5px var(--mono);font-style:normal;
+  color:var(--luz-clara);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;
+}
+.fila[hidden],.equipo[hidden]{display:none}
+.equipo{margin-top:9px;font-size:11.5px;line-height:1.5;color:var(--tenue)}
+
+/* sentidos */
+.sent li b{width:92px;flex:none;font-size:10.5px;font-weight:400;letter-spacing:.14em;text-transform:uppercase;color:var(--tenue)}
+.sent li span.que{color:var(--luz-clara);font-size:13px;white-space:normal;line-height:1.4}
+
+/* accesos */
+.teselas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tesela{
+  border:1px solid var(--linea);background:rgba(8,30,46,.5);padding:10px 6px 9px;text-align:center;
+  cursor:pointer;color:inherit;font:inherit;min-width:0;transition:border-color .2s,box-shadow .2s,background .2s;
+}
+.tesela:hover,.tesela:focus-visible{border-color:rgba(77,216,255,.5);background:rgba(12,48,70,.6);box-shadow:0 0 22px rgba(77,216,255,.14);outline:none}
+.tesela b{display:block;font:300 19px var(--mono);color:var(--luz);margin-bottom:4px}
+.tesela span{display:block;font-size:11.5px;color:#cfe6f1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ventanas */
+.activa{display:flex;align-items:center;gap:12px;margin-bottom:10px;min-width:0}
+.activa i{width:8px;height:8px;border-radius:50%;background:var(--bien);box-shadow:0 0 10px var(--bien);flex:none}
+.activa b{font:500 13px var(--sans);color:var(--luz-clara);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fichas{display:flex;flex-wrap:wrap;gap:6px}
+.ficha{
+  font:400 11.5px var(--sans);color:var(--luz-clara);border:1px solid var(--linea);padding:4px 11px;
+  border-radius:999px;background:rgba(10,40,60,.3);max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.callado{font-size:12.5px;line-height:1.5;color:var(--tenue)}
+
+/* archivos */
+.arch li{cursor:pointer}
+.arch li.vacio{cursor:default}
+.arch li:not(.vacio):hover b,.arch li:focus-visible b{color:var(--luz)}
+.arch li:focus-visible{outline:none}
+.arch li b{font:400 13px var(--sans);letter-spacing:0;color:var(--texto);overflow:hidden;text-overflow:ellipsis;min-width:0}
+.arch li .t{
+  font:500 9px var(--mono);color:var(--luz);border:1px solid rgba(77,216,255,.35);padding:1px 5px;
+  letter-spacing:.08em;flex:none;
+}
+
+/* sonido y medidas */
+.teclas{display:flex;gap:6px;align-items:center}
+.teclas .hueco{flex:1}
+.teclas button{
+  width:38px;height:30px;border:1px solid rgba(77,216,255,.35);display:grid;place-items:center;
+  color:var(--luz);background:transparent;cursor:pointer;transition:all .2s;
+}
+.teclas button:hover,.teclas button:focus-visible{background:rgba(77,216,255,.12);box-shadow:0 0 18px rgba(77,216,255,.22);outline:none}
+.teclas button:active{background:var(--luz);color:#02141d}
+.teclas svg{width:13px;height:13px}
+.medida{margin-top:12px}
+.medida[hidden]{display:none}
+.panel h3+.medida{margin-top:0}
+.medida div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:12.5px;color:#cfe6f1}
+.medida div em{font:400 10.5px var(--mono);font-style:normal;color:var(--tenue);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap}
+.medida i{display:block;height:3px;margin-top:6px;background:rgba(77,216,255,.12);position:relative}
+.medida i::after{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:var(--w,0%);background:var(--luz);
+  box-shadow:0 0 10px rgba(77,216,255,.7);transition:width .12s linear;
+}
+.medida.cae i::after{background:var(--aviso);box-shadow:0 0 10px rgba(255,179,71,.7)}
+.medida.cae div em{color:var(--aviso)}
+
+/* ----- ella ----- */
+.centro{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center}
+.proyector{flex:none;display:flex;flex-direction:column;align-items:center;z-index:2}
 body:not(.hablando) .proyector{flex:1;justify-content:center}
 body:not(.hablando) main{display:none}
-.proyector{
-  flex:none;display:flex;flex-direction:column;align-items:center;gap:10px;
-  padding:14px 0 10px;z-index:2;
+.aro{
+  position:relative;flex:none;width:var(--aro);height:var(--aro);
+  transition:width .6s cubic-bezier(.4,0,.2,1),height .6s cubic-bezier(.4,0,.2,1);
 }
-canvas{
-  width:380px;height:464px;display:block;
-  transition:width .7s cubic-bezier(.4,0,.2,1),height .7s cubic-bezier(.4,0,.2,1);
-}
-body.hablando canvas{width:164px;height:200px}
+.aro svg{position:absolute;inset:0;width:100%;height:100%;animation:gira 140s linear infinite}
+.aro svg *{fill:none;stroke:var(--luz)}
+body.activa .aro svg{animation-duration:36s}
+@keyframes gira{to{transform:rotate(360deg)}}
+canvas{position:absolute;left:50%;top:50%;width:89.7%;height:109.7%;transform:translate(-50%,-47%);display:block}
 .estado{
+  position:relative;z-index:3;margin-top:12px;min-height:16px;text-align:center;
   font-family:var(--mono);font-size:10.5px;letter-spacing:.32em;
-  text-transform:uppercase;color:var(--tenue);min-height:16px;transition:color .35s;
+  text-transform:uppercase;color:var(--tenue);transition:color .35s;
 }
 .estado.vivo{color:var(--luz);text-shadow:0 0 14px rgba(77,216,255,.5)}
 
+/* lo que se dice: lo último, grande y debajo de ella; lo anterior se apaga */
 main{
-  flex:1;overflow-y:auto;padding:4px 52px 26px;
-  display:flex;flex-direction:column;justify-content:flex-end;gap:30px;
-  max-width:820px;width:100%;margin:0 auto;z-index:2;
+  flex:1;min-height:0;overflow-y:auto;width:100%;max-width:760px;padding:18px 10px 26px;
+  display:flex;flex-direction:column;gap:12px;z-index:2;
   scrollbar-width:thin;scrollbar-color:var(--linea) transparent;
+  /* Lo que no cabe se desvanece arriba y abajo en vez de cortarse a ras. */
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 18px,#000 calc(100% - 26px),transparent);
+  mask-image:linear-gradient(to bottom,transparent,#000 18px,#000 calc(100% - 26px),transparent);
 }
-main>*{animation:entra .45s cubic-bezier(.2,.8,.3,1) both}
+main>:first-child{margin-top:auto}
+main>*{animation:entra .45s cubic-bezier(.2,.8,.3,1) both;flex:none}
 @keyframes entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .dice{
-  font-size:24px;line-height:1.6;letter-spacing:-.012em;font-weight:200;
-  max-width:56ch;color:#eaf8ff;
+  font-size:21px;line-height:1.45;letter-spacing:-.012em;font-weight:200;
+  color:#eaf8ff;text-align:center;white-space:pre-line;
 }
+main>.dice:has(~ .pides){font-size:15px;font-weight:300;opacity:.5}
+body.mucha .dice{font-size:16.5px;font-weight:300;line-height:1.65;text-align:left}
 .pides{
-  align-self:flex-end;max-width:72%;text-align:right;
-  font-family:var(--mono);font-size:11px;letter-spacing:.2em;
-  text-transform:uppercase;color:var(--tenue);line-height:2;
+  text-align:center;font-family:var(--mono);font-size:11px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--tenue);line-height:1.9;
 }
 .hace{
-  display:flex;align-items:center;gap:12px;
-  font-family:var(--mono);font-size:11px;letter-spacing:.14em;
+  display:flex;align-items:center;justify-content:center;gap:12px;
+  font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;
   text-transform:uppercase;color:var(--luz);opacity:.82;
 }
 .hace::before{content:'◂▸';font-size:8px;letter-spacing:-.1em;opacity:.7}
-.hace::after{
-  content:'';flex:1;height:1px;
-  background:linear-gradient(to right,rgba(77,216,255,.22),transparent);
-}
 .falla{color:var(--aviso)}
 
-footer{flex:none;padding:0 52px 36px;max-width:820px;width:100%;margin:0 auto;z-index:2}
+/* la onda de su voz y las frases a un clic */
+.onda{flex:none;display:flex;gap:4px;align-items:center;justify-content:center;height:40px;z-index:2}
+.onda i{width:3px;height:3px;background:var(--luz);opacity:.7;border-radius:2px}
+.rapidas{flex:none;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0 14px;z-index:2}
+.rapidas button{
+  font:400 12px var(--sans);color:var(--luz-clara);border:1px solid var(--linea);padding:6px 14px;
+  border-radius:999px;background:rgba(10,40,60,.3);cursor:pointer;transition:all .2s;
+}
+.rapidas button:hover,.rapidas button:focus-visible{border-color:rgba(77,216,255,.5);box-shadow:0 0 20px rgba(77,216,255,.16);outline:none}
+
+footer{flex:none;width:100%;max-width:760px;padding:0 0 20px;z-index:2}
 .barra{
   display:flex;align-items:center;gap:14px;
-  background:rgba(77,216,255,.022);
-  border:1px solid rgba(77,216,255,.12);padding:4px 4px 4px 26px;
+  background:rgba(6,24,36,.55);
+  border:1px solid rgba(77,216,255,.22);padding:4px 4px 4px 24px;
   transition:border-color .25s,box-shadow .25s;
 }
 .barra:focus-within{
-  border-color:rgba(77,216,255,.34);box-shadow:0 0 44px rgba(40,170,230,.1);
+  border-color:rgba(77,216,255,.45);box-shadow:0 0 44px rgba(40,170,230,.12);
 }
 .barra input{
-  flex:1;background:none;border:0;color:var(--texto);outline:none;
-  font-family:var(--mono);font-size:13px;letter-spacing:.09em;padding:15px 0;
+  flex:1;min-width:0;background:none;border:0;color:var(--texto);outline:none;
+  font-family:var(--mono);font-size:13px;letter-spacing:.09em;padding:14px 0;
 }
 .barra input::placeholder{color:#3f5e70;text-transform:uppercase;letter-spacing:.2em;font-size:11px}
 .mic{
-  width:46px;height:46px;border:1px solid rgba(77,216,255,.3);cursor:pointer;
+  width:44px;height:44px;border:1px solid rgba(77,216,255,.4);cursor:pointer;
   background:transparent;color:var(--luz);
   display:grid;place-items:center;flex:none;transition:all .22s;
 }
@@ -126,8 +282,24 @@ footer{flex:none;padding:0 52px 36px;max-width:820px;width:100%;margin:0 auto;z-
 }
 .mic svg{width:19px;height:19px}
 .pie{
-  margin-top:14px;font-family:var(--mono);font-size:9.5px;letter-spacing:.24em;
-  text-transform:uppercase;color:#3b5566;text-align:center;
+  margin-top:12px;font-family:var(--mono);font-size:9px;letter-spacing:.22em;
+  text-transform:uppercase;color:#3b5566;text-align:center;line-height:1.7;
+}
+
+/* ----- según el tamaño de la ventana ----- */
+/* Con los paneles a la vista, el gasto se lee en «Este mes»: arriba sobra. */
+@media (min-width:1280px){ #gasto,#gastoVoz{display:none} }
+/* Ventana estrecha: los paneles se pliegan y queda ella sola. */
+@media (max-width:1279px){
+  .col{display:none}
+  .puente{grid-template-columns:minmax(0,1fr);padding:16px 28px 0}
+  header{margin:0 28px}
+  .reloj{display:none}
+}
+@media (max-height:700px){
+  :root{--aro:clamp(180px, calc(100vh - 330px), 580px)}
+  .onda,.rapidas{display:none}
+  .pie{display:none}
 }
 
 /* ----- lo que el prototipo no tenía: lo que hace falta para usarla de verdad ----- */
@@ -137,8 +309,6 @@ footer{flex:none;padding:0 52px 36px;max-width:820px;width:100%;margin:0 auto;z-
 }
 .lado a:hover,.lado button:hover,.lado a:focus-visible,.lado button:focus-visible{color:var(--luz);outline:none}
 .lado .cae{color:var(--aviso)}
-.dice{white-space:pre-line}
-.dice.larga{font-size:17px;font-weight:300;line-height:1.7;max-width:70ch}
 canvas{cursor:default}
 body.suena canvas{cursor:pointer}
 .aviso{
@@ -167,12 +337,8 @@ body.suena canvas{cursor:pointer}
 .permiso button:disabled{opacity:.45;cursor:default}
 .mic:focus-visible,.barra input:focus-visible{outline:none}
 .mic:focus-visible{box-shadow:0 0 0 1px var(--luz)}
-@media (max-height:640px){
-  canvas{width:300px;height:366px}
-  header{padding-top:20px} footer{padding-bottom:20px}
-}
 @media (prefers-reduced-motion:reduce){
-  main>*{animation:none} canvas{transition:none} .punto{animation:none}
+  main>*{animation:none} .aro{transition:none} .aro svg{animation:none} .punto{animation:none}
 }
 
 /* ----- el agente: la orden que pide permiso, la clave y el modelo ----- */
@@ -211,3 +377,6 @@ body.suena canvas{cursor:pointer}
 
 .hace.tiempos{opacity:.5;font-size:10px}
 .hace.tiempos::before{content:none}
+/* Con los paneles a la vista, la cuenta del tiempo va en «Ahora» y no le quita sitio a lo que dice. */
+@media (min-width:1280px){ main .hace.tiempos{display:none} }
+.panel li.cuenta{display:block;white-space:normal;font:10px/1.7 var(--mono);letter-spacing:.08em;color:var(--tenue);border-top:1px solid var(--linea)}

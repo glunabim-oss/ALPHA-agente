@@ -19,6 +19,7 @@ HABILIDADES = AGENTE / "habilidades"
 MCP = AGENTE / "mcp.json"
 CAPTURAS = AGENTE / "capturas"
 VENTANA = AGENTE / "ventana"
+TABLERO = AGENTE / "tablero.json"        # lo que mas se abre y los ultimos archivos, para los paneles
 # El paquete de la nube va en una carpeta propia, una por version de Python:
 # ALPHA arranca sin mirar los paquetes del usuario, y un paquete compilado para
 # 3.12 no carga en 3.13.

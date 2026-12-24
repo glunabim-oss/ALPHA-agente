@@ -91,7 +91,7 @@ class PaginaTests(unittest.TestCase):
 
     def test_every_element_the_scripts_look_up_is_on_the_page(self):
         ids = set(re.findall(r'\bid="([\w-]+)"', self.PAGINA))
-        for guion in ("puente.js", "cara.js"):
+        for guion in ("puente.js", "cara.js", "tablero.js"):
             fuente = (UI / guion).read_text(encoding="utf-8")
             buscados = set(re.findall(r"\$\('([\w-]+)'\)", fuente)) | set(
                 re.findall(r"getElementById\('([\w-]+)'\)", fuente))

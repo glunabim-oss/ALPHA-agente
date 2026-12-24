@@ -123,32 +123,42 @@ def _lanza(destino: str, nombre: str) -> None:
         raise Fallo(f"Windows no ha podido abrir {nombre}.", "ABRIR_FALLO", 502) from exc
 
 
-def abrir(que: str) -> str:
-    """Abrir un programa, una carpeta, un archivo o una pagina. Dice que abrio."""
+def destino(que: str) -> tuple[str, str, str]:
+    """Que es lo que se pide abrir: (clase, nombre, donde esta). No abre nada."""
     que = " ".join(str(que or "").split())
     if not que:
         raise Fallo("No se que abrir.", "ABRIR_VACIO", 400)
     pagina = web(que)
     if pagina:
-        _lanza(pagina, pagina)
-        return f"Abierta la pagina {pagina}."
+        return "pagina", pagina, pagina
     sitio = carpeta(que)
     if sitio:
-        _lanza(str(sitio), que)
-        return f"Abierta la carpeta {sitio}."
+        return "carpeta", que, str(sitio)
     ruta = Path(os.path.expandvars(que)).expanduser()
     if ruta.is_absolute() and ruta.exists():
-        _lanza(str(ruta), ruta.name)
-        return f"Abierto {ruta}."
+        return "ruta", ruta.name, str(ruta)
     _solo_windows()
     elegido, parecidos = elige(que, programas())
     if elegido:
-        _lanza(elegido[1], elegido[0])
-        return f"Abierto {elegido[0]}."
+        return "programa", elegido[0], elegido[1]
     if parecidos:
         raise Fallo("Hay varios que se parecen: " + ", ".join(parecidos)
                     + ". Pregunta cual.", "ABRIR_DUDA", 409)
     raise Fallo(f"No encuentro nada que se llame «{que}» en este PC.", "ABRIR_NADA", 404)
+
+
+ABIERTO = {"pagina": "Abierta la pagina {donde}.", "carpeta": "Abierta la carpeta {donde}.",
+           "ruta": "Abierto {donde}.", "programa": "Abierto {nombre}."}
+
+
+def abrir(que: str, al_abrir=None) -> str:
+    """Abrir un programa, una carpeta, un archivo o una pagina. Dice que abrio.
+    Si alguien quiere enterarse de que se abrio (los paneles), se le avisa despues."""
+    clase, nombre, donde = destino(que)
+    _lanza(donde, nombre)
+    if al_abrir:
+        al_abrir(clase, nombre, donde)
+    return ABIERTO[clase].format(nombre=nombre, donde=donde)
 
 
 # ───── Las teclas ─────────────────────────────────────────────────────────

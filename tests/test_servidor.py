@@ -8,7 +8,7 @@ from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 
-from nucleo import agente, avisos, nube, servidor
+from nucleo import agente, avisos, lugar, nube, pc, servidor, tablero
 from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
 
@@ -265,6 +265,78 @@ class PulsoTests(Caso):
         self.abre()
         self.assertEqual(self.pide("/api/salir")[0], 200)
         self.assertTrue(self.alpha.salir.wait(2))
+
+
+class PanelesTests(Caso):
+    """Lo que piden los paneles de la ventana: medir, y abrir lo que ya esta en su lista."""
+
+    def dice(self, ruta, dato=None):
+        codigo, _, crudo = self.pide("/api/" + ruta, dato)
+        return codigo, json.loads(crudo)
+
+    def test_the_panels_need_the_window_key_like_everything_else(self):
+        self.abre()
+        for ruta in ("tablero", "tablero_abre", "tablero_ventanas", "sonido"):
+            codigo, _, crudo = self.pide("/api/" + ruta, llave=False)
+            self.assertEqual((codigo, json.loads(crudo)["codigo"]), (403, "SIN_LLAVE"), ruta)
+
+    def test_the_panels_get_what_this_pc_measures(self):
+        self.abre()
+        avisos.pon("Llamar al proveedor", en_minutos=30)
+        codigo, visto = self.dice("tablero")
+        self.assertEqual(codigo, 200)
+        self.assertEqual(set(visto), {"sistema", "pendientes", "accesos", "ventanas", "archivos"})
+        self.assertEqual(visto["pendientes"][0]["texto"], "Llamar al proveedor")
+        self.assertIn("mem", visto["sistema"])
+
+    def test_a_click_opens_only_what_is_on_the_list(self):
+        self.abre()
+        tablero.anota("programa", "Revit 2026", "C:\\menu\\Revit 2026.lnk")
+        abiertos = []
+        with mock.patch.object(pc, "abrir", lambda que, al_abrir=None: abiertos.append(que) or "Abierto Revit 2026."):
+            self.assertEqual(self.dice("tablero_abre", {"que": "acceso", "n": 0, "nombre": "Revit 2026"}),
+                             (200, {"dice": "Abierto Revit 2026."}))
+            # Lo que la ventana mande y no este en la lista de este PC no se abre: ni una ruta, ni una orden.
+            for mal in ({"que": "acceso", "n": 0, "nombre": "C:\\Windows\\System32\\cmd.exe"},
+                        {"que": "archivo", "n": 0, "nombre": "secreto.txt"}, {"que": "orden", "n": 0}, {}):
+                codigo, visto = self.dice("tablero_abre", mal)
+                self.assertIn((codigo, visto["codigo"]), ((400, "TABLERO_NO"), (404, "TABLERO_NADA")), mal)
+        self.assertEqual(abiertos, ["Revit 2026"])
+
+    def test_the_sound_buttons_press_media_keys_and_nothing_else(self):
+        self.abre()
+        pulsadas = []
+        with mock.patch.object(pc, "tecla", lambda accion, veces=1: pulsadas.append(accion) or "Hecho."):
+            self.assertEqual(self.dice("sonido", {"accion": "silenciar"}), (200, {"dice": "Hecho."}))
+        self.assertEqual(pulsadas, ["silenciar"])
+        codigo, visto = self.dice("sonido", {"accion": "apagar"})          # la de verdad: no es una tecla de medios
+        self.assertEqual((codigo, visto["codigo"]), (400, "TECLA_NO"))
+        pagina = (RAIZ / "ui" / "index.html").read_text(encoding="utf-8")
+        botones = re.findall(r'data-accion="([^"]+)"', pagina)
+        self.assertEqual(len(botones), 6)
+        self.assertLessEqual(set(botones), set(pc.TECLAS), "un boton de sonido pide una tecla que no existe")
+
+    def test_hiding_the_windows_is_remembered(self):
+        self.abre()
+        with mock.patch.object(tablero, "WINDOWS", True), mock.patch.object(tablero, "_titulos", return_value=["Excel", "Bloc"]):
+            codigo, visto = self.dice("tablero_ventanas", {"ver": False})
+            self.assertEqual((codigo, visto["ventanas"]), (200, {"ver": False}))
+            self.assertFalse(lugar.ajustes()["ver_ventanas"])
+            self.assertEqual(self.dice("tablero")[1]["ventanas"], {"ver": False})
+            visto = self.dice("tablero_ventanas", {"ver": True})[1]["ventanas"]
+            self.assertEqual((visto["delante"], visto["otras"], visto["cuantas"]), ("Excel", ["Bloc"], 2))
+
+    def test_the_window_titles_stay_in_this_pc(self):
+        # Se ensenan en la ventana y nada mas: ni van a Claude ni se guardan en el registro de turnos.
+        self.abre(respuesta([{"type": "text", "text": "Hola."}]))
+        with mock.patch.object(tablero, "WINDOWS", True), \
+                mock.patch.object(tablero, "_titulos", return_value=["Nóminas diciembre.xlsx - Excel"]):
+            self.assertEqual(self.dice("tablero")[1]["ventanas"]["delante"], "Nóminas diciembre.xlsx - Excel")
+            self.turno(dato={"texto": "hola"})
+        self.assertNotIn("Nóminas", json.dumps(self.red.pedidos, ensure_ascii=False))
+        for guardado in lugar.AGENTE.rglob("*"):
+            if guardado.is_file():
+                self.assertNotIn("Nóminas", guardado.read_text(encoding="utf-8", errors="replace"), guardado.name)
 
 
 class TiemposTests(Caso):

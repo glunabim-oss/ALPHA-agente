@@ -72,6 +72,12 @@ def lista() -> str:
     return "\n".join(f"{a['id']}. {a['texto']} — {_hora(a['cuando'])}" for a in avisos)
 
 
+def proximos(tope: int = 6) -> list[dict]:
+    """Los avisos puestos, del mas cercano al mas lejano: lo que ensena el panel de pendientes."""
+    return [{"texto": str(a.get("texto") or ""), "cuando": float(a["cuando"]), "dicho": _hora(a["cuando"])}
+            for a in sorted(_todos(), key=lambda a: a["cuando"])[:tope]]
+
+
 def quita(numero) -> str:
     with CERROJO:
         avisos = _todos()

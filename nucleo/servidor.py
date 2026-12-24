@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, avisos, conectores, fluida, habilidades, instala, lugar, maquina, nube, registro, tecla, vozpro
+from . import VERSION, avisos, conectores, fluida, habilidades, instala, lugar, maquina, nube, registro, tablero, tecla, vozpro
 from .agente import Agente
 from .errores import Fallo
 from .habla import Hablador
@@ -26,13 +26,16 @@ WEB = Path(__file__).resolve().parent.parent / "ui"
 ARCHIVOS = {
     "/": ("index.html", "text/html"), "/cara.css": ("cara.css", "text/css"),
     "/cara.js": ("cara.js", "text/javascript"), "/oido.js": ("oido.js", "text/javascript"),
-    "/puente.js": ("puente.js", "text/javascript"),
+    "/puente.js": ("puente.js", "text/javascript"), "/tablero.js": ("tablero.js", "text/javascript"),
     # La libreria oficial de ElevenLabs para la conversacion fluida, y su audio. Solo se pide en ese modo.
     "/elevenlabs.js": ("elevenlabs.js", "text/javascript"),
     "/elevenlabs-entra.js": ("elevenlabs-entra.js", "text/javascript"),
     "/elevenlabs-sale.js": ("elevenlabs-sale.js", "text/javascript"),
     "/rostro.jpg": ("rostro.jpg", "image/jpeg"), "/cerrados.jpg": ("cerrados.jpg", "image/jpeg"),
     "/boca1.jpg": ("boca1.jpg", "image/jpeg"), "/boca2.jpg": ("boca2.jpg", "image/jpeg"),
+    # El busto sobre el que va la cara, su relieve (para que la cabeza gire) y su silueta.
+    "/busto.jpg": ("busto.jpg", "image/jpeg"), "/relieve.png": ("relieve.png", "image/png"),
+    "/silueta.png": ("silueta.png", "image/png"),
     "/icono.svg": ("icono.svg", "image/svg+xml"),
 }
 # La ventana solo habla con este servidor y, en la conversacion fluida, con ElevenLabs.
@@ -387,6 +390,17 @@ class Puerta(BaseHTTPRequestHandler):
             self._responde(audio, _tipo(audio))
         elif ruta == "estado":
             self._responde(_json(a.estado()))
+        elif ruta == "tablero":
+            # Lo que pintan los paneles: se lee en este PC y no sale de el.
+            self._responde(_json(tablero.vivo()))
+        elif ruta == "tablero_abre":
+            self._responde(_json({"dice": tablero.abre(str(dato.get("que") or ""), dato.get("n"),
+                                                       str(dato.get("nombre") or ""))}))
+        elif ruta == "tablero_ventanas":
+            tablero.ver_ventanas(bool(dato.get("ver")))
+            self._responde(_json(tablero.vivo()))
+        elif ruta == "sonido":
+            self._responde(_json({"dice": tablero.tecla(str(dato.get("accion") or ""))}))
         elif ruta == "pulso":
             a.pulso = time.monotonic()
             llamada = a.llamada.is_set()

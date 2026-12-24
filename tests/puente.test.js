@@ -57,9 +57,10 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   // Lo que la página trae oculto, oculto; y lo que el guion crea con id, encontrable.
   for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
   const busca=(en,id)=>{for(const k of en.children){if(typeof k==='string')continue;if(k.id===id)return k;const d=busca(k,id);if(d)return d}return null};
-  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[];
+  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[], tablero=[];
+  let manos=null;
   const todas={estado:()=>({...ESTADO,...estado}),pulso:()=>({llamada:false,avisos:[]}),calla:()=>({}),
-    voz_consumo:()=>CONSUMO,fluida_apunta:()=>({apuntado:true}),...rutas};
+    voz_consumo:()=>CONSUMO,fluida_apunta:()=>({apuntado:true}),tablero:()=>PANELES,...rutas};
   const caja={
     document:{getElementById:id=>ids[id]||busca(ids.hablado,id),createElement:tag=>new El(tag),body:new El('body'),
       addEventListener:(tipo,fn)=>{teclas.push([tipo,fn])}},
@@ -69,6 +70,9 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
     setTimeout,clearTimeout,
     setInterval:(fn,ms)=>{relojes.push([fn,ms]);return relojes.length},clearInterval(){},
     AlphaCara:{estado:f=>cara.push(['estado',f]),voz:v=>cara.push(['voz',v]),lecturas:f=>cara.push(['lecturas',f])},
+    // Los paneles, fingidos: se apunta todo lo que el puente les manda, y se guardan las manos que les presta.
+    AlphaTablero:new Proxy({},{get:(_,cual)=>cual==='visible'?()=>caja.panelesVistos!==false
+      :cual==='arranca'?m=>{manos=m}:(...datos)=>{tablero.push([cual,...datos])}}),
     AlphaOido:{abre:async()=>{},suelta(){},escucha:async()=>null,dicta:async()=>'',suelta_dictado(){},dictable:false},
     speechSynthesis:{getVoices:()=>[{lang:'es-ES'}],cancel(){},
       speak:u=>{dichoSistema.push(u.text);setTimeout(()=>u.onend(),1)}},
@@ -101,10 +105,13 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   const lineas=()=>ids.hablado.children.map(k=>[[k.className,...k.nombres].join(' ').trim(),k.textContent]);
   const escribe=async t=>{ids.dicho.value=t;await ids.barra.onsubmit({preventDefault(){}})};
   const tecla=key=>{for(const [tipo,fn] of teclas)if(tipo==='keydown')fn({key})};
-  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,
+  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,tablero,manos:()=>manos,
+          // Lo que el puente manda a un panel. Pasado por JSON: nace en otro mundo (el de la VM) y no se compararia bien.
+          panel:cual=>tablero.filter(c=>c[0]===cual).map(c=>c[1]===undefined?undefined:JSON.parse(JSON.stringify(c[1]))),
           ver:()=>({...caja.__.ver()}),llamo:r=>llamadas.filter(c=>c[0]===r)};
 }
 const wav=()=>new Blob(['RIFF'],{type:'audio/wav'});
+const PANELES={sistema:{cpu:23},pendientes:[],accesos:[{nombre:'Descargas',clase:'carpeta'}],ventanas:null,archivos:[]};
 const FIN={t:'fin',usd:0.01,mes:1.51,segundos:1.2};
 
 test('Al abrir enseña el modelo, el gasto y la tecla, y no pide la clave si ya está',async()=>{
@@ -1723,4 +1730,116 @@ test('Fluida: la boca sigue a su voz mientras suena de verdad, aunque la librer�
   v.cara.length=0;
   pasa(1);
   assert.deepEqual(v.cara,[['voz',.05*2.6]]);
+});
+
+// ---------- los paneles ----------
+// El puente es el unico que habla con el servidor: a los paneles les trae los datos y les presta las manos.
+
+test('Al abrir, los paneles reciben con qué funciona, el gasto y lo que mide el servidor',async()=>{
+  const v=await abre();
+  assert.equal(typeof v.manos().abre,'function');
+  assert.deepEqual(v.panel('sentidos').at(-1),JSON.parse(JSON.stringify(v.cara.filter(c=>c[0]==='lecturas').at(-1)[1])),
+    'el panel y la cara tienen que decir lo mismo');
+  assert.deepEqual(v.panel('mes')[0],{claude:1.5});
+  assert.deepEqual(v.panel('pinta'),[PANELES]);
+  assert.deepEqual(v.llamo('tablero')[0][1],{});
+});
+
+test('Los paneles se refrescan cada dos segundos, y solo si están a la vista',async()=>{
+  const v=await abre();
+  const [vigila]=v.relojes.find(([,ms])=>ms===2000);
+  await vigila();
+  assert.equal(v.llamo('tablero').length,2);
+  v.caja.panelesVistos=false;                       // ventana estrecha o minimizada: no se mide nada
+  await vigila();await vigila();
+  assert.equal(v.llamo('tablero').length,2);
+  v.caja.panelesVistos=true;
+  await vigila();
+  assert.equal(v.panel('pinta').length,3);
+});
+
+test('Si los paneles fallan, la ventana sigue: ni aviso ni turno roto',async()=>{
+  const v=await abre({tablero:()=>{throw Object.assign(new Error('sin permiso'),{codigo:'X'})},
+                      turno:()=>[{t:'texto',d:'Aquí estoy.'},FIN]});
+  assert.deepEqual(v.panel('pinta'),[]);
+  assert.equal(v.ids.aviso.hidden,true);
+  await v.escribe('hola');
+  assert.deepEqual(v.lineas().at(-1),['dice','Aquí estoy.']);
+});
+
+test('Una orden se cuenta paso a paso en el panel «Ahora»',async()=>{
+  const v=await abre({turno:()=>[{t:'accion',ve:'abrir · Revit',ok:true,sale:false},
+                                 {t:'accion',ve:'mirar la pantalla',ok:false,dice:'No he podido.',sale:true},
+                                 {t:'texto',d:'Listo.'},
+                                 {t:'fin',usd:0,mes:1.51,segundos:2,tiempos:{piensa:1.5,voz:null,total:2}}]});
+  await v.escribe('abre revit y mira');
+  assert.deepEqual(v.panel('orden'),['abre revit y mira']);
+  assert.deepEqual(v.panel('paso').map(p=>[p.ve,p.ok,p.sale]),[['abrir · Revit',true,false],['mirar la pantalla',false,true]]);
+  assert.equal(v.panel('fin').length,1);
+  assert.equal(v.panel('fin')[0].t,'fin');
+  assert.deepEqual(v.lineas().at(-1),['hace tiempos','pensar 1,5 s · total 2,0 s']);
+  assert.deepEqual(v.panel('tiempos'),[['pensar 1,5 s','total 2,0 s']],'la cuenta del tiempo, la misma en los dos sitios');
+  assert.equal(v.panel('mes').at(-1).claude,1.51);
+});
+
+test('Lo que espera tu clic se ve esperando, y se apunta lo que decides',async()=>{
+  const v=await abre({turno:()=>[{t:'permiso',n:7,ve:'cerrar Chrome',detalle:'Stop-Process -Name chrome'},FIN],
+                      permiso:()=>[{t:'accion',ve:'cerrar Chrome',ok:true},FIN]});
+  await v.escribe('cierra chrome');
+  assert.deepEqual(v.panel('paso'),[{ve:'cerrar Chrome',espera:true}]);
+  const caja=v.ids.hablado.children.find(k=>k.className==='permiso');
+  await caja.children.find(k=>k.textContent==='hazlo').onclick();
+  assert.deepEqual(v.panel('paso').slice(1),[{decide:true},{t:'accion',ve:'cerrar Chrome',ok:true}]);
+});
+
+test('Un clic en un acceso, en un archivo o en una tecla lo hace este PC, y un fallo se dice',async()=>{
+  const pedidos=[];
+  const v=await abre({tablero_abre:c=>{pedidos.push(c);if(c.nombre==='roto')throw Object.assign(new Error('Eso ya no está en la lista.'),{codigo:'TABLERO_NADA'});return {dice:'Abierto.'}},
+                      sonido:c=>{pedidos.push(c);return {dice:'Hecho.'}},
+                      tablero_ventanas:c=>{pedidos.push(c);return {...PANELES,ventanas:{ver:false}}}});
+  await v.manos().abre('acceso',0,'Descargas');
+  await v.manos().abre('archivo',2,'notas.txt');
+  await v.manos().tecla('silenciar');
+  await v.manos().ventanas(false);
+  assert.deepEqual(pedidos,[{que:'acceso',n:0,nombre:'Descargas'},{que:'archivo',n:2,nombre:'notas.txt'},
+                            {accion:'silenciar'},{ver:false}]);
+  assert.deepEqual(v.panel('pinta').at(-1).ventanas,{ver:false});
+  assert.equal(v.llamo('tablero').length,3,'tras abrir algo se vuelve a mirar: la lista cambia de orden');
+  assert.equal(v.ids.aviso.hidden,true);
+  await v.manos().abre('acceso',9,'roto');
+  assert.equal(v.ids.aviso.hidden,false);
+  assert.match(v.ids.aviso.textContent,/ya no está en la lista/);
+});
+
+test('Una frase a un clic entra como si la hubieras escrito',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Las diez.'},FIN]});
+  v.manos().di('¿Qué hora es?');
+  await new Promise(r=>setTimeout(r,30));
+  assert.deepEqual(v.llamo('turno')[0][1],{texto:'¿Qué hora es?'});
+  assert.deepEqual(v.lineas().map(l=>l[1]),['¿Qué hora es?','Las diez.']);
+});
+
+test('Una respuesta larga le hace sitio al texto, y la siguiente orden la devuelve a su tamaño',async()=>{
+  let n=0;
+  const v=await abre({turno:()=>++n===1?[{t:'texto',d:'Para dimensionar un conducto. '.repeat(14)},FIN]:[{t:'texto',d:'Vale.'},FIN]});
+  const cuerpo=v.caja.document.body;
+  await v.escribe('explícame los conductos');
+  assert.ok(cuerpo.classList.contains('lee'));
+  assert.ok(!cuerpo.classList.contains('mucha'),'420 letras caben con la letra grande');
+  await v.escribe('gracias');
+  assert.ok(!cuerpo.classList.contains('lee'));
+  n=0;
+  await v.escribe('explícamelo otra vez');
+  assert.ok(cuerpo.classList.contains('lee'));
+});
+
+test('Lo que entra por el micrófono llega a la cara y al panel de sonido',async()=>{
+  const v=await abre({oye:()=>[FIN]},{estado:{modo:'local'},prepara:caja=>{
+    caja.AlphaOido.escucha=async(sigue,nivel)=>{nivel(.4);return null};
+  }});
+  await v.ids.mic.onclick();
+  await new Promise(r=>setTimeout(r,30));
+  v.ids.mic.onclick();
+  assert.ok(v.cara.some(c=>c[0]==='voz'&&c[1]===.4));
+  assert.deepEqual(v.panel('micro')[0],.4);
 });

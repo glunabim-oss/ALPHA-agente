@@ -1,0 +1,295 @@
+'use strict';
+// node --test tests/tablero.test.js
+// Los paneles de verdad (ui/tablero.js) contra una página fingida. Lo que se vigila:
+// que lo que no se mide no se pinta, que un clic pide abrir lo que dice y no otra
+// cosa, que un permiso que esperaba y luego se hace es UN paso y no dos, y que una
+// lista que no cambia no se vuelve a pintar (si no, parpadea y pierde el foco).
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+
+const ui=name=>fs.readFileSync(path.join(__dirname,'../ui',name),'utf8');
+const html=ui('index.html');
+
+class El{
+  constructor(tag='div'){
+    this.tag=tag;this.children=[];this._texto='';this.hidden=false;this.className='';this.title='';
+    this.attrs={};this.dataset={};this.offsetParent={};this.tabIndex=-1;
+    const vars={};
+    this.style={vars,setProperty:(k,v)=>{vars[k]=v},height:''};
+    const clases=new Set();
+    this.classList={toggle:(c,si)=>{si?clases.add(c):clases.delete(c)},contains:c=>clases.has(c)};
+  }
+  append(...k){this.children.push(...k)}
+  replaceChildren(...k){this.children=[...k]}
+  setAttribute(k,v){this.attrs[k]=String(v)}
+  get textContent(){return this._texto+this.children.map(k=>k.textContent).join('')}
+  set textContent(v){this._texto=String(v);this.children=[]}
+}
+
+function abre(){
+  const ids=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([,id])=>[id,new El()]));
+  for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
+  // Los botones que la página trae ya escritos: las teclas de sonido y las frases a un clic.
+  for(const [,accion] of html.matchAll(/data-accion="([^"]+)"/g)){const b=new El('button');b.dataset.accion=accion;ids.sonido.append(b)}
+  const frases=html.slice(html.indexOf('id="rapidas"'));
+  for(const [,frase] of frases.slice(0,frases.indexOf('</div>')).matchAll(/<button[^>]*>([^<]+)<\/button>/g)){
+    const b=new El('button');b.textContent=frase;ids.rapidas.append(b)}
+  const hecho=[];
+  const manos={abre:(...a)=>hecho.push(['abre',...a]),tecla:a=>hecho.push(['tecla',a]),
+               ventanas:v=>hecho.push(['ventanas',v]),di:f=>hecho.push(['di',f])};
+  let reloj=1000;
+  const caja={
+    document:{getElementById:id=>ids[id],createElement:tag=>new El(tag),createElementNS:(_,tag)=>new El(tag),hidden:false},
+    performance:{now:()=>reloj},Date,Math,JSON,Object,String,Number,Array,
+    setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,requestAnimationFrame:()=>0,
+    AlphaCara:{nivel:()=>0},
+  };
+  vm.createContext(caja);
+  vm.runInContext(ui('tablero.js')+'\nthis.T=AlphaTablero;',caja);
+  const T=caja.T;
+  T.arranca(manos);
+  const textos=id=>ids[id].children.map(k=>k.textContent);
+  return {T,ids,hecho,textos,pasa:ms=>{reloj+=ms},caja};
+}
+const AHORA=()=>Math.floor(Date.now()/1000);
+const VIVO=()=>({
+  sistema:{cpu:23.4,mem:{usada:14.2,total:23.8},grafica:{uso:18,usada:2.1,total:12,grados:52},
+           disco:{letra:'C:',libre:312,total:930},red:{baja:2516582,sube:40960}},
+  pendientes:[{texto:'Llamar al proveedor',cuando:AHORA()+600,dicho:'hoy a las 10:10'},
+              {texto:'Enviar planos',cuando:AHORA()+90000,dicho:'mañana'}],
+  accesos:[{nombre:'Revit 2026',clase:'programa'},{nombre:'Proyectos',clase:'ruta'},{nombre:'youtube.com',clase:'pagina'}],
+  ventanas:{ver:true,delante:'Planta2.rvt - Revit',otras:['Excel','Outlook'],cuantas:3},
+  archivos:[{nombre:'Planta2_clima.rvt',que:'abierto',cuando:AHORA()-30},{nombre:'notas',que:'escrito',cuando:AHORA()-600}],
+});
+
+test('Las cifras se dicen como las lee una persona',()=>{
+  const {tasa,hace,cita,inicial,tipo,parte,gigas,miles}=abre().T._;
+  assert.deepEqual([tasa(0),tasa(40960),tasa(2516582),tasa(-5)],['0 KB/s','40 KB/s','2,4 MB/s','0 KB/s']);
+  assert.deepEqual([gigas(14.2),gigas(12),gigas(312.4),gigas(0.84)],['14,2','12','312','0,8']);
+  assert.deepEqual([miles(17231),miles(100000),miles(950),miles(undefined)],['17.231','100.000','950','0']);
+  assert.deepEqual([tipo('Planta2_clima.rvt'),tipo('Cálculo.xlsx'),tipo('notas'),tipo('.gitignore'),tipo('a.b.docx')],
+                   ['RVT','XLS','···','···','DOC']);
+  assert.deepEqual([inicial('Revit 2026','programa'),inicial('Proyectos','ruta'),inicial('youtube.com','pagina'),inicial('','programa')],
+                   ['R','▤','◎','·']);
+  assert.deepEqual([...parte('abrir · Revit')],['abrir','Revit']);
+  assert.deepEqual([...parte('mirar la pantalla')],['mirar la pantalla','']);
+  const s=d=>d.getTime()/1000, hoy=new Date(2026,11,24,10,0);
+  assert.equal(hace(s(new Date(2026,11,24,9,59,30)),s(hoy)),'ahora');
+  assert.equal(hace(s(new Date(2026,11,24,9,48)),s(hoy)),'hace 12 min');
+  assert.equal(hace(s(new Date(2026,11,24,7,5)),s(hoy)),'07:05');
+  assert.equal(hace(s(new Date(2026,11,23,23,30)),s(hoy)),'ayer');
+  assert.equal(hace(s(new Date(2026,11,3,12,0)),s(hoy)),'03/12');
+  assert.equal(cita(s(new Date(2026,11,24,11,13)),s(hoy)),'hoy 11:13');
+  assert.equal(cita(s(new Date(2026,11,25,9,0)),s(hoy)),'mañ 09:00');
+  assert.equal(cita(s(new Date(2027,0,4,17,30)),s(hoy)),'04/01 17:30');
+  assert.equal(cita(s(new Date(2026,11,24,9,0)),s(hoy)),'ya');
+});
+
+test('El equipo se pinta con lo que se mide, y lo que no se mide no aparece',()=>{
+  const v=abre();
+  const filas=v.ids.sistema.children;
+  assert.equal(filas.length,5);
+  assert.ok(filas.every(f=>f.hidden),'antes de medir no hay ninguna fila');
+  v.T.pinta(VIVO());
+  assert.deepEqual(filas.map(f=>[f.children[0].textContent,f.children[2].textContent]),
+    [['Procesador','23 %'],['Memoria','14,2 de 23,8 GB'],['Gráfica','18 % · 52 °C'],['Disco C:','312 GB libres'],['Red','↓ 2,4 MB/s']]);
+  assert.equal(filas[2].title,'Memoria de la gráfica: 2,1 de 12 GB');
+  assert.equal(filas[4].title,'Sube: 40 KB/s');
+  // Un PC sin NVIDIA y una primera lectura sin procesador ni red: esas filas se esconden, las otras siguen.
+  v.T.pinta({...VIVO(),sistema:{mem:{usada:6,total:8},disco:{letra:'C:',libre:40,total:240}}});
+  assert.deepEqual(filas.map(f=>f.hidden),[true,false,true,false,true]);
+  // Una tarjeta que no dice su uso: se enseña su memoria.
+  v.T.pinta({...VIVO(),sistema:{grafica:{usada:2.1,total:12}}});
+  assert.equal(filas[2].children[2].textContent,'2,1 de 12 GB');
+});
+
+test('La gráfica de cada fila crece con cada lectura y no pasa de cuarenta',()=>{
+  const v=abre();
+  const linea=()=>v.ids.sistema.children[0].children[1].children[1].attrs.d||'';
+  v.T.pinta(VIVO());
+  assert.equal(linea(),'','con un solo punto no hay línea');
+  v.T.pinta(VIVO());
+  assert.equal(linea().split('L').length,2);
+  for(let i=0;i<60;i++)v.T.pinta(VIVO());
+  assert.equal(linea().split('L').length,40);
+  assert.ok(!/NaN|Infinity/.test(linea()));
+});
+
+test('Pendientes, accesos y archivos: lo que hay, y un clic pide abrir justo eso',()=>{
+  const v=abre();
+  v.T.pinta(VIVO());
+  assert.equal(v.ids.nPendientes.textContent,'2');
+  assert.match(v.textos('pendientes')[0],/^●Llamar al proveedorhoy \d\d:\d\d$/);
+  assert.match(v.textos('pendientes')[1],/^○Enviar planos/);
+  assert.deepEqual(v.textos('accesos'),['RRevit 2026','▤Proyectos','◎youtube.com']);
+  v.ids.accesos.children[1].onclick();
+  assert.deepEqual(v.textos('archivos'),['RVTPlanta2_clima.rvtahora','···notashace 10 min']);
+  v.ids.archivos.children[1].onclick();
+  v.ids.archivos.children[0].onkeydown({key:'Enter'});
+  v.ids.archivos.children[0].onkeydown({key:'a'});
+  assert.deepEqual(v.hecho,[['abre','acceso',1,'Proyectos'],['abre','archivo',1,'notas'],['abre','archivo',0,'Planta2_clima.rvt']]);
+});
+
+test('Sin nada que enseñar lo dice, en vez de dejar un hueco',()=>{
+  const v=abre();
+  v.T.pinta({sistema:{},pendientes:[],accesos:[],ventanas:null,archivos:[]});
+  assert.equal(v.ids.nPendientes.textContent,'');
+  assert.match(v.textos('pendientes')[0],/Nada pendiente/);
+  assert.match(v.textos('archivos')[0],/Todavía no he abierto/);
+  assert.equal(v.ids.pVentanas.hidden,true,'fuera de Windows no hay panel de ventanas');
+  assert.match(v.textos('ahora')[0],/paso a paso/);
+  assert.equal(v.ids.ahoraQue.textContent,'última orden');
+});
+
+test('Las ventanas: la de delante primero, y un botón para dejar de mirarlas',()=>{
+  const v=abre();
+  v.T.pinta(VIVO());
+  assert.equal(v.ids.pVentanas.hidden,false);
+  assert.equal(v.ids.nVentanas.textContent,'3 ventanas');
+  assert.deepEqual(v.textos('ventanas'),['Planta2.rvt - Revit','ExcelOutlook']);
+  assert.equal(v.ids.verVentanas.textContent,'ocultar');
+  v.ids.verVentanas.onclick();
+  v.T.pinta({...VIVO(),ventanas:{ver:false}});
+  assert.equal(v.ids.nVentanas.textContent,'oculto');
+  assert.deepEqual(v.textos('ventanas'),['No estoy mirando tus ventanas.']);
+  assert.equal(v.ids.verVentanas.textContent,'mostrar');
+  v.ids.verVentanas.onclick();
+  assert.deepEqual(v.hecho,[['ventanas',false],['ventanas',true]]);
+  v.T.pinta({...VIVO(),ventanas:{ver:true,delante:'',otras:[],cuantas:0}});
+  assert.deepEqual(v.textos('ventanas'),['No hay ninguna ventana abierta.']);
+  v.T.pinta({...VIVO(),ventanas:{ver:true,delante:'Bloc de notas',otras:[],cuantas:1}});
+  assert.equal(v.ids.nVentanas.textContent,'1 ventana');
+});
+
+test('Una lista que no ha cambiado no se vuelve a pintar',()=>{
+  const v=abre();
+  const datos=VIVO();
+  v.T.pinta(datos);
+  const antes=[v.ids.accesos.children[0],v.ids.archivos.children[0],v.ids.pendientes.children[0],v.ids.ventanas.children[0]];
+  v.T.pinta(JSON.parse(JSON.stringify(datos)));
+  assert.deepEqual([v.ids.accesos.children[0]===antes[0],v.ids.archivos.children[0]===antes[1],
+                    v.ids.pendientes.children[0]===antes[2],v.ids.ventanas.children[0]===antes[3]],[true,true,true,true]);
+  v.T.pinta({...datos,accesos:[{nombre:'Excel',clase:'programa'}]});
+  assert.notEqual(v.ids.accesos.children[0],antes[0]);
+  assert.equal(v.ids.archivos.children[0],antes[1]);
+});
+
+test('Una orden se cuenta paso a paso, con lo que tardó cada uno',()=>{
+  const v=abre();
+  v.T.orden('  abre revit   y mira la pantalla ');
+  assert.equal(v.ids.ahoraQue.textContent,'en marcha');
+  assert.deepEqual(v.textos('ahora'),['«abre revit y mira la pantalla»']);
+  v.pasa(1200);v.T.paso({ve:'abrir · Revit',ok:true,sale:false});
+  v.pasa(2600);v.T.paso({ve:'mirar la pantalla',ok:false,dice:'No he podido.',sale:true});
+  assert.deepEqual(v.textos('ahora').slice(1),['✓abrirRevit1,2 s','✕mirar la pantallafalló']);
+  assert.equal(v.ids.ahora.children[2].className,'sale','lo que sale del PC va marcado');
+  assert.match(v.ids.ahora.children[2].title,/No he podido/);
+  v.T.fin({segundos:4.31});
+  assert.equal(v.ids.ahoraQue.textContent,'en 4,3 s');
+  v.T.tiempos(['pensar 2,1 s','voz 1,0 s','total 4,3 s']);
+  assert.equal(v.textos('ahora').at(-1),'pensar 2,1 s · voz 1,0 s · total 4,3 s');
+  assert.equal(v.ids.ahora.children.at(-1).className,'cuenta');
+  v.T.orden('otra cosa');
+  assert.deepEqual(v.textos('ahora'),['«otra cosa»'],'la cuenta de la orden anterior no se arrastra');
+  for(let i=0;i<12;i++)v.T.paso({ve:'paso '+i,ok:true});
+  assert.equal(v.ids.ahora.children.length,8,'la orden y los siete últimos pasos');
+  assert.match(v.textos('ahora').at(-1),/paso 11/);
+});
+
+test('Lo que espera tu clic y luego se hace es un solo paso',()=>{
+  const v=abre();
+  v.T.orden('cierra chrome');
+  v.T.paso({ve:'cerrar Chrome',espera:true});
+  v.T.fin({segundos:.4});
+  assert.equal(v.ids.ahoraQue.textContent,'espera tu clic','no está hecha mientras algo espera');
+  assert.deepEqual(v.textos('ahora').slice(1),['◌cerrar Chromeespera tu clic']);
+  v.pasa(3000);v.T.paso({decide:true});
+  v.pasa(500);v.T.paso({ve:'cerrar Chrome',ok:true});
+  assert.deepEqual(v.textos('ahora').slice(1),['✓cerrar Chrome3,0 s']);
+  // Aprobada, pero Windows no pudo: se ve el fallo, en el mismo paso.
+  v.T.orden('borra temporales');
+  v.T.paso({ve:'ejecutar una orden',espera:true});
+  v.T.paso({decide:true});
+  v.T.paso({ve:'ejecutar una orden',ok:false,dice:'Acceso denegado.'});
+  assert.deepEqual(v.textos('ahora').slice(1),['✕ejecutar una ordenfalló']);
+  // Y si la dejas, se dice que la dejaste tú: no que falló.
+  v.T.orden('apaga el pc');
+  v.T.paso({ve:'apagar',espera:true});
+  v.T.paso({decide:false});
+  v.T.paso({ve:'apagar',ok:false,dice:'No lo has aprobado.'});
+  assert.deepEqual(v.textos('ahora').slice(1),['✕apagarlo dejaste']);
+  v.T.paso({decide:true});                         // un clic sin nada esperando no rompe nada
+  assert.equal(v.ids.ahora.children.length,2);
+});
+
+test('Los sentidos: el equipo va con el sistema, y el resto en su panel',()=>{
+  const v=abre();
+  v.T.sentidos([{t:'cerebro',v:'Haiku'},{t:'oído',v:'en línea'},{t:'equipo',v:'Intel Core i5 · 24 GB'}]);
+  assert.deepEqual(v.textos('sentidos'),['cerebroHaiku','oídoen línea']);
+  assert.equal(v.ids.equipo.textContent,'Intel Core i5 · 24 GB');
+  assert.equal(v.ids.equipo.hidden,false);
+  v.T.sentidos([{t:'cerebro',v:'Opus'}]);
+  assert.equal(v.ids.equipo.hidden,true);
+  v.T.sentidos(null);
+  assert.deepEqual(v.textos('sentidos'),[]);
+});
+
+test('El mes: lo de Claude en dólares y lo de ElevenLabs con su barra',()=>{
+  const v=abre();
+  assert.equal(v.ids.mesVoz.hidden,true);
+  v.T.mes({claude:1.514});
+  assert.equal(v.ids.mesClaude.textContent,'1,51 $');
+  assert.equal(v.ids.mesVoz.hidden,true,'sin clave de ElevenLabs no se enseña');
+  v.T.mes({voz:{usados:17231,tope:100000}});
+  assert.equal(v.ids.mesVoz.hidden,false);
+  assert.equal(v.ids.mesVozDice.textContent,'17.231 de 100.000 créditos');
+  assert.equal(v.ids.mesVozBarra.style.vars['--w'],'17.2%');
+  assert.equal(v.ids.mesVoz.classList.contains('cae'),false);
+  assert.equal(v.ids.mesClaude.textContent,'1,51 $','lo uno no borra lo otro');
+  v.T.mes({voz:{usados:95000,tope:100000}});
+  assert.equal(v.ids.mesVoz.classList.contains('cae'),true,'cerca del tope, avisa');
+  v.T.mes({voz:{usados:500,tope:0}});
+  assert.equal(v.ids.mesVozDice.textContent,'500 créditos');
+  assert.equal(v.ids.mesVozBarra.style.vars['--w'],'0.0%');
+  v.T.mes({voz:null});
+  assert.equal(v.ids.mesVoz.hidden,true);
+});
+
+test('Las teclas de sonido y las frases a un clic piden lo que dicen',()=>{
+  const v=abre();
+  assert.equal(v.ids.sonido.children.length,6);
+  for(const b of v.ids.sonido.children)b.onclick();
+  assert.deepEqual(v.hecho.map(h=>h[1]),['anterior','pausar_o_reanudar','siguiente','bajar_volumen','silenciar','subir_volumen']);
+  assert.equal(v.ids.rapidas.children.length,4);
+  v.ids.rapidas.children[0].onclick();
+  assert.deepEqual(v.hecho.at(-1),['di','¿Qué tengo pendiente?']);
+});
+
+test('El micrófono: se ve cuánto entra, y sin nivel dice que está cerrado',()=>{
+  const v=abre();
+  v.T.micro(.5);
+  assert.equal(v.ids.micro.style.vars['--w'],'50%');
+  assert.equal(v.ids.microDice.textContent,'te oigo');
+  v.T.micro(.01);
+  assert.equal(v.ids.microDice.textContent,'abierto');
+  v.T.micro(7);v.T.micro('x');
+  assert.equal(v.ids.micro.style.vars['--w'],'0%');
+});
+
+test('Si los paneles no están a la vista lo dice, para no medir en balde',()=>{
+  const v=abre();
+  assert.equal(v.T.visible(),true);
+  v.ids.izq.offsetParent=null;                     // ventana estrecha: las columnas están plegadas
+  assert.equal(v.T.visible(),false);
+  v.ids.izq.offsetParent={};v.caja.document.hidden=true;
+  assert.equal(v.T.visible(),false);
+});
+
+test('Datos rotos del servidor no tumban la ventana',()=>{
+  const v=abre();
+  for(const malo of [null,undefined,{},{sistema:null,pendientes:null,accesos:null,archivos:null}])
+    assert.doesNotThrow(()=>v.T.pinta(malo));
+});

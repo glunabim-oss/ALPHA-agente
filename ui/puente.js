@@ -71,6 +71,8 @@ function rotulo(nombre){
   if(marcha&&marcha.baja)return marcha.baja==='mano'?'callada · te escucho':'te escucho';
   return nombre==='respondiendo'?'respondiendo · Esc la calla':nombre;
 }
+const LARGA=320, MUCHA=600;
+const oyeNivel=v=>{AlphaCara.voz(v);AlphaTablero.micro(v)};
 function pon(nombre){
   etapa=nombre;
   AlphaCara.estado(CARA[nombre]||'espera');
@@ -79,6 +81,7 @@ function pon(nombre){
   $('estado').classList.toggle('vivo',nombre!=='reposo');
   $('mic').classList.toggle('oyendo',viva);
   document.body.classList.toggle('suena',nombre==='respondiendo');
+  document.body.classList.toggle('activa',nombre!=='reposo');
   lecturas();
 }
 function di(texto,clase='dice'){
@@ -90,6 +93,7 @@ function di(texto,clase='dice'){
   hilo.append(p);
   while(hilo.childElementCount>80)hilo.firstElementChild.remove();
   hilo.scrollTop=hilo.scrollHeight;
+  if(clase==='pides')AlphaTablero.orden(texto);
   return p;
 }
 function aviso(msg='',fijo=false,botones=[]){
@@ -105,12 +109,13 @@ function aviso(msg='',fijo=false,botones=[]){
   if(msg&&!fijo)avisoReloj=setTimeout(()=>aviso(),12000);
 }
 const fallo=e=>aviso((e&&e.message)||String(e),true);
+const ensena=filas=>{AlphaCara.lecturas(filas);AlphaTablero.sentidos(filas)};
 function lecturas(){
   if(!estado)return;
   const nombre=(estado.modelos.find(m=>m.id===estado.modelo)||{}).nombre||estado.modelo;
   if(esFluida()){
     // En la conversación fluida todo pasa por ElevenLabs: el oído, la voz y el modelo que piensa.
-    AlphaCara.lecturas([
+    ensena([
       {t:'cerebro',v:cerebroFluido()+' · vía ElevenLabs'},
       {t:'oído',v:'ElevenLabs · se puede interrumpir'},
       {t:'voz',v:((estado.voz_pro&&estado.voz_pro.nombre)||'la de tu cuenta')+' · ElevenLabs'},
@@ -120,7 +125,7 @@ function lecturas(){
     ]);
     return;
   }
-  AlphaCara.lecturas([
+  ensena([
     {t:'cerebro',v:nombre},
     {t:'oído',v:estado.modo==='linea'?'en línea':(NOMBRE_OIDO[estado.oido.cual]||'—')+donde(estado.oido.donde)},
     {t:'voz',v:proActiva()?estado.voz_pro.nombre+' · ElevenLabs'
@@ -168,6 +173,7 @@ function tiempos(ev){
   partes.push('total '+seg(t.total));
   if(ev.usd)partes.push(ev.usd.toFixed(3).replace('.',',')+' $');
   di(partes.join(' · '),'hace').classList.add('tiempos');
+  AlphaTablero.tiempos(partes);
 }
 // Lo que hace a ALPHA lenta o sorda sin que nada falle: se dice, una vez.
 let avisado='';
@@ -258,7 +264,7 @@ function pintaEstado(){
   lecturas();
   consumoVoz();
 }
-const gasto=usd=>{$('gasto').textContent='Claude '+(usd||0).toFixed(2).replace('.',',')+' $ este mes'};
+const gasto=usd=>{$('gasto').textContent='Claude '+(usd||0).toFixed(2).replace('.',',')+' $ este mes';AlphaTablero.mes({claude:usd||0})};
 
 // ───── Lo gastado en ElevenLabs ─────────────────────
 // La cuenta la lleva ElevenLabs y va en créditos, no en dinero: de la misma bolsa
@@ -276,7 +282,7 @@ function consumoDicho(c){
 let consumoVisto=null, consumoFallo='';
 async function consumoVoz(fresco){
   const sitio=$('gastoVoz');
-  if(!(estado&&estado.voz_pro&&estado.voz_pro.clave)){sitio.hidden=true;consumoVisto=null;consumoFallo='';return null}
+  if(!(estado&&estado.voz_pro&&estado.voz_pro.clave)){sitio.hidden=true;consumoVisto=null;consumoFallo='';AlphaTablero.mes({voz:null});return null}
   try{
     const c=await dame('voz_consumo',fresco?{fresco:true}:{});
     consumoVisto=c;consumoFallo='';
@@ -284,11 +290,13 @@ async function consumoVoz(fresco){
     sitio.title='Lo que ElevenLabs cuenta que llevas gastado: '+consumoDicho(c)+'. De ahí salen la voz profesional y la conversación fluida.';
     // Cuando queda poco se nota antes de que se corte a media frase.
     sitio.classList.toggle('cae',c.tope>0&&c.usados>=c.tope*.9);
+    AlphaTablero.mes({voz:c});
   }catch(e){
     consumoVisto=null;consumoFallo=(e&&e.message)||String(e);
     sitio.textContent='ElevenLabs: sin dato';
     sitio.title=consumoFallo;
     sitio.classList.toggle('cae',false);
+    AlphaTablero.mes({voz:null});
   }
   sitio.hidden=false;
   return consumoVisto;
@@ -824,6 +832,10 @@ function pasa(ev){
     case 'texto':
       if(!parrafo)parrafo=di('','dice');
       parrafo.textContent+=ev.d;
+      // Una respuesta que no cabe entera bajo ella es para leerla: se hace a un lado y deja sitio.
+      // Y si es de verdad larga, la letra baja a tamaño de lectura.
+      if(parrafo.textContent.length>LARGA||parrafo.offsetHeight>$('hablado').clientHeight-48)document.body.classList.add('lee');
+      if(parrafo.textContent.length>MUCHA)document.body.classList.add('mucha');
       $('hablado').scrollTop=$('hablado').scrollHeight;
       break;
     case 'sigue': parrafo=null; break;
@@ -831,10 +843,11 @@ function pasa(ev){
       const linea=di(ev.ve+(ev.ok?'':' · '+(ev.dice||'falló')),'hace');
       if(!ev.ok)linea.classList.add('falla');
       if(ev.sale)linea.classList.add('sale');
+      AlphaTablero.paso(ev);
       parrafo=null;
       break;
     }
-    case 'permiso': permiso(ev); parrafo=null; break;
+    case 'permiso': AlphaTablero.paso({ve:ev.ve,espera:true}); permiso(ev); parrafo=null; break;
     case 'nota': di(ev.d,'hace').classList.add('falla'); parrafo=null; break;
     case 'voz': encola(async()=>(await pide('voz',{n:ev.n})).blob()); break;
     case 'muda': if(ev.d)pista=pista.then(()=>callada?null:vozSistema(ev.d)); break;  // esa frase, con la voz de Windows
@@ -843,7 +856,7 @@ function pasa(ev){
       // Claude no acepta la clave guardada: se pide otra aquí mismo.
       if(ev.codigo==='CLAVE_MALA')pideLlave('Claude no acepta la clave guardada.');
       break;
-    case 'fin': if(typeof ev.mes==='number')gasto(ev.mes); tiempos(ev); if(proActiva())consumoVoz(); break;
+    case 'fin': if(typeof ev.mes==='number')gasto(ev.mes); tiempos(ev); AlphaTablero.fin(ev); if(proActiva())consumoVoz(); break;
   }
 }
 function permiso(ev,alDecidir){
@@ -865,6 +878,7 @@ function permiso(ev,alDecidir){
     if(!alDecidir&&ocupada){aviso('Espera a que termine lo que estoy haciendo.');return}
     si.disabled=no.disabled=true;
     caja.remove();
+    AlphaTablero.paso({decide:quiere});
     if(alDecidir)await alDecidir(quiere);else await turno('permiso',{n:ev.n,si:quiere});
   };
   si.onclick=()=>decide(true);
@@ -878,6 +892,7 @@ function permiso(ev,alDecidir){
 async function turno(ruta,cuerpo,audio=false){
   if(ocupada||cerrada)return;
   ocupada=true;callada=false;parrafo=null;
+  document.body.classList.remove('lee');document.body.classList.remove('mucha');
   despierta();
   aviso();
   pon(audio?'entendiendo':'pensando');
@@ -908,7 +923,7 @@ async function conversaEnLinea(){
       pon('escuchando');
       let texto;
       try{
-        texto=await AlphaOido.dicta(()=>viva&&!ocupada,AlphaCara.voz,
+        texto=await AlphaOido.dicta(()=>viva&&!ocupada,oyeNivel,
           medio=>{$('dicho').placeholder=medio||'habla, o escribe'},IDIOMA);
       }catch(e){
         $('dicho').placeholder='habla, o escribe';
@@ -958,7 +973,7 @@ async function conversa(){
       // Mientras contesta no escucha: si no, se oiría a sí misma.
       if(ocupada){await new Promise(r=>setTimeout(r,120));continue}
       pon('escuchando');
-      const clip=await AlphaOido.escucha(()=>viva&&!ocupada,AlphaCara.voz);
+      const clip=await AlphaOido.escucha(()=>viva&&!ocupada,oyeNivel);
       if(!viva)break;
       if(!clip){
         // Dos minutos sin oír nada: cuelga sola, para no dejar el micrófono abierto.
@@ -1025,6 +1040,7 @@ function oyeLaConversacion(){
   const habla=ellaSuena();
   // La boca y el aro, con el sonido de verdad: el suyo al hablar, el tuyo al escuchar.
   AlphaCara.voz(Math.min(1,(habla?sale:entra)*2.6));
+  AlphaTablero.micro(Math.min(1,entra*2.6));
   if(m.baja){
     if(m.baja!=='mano'&&ahora-m.desde>BAJA_DURA){
       // Le bajé la voz y nadie la cortó: era ruido, o su propio eco.
@@ -1067,6 +1083,7 @@ function cargaAgentes(){
   });
 }
 function hechoFluido(r){
+  AlphaTablero.paso(r);
   const linea=di(r.ve+(r.ok?'':' · '+(r.dice||'falló')),'hace');
   if(!r.ok)linea.classList.add('falla');
   if(r.sale)linea.classList.add('sale');
@@ -1079,6 +1096,7 @@ function manoFluida(nombre){
     catch(e){di(nombre+' · '+e.message,'hace').classList.add('falla');return 'Ha fallado: '+e.message}
     if(r.permiso){
       // No se hace: espera tu clic con la orden a la vista. Al decidir, se le cuenta al agente.
+      AlphaTablero.paso({ve:r.ve,espera:true});
       permiso({ve:r.ve,detalle:r.detalle},async quiere=>{
         let d;
         try{d=await dame('fluida_decide',{n:r.permiso,si:quiere})}catch(e){fallo(e);return}
@@ -1282,7 +1300,8 @@ $('modelo').onchange=async()=>{
   catch(e){fallo(e);if(estado)$('modelo').value=estado.modelo}
 };
 $('nueva').onclick=async()=>{
-  try{await dame('nueva');$('hablado').replaceChildren();document.body.classList.remove('hablando');pideLlave()}
+  try{await dame('nueva');$('hablado').replaceChildren();document.body.classList.remove('hablando');
+      document.body.classList.remove('lee');document.body.classList.remove('mucha');AlphaTablero.orden('');pideLlave()}
   catch(e){fallo(e)}
 };
 $('clave').onclick=()=>{if(estado)pideLlave('Cambiar la clave de Claude.')};
@@ -1323,7 +1342,23 @@ async function late(){
   else if(d.llamada&&sesion)callaYa();                // con la conversación abierta, la tecla de llamada la calla
 }
 
+// Los paneles se refrescan cada dos segundos, y solo si estan a la vista: en una
+// ventana estrecha o minimizada no se mide nada.
+const PANELES=2000;
+async function vigila(){
+  if(cerrada||!llave||!AlphaTablero.visible())return;
+  try{AlphaTablero.pinta(await dame('tablero'))}catch(e){}
+}
+const MANOS={
+  // Un clic en un acceso o en un archivo: lo abre este PC, de su propia lista.
+  abre:async(que,n,nombre)=>{try{await dame('tablero_abre',{que,n,nombre})}catch(e){fallo(e)}vigila()},
+  tecla:async accion=>{try{await dame('sonido',{accion})}catch(e){fallo(e)}},
+  ventanas:async ver=>{try{AlphaTablero.pinta(await dame('tablero_ventanas',{ver}))}catch(e){fallo(e)}},
+  // Una frase a un clic entra como si la hubieras escrito.
+  di:frase=>{$('dicho').value=frase;$('barra').onsubmit({preventDefault(){}})},
+};
 async function arranca(){
+  AlphaTablero.arranca(MANOS);
   pon('reposo');
   if(!llave){aviso('Abre ALPHA con INICIAR_ALPHA.cmd y usa la ventana que aparece.',true);return}
   try{estado=await dame('estado')}
@@ -1331,6 +1366,8 @@ async function arranca(){
   pintaEstado();
   pon('reposo');
   setInterval(late,PULSO);
+  setInterval(vigila,PANELES);
+  vigila();
   esperaVoz();
 }
 // Al abrir, la voz y el oído tardan unos segundos en cargarse en la gráfica. Si

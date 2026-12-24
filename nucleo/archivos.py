@@ -122,8 +122,9 @@ def _docx(ruta: Path) -> str:
     return texto
 
 
-def leer(ruta: str) -> str:
-    """El texto de un archivo tuyo. Lo que devuelve sale del PC hacia Claude."""
+def leer(ruta: str, al_tocar=None) -> str:
+    """El texto de un archivo tuyo. Lo que devuelve sale del PC hacia Claude.
+    Si alguien quiere enterarse de que archivo se leyo (los paneles), se le avisa."""
     real = _dentro(Path(str(ruta or "").strip().strip('"')))
     if not real.is_file():
         raise Fallo("Ese archivo no existe.", "LEER_NADA", 404)
@@ -149,6 +150,8 @@ def leer(ruta: str) -> str:
     else:
         raise Fallo(f"No se leer archivos {tipo}. Leo texto y Word (.docx).",
                     "LEER_TIPO", 415)
+    if al_tocar:
+        al_tocar(real, "leído")
     texto = texto.strip()
     if not texto:
         return "(el archivo esta vacio)"
@@ -157,7 +160,7 @@ def leer(ruta: str) -> str:
     return texto
 
 
-def escribir(nombre: str, contenido: str) -> str:
+def escribir(nombre: str, contenido: str, al_tocar=None) -> str:
     """Dejarte un archivo de texto nuevo en Documentos\\ALPHA. Nunca pisa uno que exista."""
     limpio = re.sub(r'[\\/:*?"<>|\r\n\t]', " ", str(nombre or "")).strip(" .")[:80]
     if not limpio:
@@ -175,4 +178,6 @@ def escribir(nombre: str, contenido: str) -> str:
     except OSError as exc:
         raise Fallo(f"No se ha podido escribir ({type(exc).__name__}).",
                     "ESCRIBE_FALLO", 502) from exc
+    if al_tocar:
+        al_tocar(destino, "escrito")
     return f"Guardado en {destino}."

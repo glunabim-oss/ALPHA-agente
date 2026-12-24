@@ -13,7 +13,7 @@ import base64
 from dataclasses import dataclass
 from typing import Callable
 
-from . import archivos, avisos, habilidades, memoria, pc, personalidad
+from . import archivos, avisos, habilidades, memoria, pc, personalidad, tablero
 
 
 @dataclass(frozen=True)
@@ -70,7 +70,7 @@ CATALOGO = (
         "o una ruta completa), un archivo por su ruta completa, o una página web. Si hay "
         "varios programas parecidos devuelve la lista: pregunta cuál.",
         {"que": {**TEXTO, "description": "Nombre del programa, carpeta, ruta o dirección web."}},
-        lambda a: pc.abrir(a.get("que", "")),
+        lambda a: pc.abrir(a.get("que", ""), tablero.anota),
         lambda a: "abrir · " + _corta(a.get("que")), ("que",)),
     Herramienta(
         "equipo",
@@ -101,7 +101,7 @@ CATALOGO = (
         "Lee el texto de un archivo del usuario por su ruta completa (texto, CSV, código o "
         "Word .docx). Solo dentro de su carpeta de usuario.",
         {"ruta": {**TEXTO, "description": "Ruta completa, tal como la da buscar_archivos."}},
-        lambda a: archivos.leer(a.get("ruta", "")),
+        lambda a: archivos.leer(a.get("ruta", ""), tablero.anota_archivo),
         lambda a: "archivo enviado a Claude · " + _corta(a.get("ruta"), 60), ("ruta",),
         sale=True),
     Herramienta(
@@ -111,7 +111,7 @@ CATALOGO = (
         "le redactes algo en un archivo.",
         {"nombre": {**TEXTO, "description": "Nombre del archivo, sin ruta."},
          "contenido": TEXTO},
-        lambda a: archivos.escribir(a.get("nombre", ""), a.get("contenido", "")),
+        lambda a: archivos.escribir(a.get("nombre", ""), a.get("contenido", ""), tablero.anota_archivo),
         lambda a: "archivo nuevo · " + _corta(a.get("nombre")), ("nombre", "contenido")),
     Herramienta(
         "recordar",

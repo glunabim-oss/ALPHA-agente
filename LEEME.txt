@@ -106,13 +106,35 @@ Lo que sigue es para el modo "en este PC". Con la ventana ya abierta, ALPHA
 mira qué PC es este (procesador, memoria y tarjeta gráfica) e instala sola el
 oído que le va bien: de 1 a 2,5 GB, unos minutos. Se ve en la pantalla por
 dónde va; mientras, puedes escribirle, y cuando acaba ya puedes hablarle sin
-cerrar nada. Junto a la cara sale el equipo que ha reconocido.
+cerrar nada. En el panel «Sistema» sale el equipo que ha reconocido.
 - La voz natural son 9 GB: no la baja sin preguntar. Si la tarjeta puede con
   ella, la pantalla la ofrece con un botón.
 - Si la instalación falla, la pantalla dice por qué, y al volver a abrir ALPHA
   lo reintenta. Lo que dijo el instalador queda en
   %LOCALAPPDATA%\GELA\ALPHA\agente\instalacion.txt
 - A mano también se puede: PREPARAR_VOZ.cmd hace lo mismo desde fuera.
+
+LA PANTALLA
+-----------
+En el centro está ella: te mira, gira la cabeza, parpadea y mueve la boca con
+la voz. Debajo sale lo último que ha dicho, y cuatro frases a un clic.
+
+A los lados, con la ventana ancha (1280 puntos o más; si la estrechas se
+pliegan y queda solo ella):
+- Sistema: procesador, memoria, gráfica (si es NVIDIA), disco y red de este PC.
+- Pendientes: los avisos que le has pedido, el más cercano primero.
+- Accesos rápidos: lo que más le pides abrir. Un clic lo abre.
+- En tu PC ahora: los títulos de las ventanas que tienes abiertas. Se leen y
+  se enseñan aquí: no van a Claude, ni a internet, ni se guardan. Con
+  «ocultar» deja de mirarlas, y se acuerda la próxima vez.
+- Ahora: la orden en curso, paso a paso, y en qué se fue el tiempo.
+- Sentidos: con qué piensa, oye y habla.
+- Últimos archivos: los que ha abierto, leído o escrito. Un clic los abre.
+- Sonido: las teclas de música y volumen del teclado, y cuánto entra por el
+  micrófono.
+- Este mes: lo gastado en Claude y, si la usas, en ElevenLabs.
+
+Los paneles solo miden mientras están a la vista.
 
 EN QUÉ PC FUNCIONA
 ------------------

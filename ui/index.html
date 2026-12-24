@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/cara.css">
 <script defer src="/oido.js"></script>
 <script defer src="/cara.js"></script>
+<script defer src="/tablero.js"></script>
 <script defer src="/puente.js"></script>
 </head>
 <body>
@@ -15,6 +16,7 @@
 
   <header>
     <div class="marca">ALPHA</div>
+    <div class="reloj" aria-hidden="true"><b id="hora"></b><span id="fecha"></span></div>
     <div class="lado">
       <select id="modelo" title="Con qué modelo piensa" aria-label="Modelo"></select>
       <span id="gasto" title="Lo que ALPHA calcula que llevas gastado en Claude este mes. La factura la da Anthropic."></span>
@@ -27,26 +29,101 @@
     </div>
   </header>
 
-  <div class="proyector">
-    <canvas id="nucleo" width="720" height="880" aria-hidden="true"></canvas>
-    <div class="estado" id="estado" role="status" aria-live="polite"></div>
+  <div class="puente">
+    <aside class="col" id="izq" aria-label="Tu equipo">
+      <section class="panel">
+        <h3>Sistema <i>en vivo</i></h3>
+        <div id="sistema"></div>
+        <p class="equipo" id="equipo" hidden></p>
+      </section>
+      <section class="panel">
+        <h3>Pendientes <i id="nPendientes"></i></h3>
+        <ul id="pendientes"></ul>
+      </section>
+      <section class="panel">
+        <h3>Accesos rápidos <i>los que más abres</i></h3>
+        <div class="teselas" id="accesos"></div>
+      </section>
+      <section class="panel" id="pVentanas" hidden>
+        <h3>En tu PC ahora <i id="nVentanas"></i></h3>
+        <div id="ventanas"></div>
+        <button type="button" class="mas" id="verVentanas" title="Los títulos de tus ventanas se leen en este PC y no salen de él"></button>
+      </section>
+    </aside>
+
+    <div class="centro">
+      <div class="proyector">
+        <div class="aro">
+          <svg id="aro" viewBox="0 0 620 620" aria-hidden="true"></svg>
+          <canvas id="nucleo" width="720" height="880" aria-hidden="true"></canvas>
+        </div>
+        <div class="estado" id="estado" role="status" aria-live="polite"></div>
+      </div>
+
+      <main id="hablado" aria-live="polite"></main>
+
+      <div class="onda" id="onda" aria-hidden="true"></div>
+      <div class="rapidas" id="rapidas">
+        <button type="button">¿Qué tengo pendiente?</button>
+        <button type="button">Mira mi pantalla</button>
+        <button type="button">¿Qué hora es?</button>
+        <button type="button">Abre mis descargas</button>
+      </div>
+
+      <footer>
+        <p class="aviso" id="aviso" role="alert" hidden></p>
+        <form class="barra" id="barra">
+          <input id="dicho" placeholder="habla, o escribe" autocomplete="off" aria-label="Escribe a ALPHA">
+          <button class="mic" id="mic" type="button" aria-label="Hablar con ALPHA">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>
+            </svg>
+          </button>
+        </form>
+        <p class="pie" id="pie"></p>
+      </footer>
+    </div>
+
+    <aside class="col" id="der" aria-label="Lo que hace ALPHA">
+      <section class="panel">
+        <h3>Ahora <i id="ahoraQue">última orden</i></h3>
+        <ul id="ahora"></ul>
+      </section>
+      <section class="panel sent">
+        <h3>Sentidos <i>con qué funciono</i></h3>
+        <ul id="sentidos"></ul>
+      </section>
+      <section class="panel arch">
+        <h3>Últimos archivos <i>abrir con un clic</i></h3>
+        <ul id="archivos"></ul>
+      </section>
+      <section class="panel">
+        <h3>Sonido <i>de este PC</i></h3>
+        <div class="teclas" id="sonido">
+          <button type="button" data-accion="anterior" title="Pista anterior" aria-label="Pista anterior">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+          <button type="button" data-accion="pausar_o_reanudar" title="Pausar o reanudar" aria-label="Pausar o reanudar">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM14 5h4v14h-4z"/></svg></button>
+          <button type="button" data-accion="siguiente" title="Pista siguiente" aria-label="Pista siguiente">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button>
+          <span class="hueco"></span>
+          <button type="button" data-accion="bajar_volumen" title="Bajar el volumen" aria-label="Bajar el volumen">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16 11h6v2h-6z"/></svg></button>
+          <button type="button" data-accion="silenciar" title="Silenciar o volver a sonar" aria-label="Silenciar o volver a sonar">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM15.300 9.700l1.400-1.400L19 10.600l2.300-2.300 1.400 1.400-2.300 2.300 2.300 2.300-1.400 1.400-2.300-2.300-2.300 2.300-1.400-1.400 2.300-2.300z"/></svg></button>
+          <button type="button" data-accion="subir_volumen" title="Subir el volumen" aria-label="Subir el volumen">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM18 8h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg></button>
+        </div>
+        <div class="medida"><div>Micrófono<em id="microDice">cerrado</em></div><i id="micro"></i></div>
+      </section>
+      <section class="panel">
+        <h3>Este mes <i id="mes"></i></h3>
+        <div class="medida"><div>Claude<em id="mesClaude">—</em></div></div>
+        <div class="medida" id="mesVoz" hidden><div>ElevenLabs<em id="mesVozDice"></em></div><i id="mesVozBarra"></i></div>
+      </section>
+    </aside>
   </div>
-
-  <main id="hablado" aria-live="polite"></main>
-
-  <footer>
-    <p class="aviso" id="aviso" role="alert" hidden></p>
-    <form class="barra" id="barra">
-      <input id="dicho" placeholder="habla, o escribe" autocomplete="off" aria-label="Escribe a ALPHA">
-      <button class="mic" id="mic" type="button" aria-label="Hablar con ALPHA">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
-          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>
-        </svg>
-      </button>
-    </form>
-    <p class="pie" id="pie"></p>
-  </footer>
 </body>
 </html>

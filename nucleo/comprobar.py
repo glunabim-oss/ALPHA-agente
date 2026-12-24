@@ -14,7 +14,7 @@ import platform
 import sys
 import time
 
-from . import VERSION, herramientas, limpia, lugar, nube, pc, registro, tecla, ventana, vozpro
+from . import VERSION, herramientas, limpia, lugar, nube, pc, registro, tablero, tecla, ventana, vozpro
 from .agente import Agente
 from .errores import Fallo
 
@@ -153,6 +153,40 @@ def teclas():
     return True, "subir y bajar volumen responden"
 
 
+def paneles():
+    """Lo que ensenan los paneles de la ventana: que este PC se deja medir.
+
+    De las ventanas abiertas solo se cuenta cuantas hay: sus titulos no van al informe.
+    """
+    tablero.sistema()
+    time.sleep(0.6)                               # el procesador y la red son diferencias entre dos lecturas
+    visto = tablero.sistema()
+    grafica = visto.get("grafica")
+    for _ in range(12):                           # la grafica se mide aparte, y la primera vez tarda
+        if grafica or tablero.VIVO.sin_grafica:
+            break
+        time.sleep(0.5)
+        grafica = tablero.grafica()
+    partes = []
+    if "cpu" in visto:
+        partes.append(f"procesador {visto['cpu']:.0f} %")
+    if "mem" in visto:
+        partes.append(f"memoria {visto['mem']['usada']} de {visto['mem']['total']} GB")
+    if grafica:
+        partes.append(f"grafica {grafica.get('uso', '?')} % y {grafica['usada']} de {grafica['total']} GB")
+    else:
+        partes.append("grafica sin lectura (no es NVIDIA o no contesta)")
+    if "disco" in visto:
+        partes.append(f"disco {visto['disco']['letra']} {visto['disco']['libre']} GB libres de {visto['disco']['total']}")
+    partes.append(f"red {visto['red']['baja']} B/s de bajada y {visto['red']['sube']} de subida"
+                  if "red" in visto else "red sin lectura")
+    ventanas = tablero.ventanas()
+    partes.append("ventanas: solo en Windows" if ventanas is None else
+                  f"{ventanas['cuantas']} ventanas abiertas" if ventanas["ver"] else "ventanas: ocultas por ti")
+    falta = [nombre for nombre in ("cpu", "mem", "disco") if nombre not in visto]
+    return not falta, " · ".join(partes) + (f" · NO SE PUDO MEDIR: {', '.join(falta)}" if falta else "")
+
+
 def llamada():
     puesta = tecla.pon(lambda: None)
     estado = tecla.estado()
@@ -229,6 +263,7 @@ PASOS = (
     ("Captura de pantalla", pantalla),
     ("Claude ve la pantalla", mira),
     ("Teclas de medios", teclas),
+    ("Paneles de la ventana", paneles),
     ("Tecla de llamada", llamada),
     ("Ventana (navegador)", navegador),
     ("Oido instalado", oido_puesto),
