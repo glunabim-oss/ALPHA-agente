@@ -180,11 +180,11 @@ test('Sin hoja de estilos, el retrato toma los tonos de serie: lo oscuro es el f
   const negro=abre();await espera();
   assert.equal(negro.pintados.length,7,'las cinco fotos, el velo de la silueta y el recorte del traje');
   for(const foto of ['/rostro.jpg','/busto.jpg','/cerrados.jpg','/boca1.jpg','/boca2.jpg'])
-    assert.deepEqual(negro.pintado(foto),[0x15,0x11,0x0e,0],foto+': las cinco fotos pasan por la misma tabla');
+    assert.deepEqual(negro.pintado(foto),[0x00,0x1a,0x3d,0],foto+': las cinco fotos pasan por la misma tabla');
   // El velo: fuera de la silueta (negro) tapa del todo con el color del fondo; dentro (blanco), nada.
-  assert.deepEqual(negro.pintado('/silueta.png'),[0x15,0x11,0x0e,255]);
+  assert.deepEqual(negro.pintado('/silueta.png'),[0x00,0x1a,0x3d,255]);
   const blanco=abre({punto:[255,255,255,255]});await espera();
-  assert.deepEqual(blanco.pintado('/rostro.jpg'),[0xfc,0xee,0xde,255]);
+  assert.deepEqual(blanco.pintado('/rostro.jpg'),[0xf2,0xf8,0xfe,255]);
   assert.equal(blanco.pintado('/silueta.png')[3],0);
 });
 
@@ -203,7 +203,7 @@ test('Los tonos los pone la hoja de estilos: con otros colores, el retrato cambi
 test('Si la hoja de estilos no da tonos que valgan, se quedan los de serie',async()=>{
   for(const malo of ['','none','#ff0000 1','rojo 0, azul 1']){
     const v=abre({tonos:malo,punto:[255,255,255,255]});await espera();
-    assert.deepEqual(v.pintados[0],[0xfc,0xee,0xde,255],JSON.stringify(malo));
+    assert.deepEqual(v.pintados[0],[0xf2,0xf8,0xfe,255],JSON.stringify(malo));
   }
 });
 
@@ -224,30 +224,31 @@ const CLARO=[255,255,255,255], OSCURO=[0,0,0,255];
 
 test('Donde hay traje el busto toma los tonos de la tela, y donde no, los de la piel',async()=>{
   const con=abre({punto:CLARO,puntos:{'/atuendo.png':CLARO}});await espera();
-  assert.deepEqual(con.pintado('/busto.jpg'),[0xd2,0xc7,0xb9,255],'tela clara, no piel clara');
+  assert.deepEqual(con.pintado('/busto.jpg'),[0xd6,0xe9,0xfa,255],'tela clara, no piel clara');
   const sin=abre({punto:CLARO,puntos:{'/atuendo.png':OSCURO}});await espera();
-  assert.deepEqual(sin.pintado('/busto.jpg'),[0xfc,0xee,0xde,255]);
+  assert.deepEqual(sin.pintado('/busto.jpg'),[0xf2,0xf8,0xfe,255]);
   // En el borde (gris en la máscara), a medias entre los dos: no hay un corte.
   const borde=abre({punto:CLARO,puntos:{'/atuendo.png':[128,128,128,255]}});await espera();
   const [r,g,b]=borde.pintado('/busto.jpg');
-  assert.ok(r>0xd2&&r<0xfc&&g>0xc7&&g<0xee&&b>0xb9&&b<0xde,'a medias: '+[r,g,b]);
+  const entre=(v,x,y)=>v>Math.min(x,y)&&v<Math.max(x,y);
+  assert.ok(entre(r,0xd6,0xf2)&&entre(g,0xe9,0xf8)&&entre(b,0xfa,0xfe),'a medias: '+[r,g,b]);
 });
 
 test('El traje solo está en el busto: la cara, con sus ojos y su boca, sigue con los tonos de la piel',async()=>{
   const v=abre({punto:CLARO,puntos:{'/atuendo.png':CLARO}});await espera();
   for(const foto of ['/rostro.jpg','/cerrados.jpg','/boca1.jpg','/boca2.jpg'])
-    assert.deepEqual(v.pintado(foto),[0xfc,0xee,0xde,255],foto);
+    assert.deepEqual(v.pintado(foto),[0xf2,0xf8,0xfe,255],foto);
 });
 
 test('Los tonos del traje los pone la hoja de estilos, aparte de los de la piel',async()=>{
   const v=abre({atuendo:'#000000 0, #00ff00 1',punto:CLARO,puntos:{'/atuendo.png':CLARO}});await espera();
   assert.deepEqual(v.pintado('/busto.jpg'),[0,255,0,255]);
-  assert.deepEqual(v.pintado('/rostro.jpg'),[0xfc,0xee,0xde,255],'la piel no cambia');
+  assert.deepEqual(v.pintado('/rostro.jpg'),[0xf2,0xf8,0xfe,255],'la piel no cambia');
 });
 
 test('Si la imagen del traje no llega, el busto se pinta igual, entero con los tonos de la piel',async()=>{
   const v=abre({punto:CLARO,faltan:['/atuendo.png']});await espera();
-  assert.deepEqual(v.pintado('/busto.jpg'),[0xfc,0xee,0xde,255]);
+  assert.deepEqual(v.pintado('/busto.jpg'),[0xf2,0xf8,0xfe,255]);
   assert.equal(v.pintados.length,6);
 });
 

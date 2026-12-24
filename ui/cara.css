@@ -1,54 +1,69 @@
-/* La pantalla de ALPHA: una presencia. A la izquierda, ella: un retrato grande que se
-   funde con el fondo, con lo que esta haciendo escrito debajo. En el centro, lo que se
-   dice. A la derecha, en tarjetas, tu dia, tu equipo y lo que ella hace. En una ventana
-   estrecha las tarjetas se pliegan y quedan ella y la conversacion.
+/* La pantalla de ALPHA, con la estetica de GELA Engineering Lab. A la izquierda, ella: un
+   retrato grande que se funde con el fondo, con lo que esta haciendo escrito debajo. En el
+   centro, lo que se dice. A la derecha, en tarjetas, tu dia, tu equipo y lo que ella hace.
+   En una ventana estrecha las tarjetas se pliegan y quedan ella y la conversacion.
+
+   La estetica sale del logo de GELA y de la ventana de acceso de su programa: fondo claro,
+   casi blanco; el marino (#002047) y el cian (#03b3fe) del logo; botones con el degradado
+   de azul a cian; tarjetas blancas de esquinas redondeadas con una sombra suave; y, detras
+   del retrato, trazos de plano en azul.
 
    Los colores y la letra estan todos aqui arriba, en un solo sitio: cambiar el aspecto
-   de la ventana es cambiar estas lineas. Los tonos del retrato tambien (--retrato).
+   de la ventana es cambiar estas lineas. Los tonos del retrato y de su traje tambien
+   (--retrato, --atuendo).
 
    Todo va en este archivo: la politica de seguridad de la ventana no admite estilos
    escritos dentro de la pagina. */
 :root{
-  color-scheme:dark;
-  --fondo:#15110e;             /* la ventana */
-  --tarjeta:#1e1915;           /* las tarjetas y la barra donde se escribe */
-  --hueco:#17120f;             /* lo hundido: casillas, la orden exacta de un permiso */
-  --alza:#28201b;              /* una tarjeta bajo el raton */
-  --borde:#2e2620;
-  --borde-vivo:#4a3d34;
-  --texto:#efe7dc;
-  --suave:#cfc3b5;
-  --apagado:#a8998a;
-  --tenue:#8a7c6e;
-  --acento:#f08a6b;            /* lo que esta vivo y lo que se pulsa */
-  --acento-claro:#f6a88f;
-  --sobre-acento:#1b120d;      /* la letra encima del acento */
-  --aviso:#e9b45e;
-  --bien:#a9c79a;
-  /* Los tonos del retrato, de la sombra a la luz: color y a que claridad le toca. El
-     primero es el fondo de la ventana, para que el retrato no tenga marco. */
-  --retrato:#15110e 0, #1e1511 .10, #3e221a .26, #92543e .50, #d89a7a .72, #f4d6be .90, #fceede 1;
-  /* Y los de lo que lleva puesto (el traje), de la sombra a la luz de la tela. */
-  --atuendo:#15110e 0, #201c1a .14, #37312d .34, #5b524b .56, #857a70 .76, #b0a598 .92, #d2c7b9 1;
-  --letra:"Manrope","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  color-scheme:light;
+  --fondo:#f4f9fe;             /* la ventana */
+  --tarjeta:#ffffff;           /* las tarjetas y la barra donde se escribe */
+  --hueco:#eff5fc;             /* lo hundido: casillas, la orden exacta de un permiso */
+  --alza:#e6f1fc;              /* una tarjeta bajo el raton */
+  --borde:#dfe9f5;
+  --borde-vivo:#bfd2ea;
+  --texto:#0b2147;             /* el marino del logo, un punto mas claro para leer */
+  --suave:#2d4368;
+  --apagado:#566a8a;
+  --tenue:#667893;
+  --acento:#0069fe;            /* lo que esta vivo y lo que se pulsa: el azul de los botones de GELA */
+  --acento-claro:#03b3fe;      /* el cian del logo */
+  --sobre-acento:#ffffff;      /* la letra encima del acento */
+  --degradado:linear-gradient(90deg,#0064f4,#0c9af4);   /* el boton de GELA, de azul a cian */
+  --rotulo:#3b5886;            /* los rotulos de las tarjetas */
+  --aviso:#a86200;
+  --bien:#12805c;
+  --sombra:0 10px 28px rgba(0,60,140,.07),0 1px 2px rgba(0,60,140,.05);
+  /* Los tonos del retrato, de la sombra a la luz: color y a que claridad le toca. Va en los
+     azules de GELA, la misma tonalidad que la ventana: del marino del logo al casi blanco. */
+  --retrato:#001a3d 0, #06254f .10, #123a6e .26, #3a6ba8 .50, #86b0dc .72, #c9e0f5 .90, #f2f8fe 1;
+  /* Y los de lo que lleva puesto (el traje), de la sombra a la luz de la tela: el marino del logo. */
+  --atuendo:#00183a 0, #002047 .14, #0a376f .34, #1c5aa8 .56, #5490d4 .76, #a5cbef .92, #d6e9fa 1;
+  --letra:"Letra GELA",system-ui,-apple-system,sans-serif;
   --mono:"Cascadia Mono","Consolas","SF Mono",ui-monospace,monospace;
-  --radio:16px;
+  --radio:14px;
 }
-/* Manrope, de The Manrope Project Authors, con licencia SIL Open Font License 1.1
-   (ui/manrope-LICENCIA.txt). Viaja con ALPHA: la ventana no pide nada a internet. */
-@font-face{
-  font-family:"Manrope";src:url(/manrope.woff2) format("woff2");
-  font-weight:200 800;font-style:normal;font-display:swap;
-}
+/* La letra de GELA es Segoe UI, que esta en todo Windows: se usa la del equipo. Donde no
+   la hay se usa Selawik, de Microsoft, hecha con sus mismas medidas, con licencia SIL Open
+   Font License 1.1 (ui/selawik-LICENCIA.txt). Viaja con ALPHA: la ventana no pide nada a
+   internet. (Se pide por su nombre exacto, con local(): asi ningun sistema pone otra letra
+   en su lugar creyendo que se parece.) */
+@font-face{font-family:"Letra GELA";font-weight:400;font-style:normal;font-display:swap;
+  src:local("Segoe UI"),local("SegoeUI"),url(/selawik-400.woff2) format("woff2")}
+@font-face{font-family:"Letra GELA";font-weight:600;font-style:normal;font-display:swap;
+  src:local("Segoe UI Semibold"),local("SegoeUI-Semibold"),url(/selawik-600.woff2) format("woff2")}
+@font-face{font-family:"Letra GELA";font-weight:700;font-style:normal;font-display:swap;
+  src:local("Segoe UI Bold"),local("SegoeUI-Bold"),url(/selawik-700.woff2) format("woff2")}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none !important}
 html,body{height:100%}
 body{
-  background:var(--fondo);color:var(--texto);overflow:hidden;
+  background:radial-gradient(1100px 700px at 100% 100%,#e4f2fd 0%,transparent 62%),var(--fondo);
+  color:var(--texto);overflow:hidden;
   font:15px/1.5 var(--letra);font-variant-numeric:tabular-nums;
   display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;
 }
-::selection{background:color-mix(in srgb,var(--acento) 35%,transparent)}
+::selection{background:color-mix(in srgb,var(--acento-claro) 35%,transparent)}
 button,input,select{font-family:inherit}
 :focus-visible{outline:2px solid var(--acento);outline-offset:2px}
 
@@ -57,27 +72,29 @@ header{
   flex:none;height:72px;display:flex;align-items:center;gap:28px;padding:0 32px;z-index:3;
 }
 .marca{
-  display:flex;flex-direction:column;line-height:1.2;white-space:nowrap;
-  font-size:15px;font-weight:700;letter-spacing:.32em;color:var(--texto);
+  display:flex;align-items:center;gap:16px;white-space:nowrap;
+  font-size:19px;font-weight:700;letter-spacing:.16em;color:var(--texto);
 }
-.marca small{font-size:10.5px;font-weight:500;letter-spacing:.06em;color:var(--apagado)}
+.marca img{display:block;height:38px;width:auto}
+.marca b{font-weight:700;line-height:28px;padding-left:16px;border-left:1px solid var(--borde-vivo)}
 .reloj{display:flex;align-items:baseline;gap:14px;color:var(--apagado);white-space:nowrap;font-size:14px}
-.reloj b{font-size:26px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:normal;color:var(--texto)}
+.reloj b{font-size:26px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:normal;color:var(--texto)}
 #fecha{display:inline-block}
 #fecha::first-letter{text-transform:uppercase}
-.lado{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--apagado);font-size:13px;white-space:nowrap}
+.lado{margin-left:auto;display:flex;align-items:center;gap:4px;color:var(--apagado);font-size:13px;white-space:nowrap}
 .lado b{color:var(--suave);font-weight:600}
 .lado a,.lado button,.lado select{
-  height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--borde);
-  background:transparent;color:var(--suave);font-size:13px;font-weight:500;
+  height:34px;padding:0 12px;border-radius:10px;border:1px solid transparent;
+  background:transparent;color:var(--acento);font-size:13px;font-weight:600;
   cursor:pointer;text-decoration:none;transition:border-color .2s,color .2s,background .2s;
 }
 .lado button::first-letter{text-transform:uppercase}
-.lado select{background:var(--fondo);padding:0 10px;max-width:190px}
-.lado a:hover,.lado button:hover,.lado select:hover{border-color:var(--borde-vivo);color:var(--texto);background:var(--tarjeta)}
+.lado select{background:var(--tarjeta);border-color:var(--borde);color:var(--suave);font-weight:400;padding:0 10px;max-width:190px}
+.lado a:hover,.lado button:hover{background:var(--alza)}
+.lado select:hover{border-color:var(--borde-vivo);color:var(--texto)}
 .lado .cae{color:var(--aviso)}
 .punto{
-  width:7px;height:7px;margin-left:6px;background:var(--acento);border-radius:50%;flex:none;
+  width:7px;height:7px;margin-left:8px;background:var(--acento-claro);border-radius:50%;flex:none;
   animation:late 2.6s ease-in-out infinite;
 }
 @keyframes late{0%,100%{opacity:1}50%{opacity:.3}}
@@ -90,7 +107,8 @@ header{
 }
 
 /* ----- ella ----- */
-.retrato{position:relative;min-width:0;min-height:0;overflow:hidden;container-type:inline-size}
+.retrato{position:relative;min-width:0;min-height:0;overflow:hidden;container-type:inline-size;
+  background:url(/plano.svg) center top/cover no-repeat}
 /* El retrato cubre la columna entera. Si la columna es muy alta y estrecha no crece mas:
    se le cortaria la cara por los lados. */
 /* El encuadre se cierra sobre la cara: del traje asoma el cuello alto y poco mas. */
@@ -114,12 +132,12 @@ body.suena canvas{cursor:pointer}
   display:flex;flex-direction:column;gap:8px;pointer-events:none;
 }
 .onda{display:flex;gap:4px;align-items:center;height:44px}
-.onda i{width:4px;height:3px;background:var(--acento);border-radius:2px}
+.onda i{width:4px;height:3px;background:var(--acento-claro);border-radius:2px}
 /* Callada, la onda es una linea de puntos apagada; se enciende cuando hay voz. */
-.onda{opacity:.45;transition:opacity .4s}
+.onda{opacity:.7;transition:opacity .4s}
 body.activa .onda{opacity:1}
 .estado{
-  min-height:32px;font-size:21px;font-weight:500;letter-spacing:-.01em;line-height:1.35;
+  min-height:32px;font-size:21px;font-weight:400;letter-spacing:-.01em;line-height:1.35;
   color:var(--suave);transition:color .35s;
 }
 .estado::first-letter{text-transform:uppercase}
@@ -131,8 +149,9 @@ body.activa .onda{opacity:1}
 /* ----- lo que se dice ----- */
 .centro{min-width:0;min-height:0;display:flex;flex-direction:column}
 .saludo{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:12px;max-width:520px;padding-bottom:24px}
+.saludo::before{content:"";flex:none;width:44px;height:4px;margin-bottom:6px;border-radius:2px;background:var(--degradado)}
 .saludo p{font-size:16px;line-height:1.55;color:var(--apagado)}
-.saludo .hola{font-size:40px;font-weight:600;letter-spacing:-.02em;line-height:1.1;color:var(--texto)}
+.saludo .hola{font-size:40px;font-weight:700;letter-spacing:-.02em;line-height:1.1;color:var(--texto)}
 body.hablando .saludo{display:none}
 /* Con un formulario abierto (la clave, el correo, la voz) sobran las frases a un clic: hace falta el sitio. */
 body:has(#hablado .llave) .rapidas{display:none}
@@ -150,7 +169,7 @@ main>:first-child{margin-top:auto}
 main>*{animation:entra .4s cubic-bezier(.2,.8,.3,1) both;flex:none}
 @keyframes entra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .dice{
-  font-size:27px;line-height:1.32;font-weight:500;letter-spacing:-.015em;
+  font-size:27px;line-height:1.32;font-weight:400;letter-spacing:-.015em;
   color:var(--texto);white-space:pre-line;
 }
 /* Una respuesta larga es para leerla: la letra baja. */
@@ -177,28 +196,29 @@ body main>.dice:has(~ .pides){font-size:15.5px;line-height:1.5;font-weight:400;l
 /* las frases a un clic y la barra donde se escribe */
 .rapidas{flex:none;display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
 .rapidas button{
-  font-size:13px;font-weight:500;color:var(--suave);border:1px solid var(--borde);padding:6px 13px;
-  border-radius:999px;background:transparent;cursor:pointer;transition:border-color .2s,color .2s,background .2s;
+  font-size:13px;font-weight:400;color:var(--suave);border:1px solid var(--borde);padding:6px 13px;
+  border-radius:10px;background:var(--tarjeta);cursor:pointer;transition:border-color .2s,color .2s,background .2s;
 }
-.rapidas button:hover{border-color:var(--borde-vivo);color:var(--texto);background:var(--tarjeta)}
+.rapidas button:hover{border-color:var(--acento-claro);color:var(--acento)}
 footer{flex:none;width:100%;padding:0 0 18px}
 .barra{
   display:flex;align-items:center;gap:10px;
-  background:var(--tarjeta);border:1px solid var(--borde);border-radius:999px;padding:6px 6px 6px 22px;
-  transition:border-color .25s;
+  background:var(--tarjeta);border:1px solid var(--borde);border-radius:16px;padding:6px 6px 6px 20px;
+  box-shadow:var(--sombra);transition:border-color .25s;
 }
-.barra:focus-within{border-color:var(--borde-vivo)}
+.barra:focus-within{border-color:var(--acento-claro)}
 .barra input{
   flex:1;min-width:0;background:none;border:0;color:var(--texto);outline:none;
   font-size:15px;padding:11px 0;
 }
 .barra input::placeholder{color:var(--tenue)}
 .mic{
-  width:44px;height:44px;border:0;border-radius:50%;cursor:pointer;
-  background:var(--acento);color:var(--sobre-acento);
-  display:grid;place-items:center;flex:none;transition:background .2s,box-shadow .2s;
+  width:44px;height:44px;border:0;border-radius:12px;cursor:pointer;
+  background:var(--degradado);color:var(--sobre-acento);
+  display:grid;place-items:center;flex:none;transition:filter .2s,box-shadow .2s;
+  box-shadow:0 6px 16px rgba(0,105,254,.25);
 }
-.mic:hover{background:var(--acento-claro)}
+.mic:hover{filter:brightness(1.08)}
 .mic.oyendo{animation:escucha 1.8s ease-in-out infinite}
 @keyframes escucha{
   0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--acento) 30%,transparent)}
@@ -209,10 +229,10 @@ footer{flex:none;width:100%;padding:0 0 18px}
 .aviso{
   margin:0 0 12px;font-size:13.5px;line-height:1.55;color:var(--aviso);
   background:color-mix(in srgb,var(--aviso) 8%,transparent);
-  border:1px solid color-mix(in srgb,var(--aviso) 28%,transparent);border-radius:12px;padding:10px 14px;
+  border:1px solid color-mix(in srgb,var(--aviso) 30%,transparent);border-radius:12px;padding:10px 14px;
 }
 .aviso button{
-  font-size:13px;font-weight:600;cursor:pointer;margin-left:8px;padding:5px 13px;border-radius:999px;
+  font-size:13px;font-weight:600;cursor:pointer;margin-left:8px;padding:5px 13px;border-radius:10px;
   background:transparent;color:var(--suave);border:1px solid var(--borde-vivo);transition:background .2s,color .2s;
 }
 .aviso button::first-letter{text-transform:uppercase}
@@ -222,7 +242,7 @@ footer{flex:none;width:100%;padding:0 0 18px}
 
 /* ----- lo que espera tu permiso, y los formularios (la clave, el correo, la voz) ----- */
 .permiso,.llave{
-  background:var(--tarjeta);border:1px solid var(--borde-vivo);border-radius:var(--radio);
+  background:var(--tarjeta);border:1px solid var(--borde-vivo);border-radius:var(--radio);box-shadow:var(--sombra);
   padding:16px 18px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 10px;
 }
 .permiso::before{
@@ -237,30 +257,31 @@ footer{flex:none;width:100%;padding:0 0 18px}
   max-height:44vh;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent;
 }
 .permiso button,.llave button{
-  font-size:14px;font-weight:600;cursor:pointer;padding:9px 20px;border-radius:999px;
+  font-size:14px;font-weight:600;cursor:pointer;padding:9px 20px;border-radius:10px;
   background:transparent;color:var(--suave);border:1px solid var(--borde-vivo);
   transition:background .2s,color .2s,border-color .2s;
 }
 .permiso button::first-letter,.llave button::first-letter{text-transform:uppercase}
 .permiso button:hover,.llave button:hover{color:var(--texto);background:var(--alza)}
 /* Lo que hace la cosa, relleno: «hazlo», «guardar», «entrar y guardar». */
-.permiso button:first-of-type,.llave button[type=submit]{color:var(--sobre-acento);background:var(--acento);border-color:var(--acento)}
-.permiso button:first-of-type:hover,.llave button[type=submit]:hover{color:var(--sobre-acento);background:var(--acento-claro);border-color:var(--acento-claro)}
+.permiso button:first-of-type,.llave button[type=submit]{color:var(--sobre-acento);background:var(--degradado);border-color:transparent;
+  box-shadow:0 6px 16px rgba(0,105,254,.22)}
+.permiso button:first-of-type:hover,.llave button[type=submit]:hover{color:var(--sobre-acento);background:var(--degradado);border-color:transparent;filter:brightness(1.08)}
 .permiso button:disabled,.llave button:disabled{opacity:.45;cursor:default}
 .llave{border-color:var(--borde);padding:18px 20px;gap:10px}
 .llave p{flex:1 1 100%;font-size:14px;line-height:1.6;color:var(--suave)}
 .llave b{color:var(--texto);font-weight:600}
 .llave .consumo{font-size:12.5px;color:var(--apagado)}
 .llave input,.llave select{
-  flex:1 1 300px;min-width:0;background:var(--hueco);border:1px solid var(--borde);border-radius:10px;
+  flex:1 1 300px;min-width:0;background:var(--tarjeta);border:1px solid var(--borde-vivo);border-radius:10px;
   color:var(--texto);font-size:14px;padding:10px 14px;outline:none;transition:border-color .2s;
 }
 .llave input::placeholder{color:var(--tenue)}
-.llave input:focus,.llave select:focus{border-color:var(--acento)}
+.llave input:focus,.llave select:focus{border-color:var(--acento);box-shadow:0 0 0 3px color-mix(in srgb,var(--acento) 14%,transparent)}
 .llave input[type=range]{padding:0;border:0;background:none;accent-color:var(--acento);cursor:pointer;min-height:38px}
 
 /* ----- las tarjetas ----- */
-.paneles{min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+.paneles{min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px;padding-top:2px}
 .col{
   min-width:0;min-height:0;overflow-y:auto;scrollbar-width:none;padding-bottom:26px;
   display:flex;flex-direction:column;gap:12px;
@@ -269,13 +290,14 @@ footer{flex:none;width:100%;padding:0 0 18px}
   mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent);
 }
 .col::-webkit-scrollbar,.paneles::-webkit-scrollbar{display:none}
-.panel{flex:none;min-width:0;background:var(--tarjeta);border-radius:var(--radio);padding:14px 16px 15px}
+.panel{flex:none;min-width:0;background:var(--tarjeta);border:1px solid var(--borde);border-radius:var(--radio);padding:14px 16px 15px;
+  box-shadow:var(--sombra)}
 .panel h3{
-  font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--apagado);
+  font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--rotulo);
   margin-bottom:9px;display:flex;justify-content:space-between;align-items:baseline;gap:12px;white-space:nowrap;
 }
 .panel h3 i{
-  font-style:normal;font-weight:500;letter-spacing:.02em;text-transform:none;color:var(--tenue);
+  font-style:normal;font-weight:400;font-size:12px;letter-spacing:0;text-transform:none;color:var(--tenue);
   overflow:hidden;text-overflow:ellipsis;
 }
 .panel ul{list-style:none}
@@ -319,7 +341,7 @@ footer{flex:none;width:100%;padding:0 0 18px}
 .reloj .clima span{font-size:13.5px;color:var(--suave)}
 .tiempo .hoy{display:flex;align-items:center;gap:12px}
 .tiempo .hoy .dib{width:32px;height:32px}
-.tiempo .hoy b{font-size:30px;font-weight:500;line-height:1;letter-spacing:-.02em;font-variant-numeric:normal;color:var(--texto)}
+.tiempo .hoy b{font-size:30px;font-weight:600;line-height:1;letter-spacing:-.02em;font-variant-numeric:normal;color:var(--texto)}
 .tiempo .hoy div{display:flex;flex-direction:column;gap:1px;min-width:0}
 .tiempo .hoy span{font-size:13.5px;color:var(--texto)}
 .tiempo .hoy span::first-letter{text-transform:uppercase}
@@ -336,7 +358,7 @@ footer{flex:none;width:100%;padding:0 0 18px}
 .panel .dias li.llueve .dib{color:var(--acento)}
 .pie-tiempo{display:flex;align-items:center;gap:14px;margin-top:9px}
 .pie-tiempo .mas{margin-top:0;text-decoration:none}
-.pie-tiempo a.mas{margin-left:auto;font-weight:500;color:var(--tenue)}
+.pie-tiempo a.mas{margin-left:auto;font-weight:400;color:var(--tenue)}
 .busca{display:flex;gap:6px;margin:10px 0 4px}
 .busca input{
   flex:1;min-width:0;padding:8px 12px;background:var(--hueco);border:1px solid var(--borde);border-radius:10px;
@@ -366,7 +388,7 @@ footer{flex:none;width:100%;padding:0 0 18px}
   cursor:pointer;color:inherit;min-width:0;transition:background .2s;
 }
 .tesela:hover{background:var(--alza)}
-.tesela b{display:block;font-size:18px;font-weight:600;line-height:1.3;color:var(--acento);margin-bottom:2px}
+.tesela b{display:block;font-size:18px;font-weight:700;line-height:1.3;color:var(--acento);margin-bottom:2px}
 .tesela span{display:block;font-size:12px;color:var(--suave);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* el equipo, en vivo */
@@ -410,7 +432,7 @@ footer{flex:none;width:100%;padding:0 0 18px}
 /* archivos */
 .arch li{cursor:pointer}
 .arch li.vacio{cursor:default}
-.arch li b{font-size:13.5px;font-weight:500;color:var(--suave);overflow:hidden;text-overflow:ellipsis;min-width:0}
+.arch li b{font-size:13.5px;font-weight:400;color:var(--suave);overflow:hidden;text-overflow:ellipsis;min-width:0}
 .arch li b::first-letter{text-transform:none}
 .arch li:not(.vacio):hover b,.arch li:focus-visible b{color:var(--texto)}
 .arch li .t{
@@ -459,14 +481,17 @@ footer{flex:none;width:100%;padding:0 0 18px}
 @media (max-width:1499px){
   header{gap:20px;padding:0 24px}
   .puente{gap:0 22px;padding-right:24px}
-  .reloj .clima span,.marca small{display:none}
+  .reloj .clima span{display:none}
+  .marca img{height:34px}
 }
 /* Ventana estrecha: las tarjetas se pliegan y quedan ella y la conversacion. */
 @media (max-width:1279px){
   .paneles{display:none}
   .puente{grid-template-columns:minmax(280px,34vw) minmax(0,1fr)}
   #fecha{display:none}
-  .lecturas{display:block}
+  /* Las lecturas caen sobre el traje, que es oscuro: van en su ficha clara, como las tarjetas. */
+  .lecturas{display:block;align-self:flex-start;max-width:100%;padding:8px 12px;border:1px solid var(--borde);border-radius:10px;
+    background:color-mix(in srgb,var(--tarjeta) 90%,transparent);box-shadow:var(--sombra)}
 }
 @media (max-width:899px){
   .reloj{display:none}
@@ -483,7 +508,9 @@ footer{flex:none;width:100%;padding:0 0 18px}
   .estado{font-size:16px;min-height:0}
   .lecturas,.onda,#gasto,#gastoVoz{display:none}
   header{gap:12px;padding:0 16px}
-  .marca{letter-spacing:.2em}
+  .marca{gap:10px;font-size:15px;letter-spacing:.1em}
+  .marca img{height:26px}
+  .marca b{padding-left:10px}
   .lado{gap:5px}
   .lado a,.lado button,.lado select{padding:0 9px}
   .lado select{max-width:96px}

@@ -114,7 +114,10 @@ class QuienEntraTests(Caso):
     def test_a_picture_is_not_labelled_as_text(self):
         self.abre()
         self.assertEqual(self.pide("/rostro.jpg", metodo="GET")[1]["Content-Type"], "image/jpeg")
-        self.assertEqual(self.pide("/manrope.woff2", metodo="GET")[1]["Content-Type"], "font/woff2")
+        for peso in (400, 600, 700):
+            self.assertEqual(self.pide("/selawik-%d.woff2" % peso, metodo="GET")[1]["Content-Type"], "font/woff2")
+        for dibujo in ("/gela.svg", "/plano.svg", "/icono.svg"):
+            self.assertEqual(self.pide(dibujo, metodo="GET")[1]["Content-Type"], "image/svg+xml; charset=utf-8")
 
     def test_the_key_never_leaves_in_the_state(self):
         self.abre()

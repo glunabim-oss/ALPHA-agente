@@ -39,8 +39,12 @@ ARCHIVOS = {
     "/busto.jpg": ("busto.jpg", "image/jpeg"), "/relieve.png": ("relieve.png", "image/png"),
     "/silueta.png": ("silueta.png", "image/png"),
     "/icono.svg": ("icono.svg", "image/svg+xml"),
-    # La letra de la ventana (Manrope, con licencia abierta): viaja con ALPHA, no se pide a internet.
-    "/manrope.woff2": ("manrope.woff2", "font/woff2"),
+    # La marca de GELA Engineering Lab (la cabecera) y los trazos de plano de detras del retrato.
+    "/gela.svg": ("gela.svg", "image/svg+xml"), "/plano.svg": ("plano.svg", "image/svg+xml"),
+    # La letra de la ventana donde no hay Segoe UI (Selawik, con licencia abierta): viaja con ALPHA, no se pide a internet.
+    "/selawik-400.woff2": ("selawik-400.woff2", "font/woff2"),
+    "/selawik-600.woff2": ("selawik-600.woff2", "font/woff2"),
+    "/selawik-700.woff2": ("selawik-700.woff2", "font/woff2"),
     "/atuendo.png": ("atuendo.png", "image/png"),
 }
 # La ventana solo habla con este servidor y, en la conversacion fluida, con ElevenLabs.

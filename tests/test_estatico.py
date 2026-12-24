@@ -93,21 +93,23 @@ class PaginaTests(unittest.TestCase):
         lee = lambda texto: [(c.lower(), float(k)) for c, k in re.findall(r"(#[0-9a-fA-F]{6})\s+([\d.]+)", texto)]
         self.assertGreaterEqual(len(lee(hoja)), 2)
         self.assertEqual(lee(hoja), lee(serie))
-        # La sombra del retrato es el fondo de la ventana: si no, se le vería el marco.
-        fondo = re.search(r"--fondo:(#[0-9a-fA-F]{6})", (UI / "cara.css").read_text(encoding="utf-8")).group(1)
-        self.assertEqual(lee(hoja)[0], (fondo.lower(), 0.0))
+        # La ventana es clara y ella no: no se funde con el fondo por su sombra, se recorta por su
+        # silueta. Sin el recorte se vería el recuadro oscuro de la foto.
+        js = (UI / "cara.js").read_text(encoding="utf-8")
+        self.assertIn("'/silueta.png'", js)
+        self.assertIn("'destination-out'", js)
+        self.assertIn("/silueta.png", servidor.ARCHIVOS)
+        self.assertTrue((UI / "silueta.png").is_file())
 
     def test_the_tones_of_what_she_wears_are_the_same_in_the_styles_and_in_the_code(self):
         # El traje tiene sus tonos aparte de los de la piel, y pasa lo mismo que con ellos: los de serie
-        # son por si la hoja no carga, y la sombra del traje es el fondo de la ventana.
+        # son por si la hoja no carga.
         css, js = (UI / "cara.css").read_text(encoding="utf-8"), (UI / "cara.js").read_text(encoding="utf-8")
         hoja = re.search(r"--atuendo:([^;]+);", css).group(1)
         serie = re.search(r"ATUENDO_DE_SERIE = '([^']+)'", js).group(1)
         lee = lambda texto: [(c.lower(), float(k)) for c, k in re.findall(r"(#[0-9a-fA-F]{6})\s+([\d.]+)", texto)]
         self.assertGreaterEqual(len(lee(hoja)), 2)
         self.assertEqual(lee(hoja), lee(serie))
-        fondo = re.search(r"--fondo:(#[0-9a-fA-F]{6})", css).group(1)
-        self.assertEqual(lee(hoja)[0], (fondo.lower(), 0.0))
         # Y no son los de la piel: con los mismos tonos, un hombro iluminado parecería desnudo.
         piel = re.search(r"--retrato:([^;]+);", css).group(1)
         self.assertNotEqual(lee(hoja), lee(piel))
@@ -134,11 +136,38 @@ class PaginaTests(unittest.TestCase):
                 self.assertEqual(set(clase.split()) & estados, set(), f"{guion} llama «{clase}» a una pieza")
 
     def test_the_font_travels_with_its_licence(self):
-        # Manrope tiene licencia abierta (OFL), que pide ir acompañada de su texto.
-        self.assertIn("manrope.woff2", (UI / "cara.css").read_text(encoding="utf-8"))
-        licencia = (UI / "manrope-LICENCIA.txt").read_text(encoding="utf-8")
+        # La letra de GELA es Segoe UI: en Windows se usa la del equipo, pedida por su nombre exacto. Donde
+        # no la hay va Selawik, que tiene licencia abierta (OFL) y esta pide ir acompañada de su texto.
+        hoja = (UI / "cara.css").read_text(encoding="utf-8")
+        for peso, nombre in ((400, "Segoe UI"), (600, "Segoe UI Semibold"), (700, "Segoe UI Bold")):
+            cara = re.search(r"@font-face\{[^}]*font-weight:%d;[^}]*\}" % peso, hoja).group(0)
+            self.assertIn('local("%s")' % nombre, cara)
+            self.assertIn("url(/selawik-%d.woff2)" % peso, cara)
+            self.assertLess(cara.index("local("), cara.index("url("), "primero la del equipo")
+            self.assertEqual((UI / ("selawik-%d.woff2" % peso)).read_bytes()[:4], b"wOF2")
+        licencia = (UI / "selawik-LICENCIA.txt").read_text(encoding="utf-8")
         self.assertIn("SIL OPEN FONT LICENSE Version 1.1", licencia)
-        self.assertEqual((UI / "manrope.woff2").read_bytes()[:4], b"wOF2")
+        self.assertIn("Selawik", licencia)
+
+    def test_the_window_wears_the_brand(self):
+        # La cabecera lleva el logo de GELA Engineering Lab, con su nombre para quien no ve la imagen.
+        pagina = (UI / "index.html").read_text(encoding="utf-8")
+        self.assertRegex(pagina, r'<div class="marca"><img src="/gela\.svg" alt="GELA Engineering Lab"[^>]*><b>ALPHA</b></div>')
+        hoja = (UI / "cara.css").read_text(encoding="utf-8")
+        self.assertIn("url(/plano.svg)", hoja)
+        # Los dos colores del logo, tal cual: en el logo, en el icono y, el cian, en la hoja.
+        logo = (UI / "gela.svg").read_text(encoding="utf-8")
+        icono = (UI / "icono.svg").read_text(encoding="utf-8")
+        for dibujo in (logo, icono):
+            self.assertIn('"#002047"', dibujo)
+            self.assertIn('"#03b3fe"', dibujo)
+        self.assertIn("--acento-claro:#03b3fe;", hoja)
+        # Un dibujo es una imagen, no una pagina: sin guiones, sin nada de fuera.
+        for nombre in ("gela.svg", "icono.svg", "plano.svg"):
+            dibujo = (UI / nombre).read_text(encoding="utf-8")
+            self.assertTrue(dibujo.startswith("<svg "), nombre)
+            for prohibido in ("<script", "href=", "http://www.w3.org/1999/xlink", "url(", "<image", "<foreignObject", "onload"):
+                self.assertNotIn(prohibido, dibujo, nombre)
 
     def test_every_served_file_exists(self):
         for ruta, (nombre, _) in servidor.ARCHIVOS.items():

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 940" fill="none">
+  <!-- Trazos de plano detras del retrato: ejes con su globo, niveles, una cota y una red de nudos.
+       Dibujo propio de ALPHA, con los azules de GELA Engineering Lab. -->
+  <!-- los ejes -->
+  <g stroke="#0069fe" stroke-opacity=".2" stroke-dasharray="16 5 2 5">
+    <path d="M58 62V940M140 62V940M470 62V940M546 62V940"/>
+  </g>
+  <g stroke="#0069fe" stroke-opacity=".38">
+    <circle cx="58" cy="50" r="11.5"/><circle cx="140" cy="50" r="11.5"/><circle cx="470" cy="50" r="11.5"/><circle cx="546" cy="50" r="11.5"/>
+  </g>
+  <g fill="#0069fe" fill-opacity=".55" font-family="Segoe UI,Selawik,system-ui,sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">
+    <text x="58" y="54">A</text><text x="140" y="54">B</text><text x="470" y="54">C</text><text x="546" y="54">D</text>
+  </g>
+  <!-- los niveles -->
+  <g stroke="#0069fe" stroke-opacity=".14">
+    <path d="M0 214H600M0 430H600M0 646H600"/>
+  </g>
+  <g fill="#03b3fe" fill-opacity=".55">
+    <path d="M34 214l6-9h-12zM34 430l6-9h-12zM34 646l6-9h-12z"/>
+  </g>
+  <!-- una cota entre dos ejes -->
+  <g stroke="#0069fe" stroke-opacity=".34">
+    <path d="M470 104H546M466 108l8-8M542 108l8-8M470 92V112M546 92V112"/>
+  </g>
+  <!-- cruces de replanteo -->
+  <g stroke="#0069fe" stroke-opacity=".3">
+    <path d="M52 214h12M58 208v12M134 430h12M140 424v12M540 430h12M546 424v12M464 646h12M470 640v12"/>
+  </g>
+  <!-- la red de nudos -->
+  <g stroke="#03b3fe" stroke-opacity=".32">
+    <path d="M40 126L100 152L80 262L160 304M100 152L180 120M80 262L36 334M516 162L566 232L522 316L562 392M516 162L448 138M522 316L470 352"/>
+  </g>
+  <g fill="#03b3fe" fill-opacity=".8">
+    <circle cx="40" cy="126" r="3"/><circle cx="100" cy="152" r="4"/><circle cx="80" cy="262" r="3"/><circle cx="160" cy="304" r="2.5"/>
+    <circle cx="180" cy="120" r="2.5"/><circle cx="36" cy="334" r="2.5"/>
+    <circle cx="516" cy="162" r="4"/><circle cx="566" cy="232" r="3"/><circle cx="522" cy="316" r="3"/><circle cx="562" cy="392" r="2.5"/>
+    <circle cx="448" cy="138" r="2.5"/><circle cx="470" cy="352" r="2.5"/>
+  </g>
+</svg>
