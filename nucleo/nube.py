@@ -27,6 +27,9 @@ PRECIOS = {
 NOMBRES = {"claude-opus-5-6": "Opus", "claude-sonnet-5-6": "Sonnet",
            "claude-haiku-5-5": "Haiku"}
 MODELO = "claude-opus-5-6"
+# «Auto»: la conversacion va con el rapido, y lo que pide pensar despacio se le
+# consulta al capaz. Asi lo facil sale al momento y barato, y lo dificil no se improvisa.
+AUTO, RAPIDO, CAPAZ = "auto", "claude-haiku-5-5", "claude-opus-5-6"
 BUSQUEDA = 10.0 / 1000          # dolares por busqueda en internet
 
 _CLIENTE = None

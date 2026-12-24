@@ -215,7 +215,10 @@ CUÁNTO CUESTA
 Se paga por uso, de tu saldo de Claude. Arriba a la derecha se ve lo que ALPHA
 calcula que llevas gastado en Claude en el mes; la cifra buena es la de la
 Consola de Claude. Arriba puedes cambiar de modelo: Opus es el más capaz,
-Sonnet cuesta la mitad y Haiku muy poco.
+Sonnet cuesta la mitad y Haiku muy poco. Con «Auto» conversa con Haiku,
+que contesta al momento, y consulta a Opus solo lo que pide pensar despacio
+(un cálculo, normativa, un análisis); en «Ahora» sale el paso «pensar a
+fondo» cuando lo hace. Los encargos aparte, en «Auto», los hace Opus.
 La voz profesional y la conversación fluida van aparte: las cobra ElevenLabs,
 en tu cuenta de ElevenLabs. Si has puesto tu clave de ElevenLabs, al lado de
 lo de Claude se ve lo que llevas gastado allí: los créditos usados y los que

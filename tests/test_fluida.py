@@ -376,6 +376,16 @@ class ManosTests(Caso):
             self.assertIn("encárgalo con `encargar`", fluida.instrucciones())
             self.assertEqual(fluida._config(con["encargar"])["name"], "encargar")
 
+    def test_what_needs_slow_thinking_is_asked_to_alphas_own_claude(self):
+        de_verdad = agente.Agente(modelo="claude-sonnet-5-6")        # aunque el selector no esté en «Auto»
+        self.assertNotIn("pensar_a_fondo", fluida.manos(de_verdad))
+        self.assertNotIn("pensar_a_fondo", fluida.instrucciones())
+        with mock.patch.object(fluida, "_con_claude", return_value=True):
+            con = fluida.manos(de_verdad)
+            self.assertIn("pensar_a_fondo", con)
+            self.assertIn("consúltalo antes con `pensar_a_fondo`", fluida.instrucciones())
+            self.assertEqual(fluida._config(con["pensar_a_fondo"])["parameters"]["required"], ["pregunta"])
+
     def test_the_weather_is_read_from_the_panel_without_the_name_of_the_city(self):
         # Aquí quien piensa es el modelo de ElevenLabs: le llegan los grados, no dónde vive la persona.
         from tests.test_tiempo import REAL

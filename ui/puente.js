@@ -112,7 +112,9 @@ const fallo=e=>aviso((e&&e.message)||String(e),true);
 const ensena=filas=>{AlphaCara.lecturas(filas);AlphaTablero.sentidos(filas)};
 function lecturas(){
   if(!estado)return;
-  const nombre=(estado.modelos.find(m=>m.id===estado.modelo)||{}).nombre||estado.modelo;
+  let nombre=(estado.modelos.find(m=>m.id===estado.modelo)||{}).nombre||estado.modelo;
+  // En «Auto» se dice con cuáles: el que conversa y el que se consulta para lo difícil.
+  if(estado.modelo==='auto'&&estado.cerebros)nombre='Auto · '+estado.cerebros.charla+' y '+estado.cerebros.fondo;
   if(esFluida()){
     // En la conversación fluida todo pasa por ElevenLabs: el oído, la voz y el modelo que piensa.
     ensena([

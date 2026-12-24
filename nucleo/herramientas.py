@@ -236,6 +236,17 @@ CATALOGO = (
         lambda a: {"parar": "parar el encargo", "resultado": "resultado del encargo"}.get(
             str(a.get("accion")), "ver los encargos") + (f" {a.get('numero')}" if a.get("numero") else ""),
         ("accion",)),
+    Herramienta(
+        "pensar_a_fondo",
+        "Consulta a tu parte más capaz, que piensa despacio, y te devuelve su respuesta. Úsala "
+        "ANTES de contestar cuando la pregunta lo pide: un cálculo o un criterio de ingeniería, "
+        "normativa, un análisis con números, una decisión delicada, o un texto que hay que "
+        "redactar con cuidado. No la uses para charlar ni para órdenes sencillas. Quien contesta "
+        "no ha oído la conversación: escribe en `pregunta` todo lo que necesita (los datos, las "
+        "unidades, qué quieres saber). Tarda unos segundos: di antes dos palabras.",
+        {"pregunta": {**TEXTO, "description": "La consulta completa, que se entienda sola."}},
+        lambda a: encargos.piensa(a.get("pregunta", "")),
+        lambda a: "pensar a fondo · " + _corta(a.get("pregunta"), 50), ("pregunta",)),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.

@@ -358,6 +358,20 @@ test('Un aviso que salta se ve y se dice en voz alta',async()=>{
   assert.deepEqual(dichos,['Aviso. Llamar a Hidrotec']);
 });
 
+test('En «Auto» el panel dice con qué dos modelos piensa',async()=>{
+  const MODELOS=[{id:'auto',nombre:'Auto'},...ESTADO.modelos];
+  const v=await abre({modelo:c=>({...ESTADO,modelos:MODELOS,modelo:c.modelo,cerebros:{charla:'Haiku',fondo:'Opus'}})},
+                     {estado:{modelos:MODELOS,cerebros:{charla:'Opus',fondo:'Opus'}}});
+  assert.equal(v.ids.modelo.children.length,3);
+  assert.equal(v.ids.modelo.children[0].textContent,'Auto');
+  const cerebro=()=>v.panel('sentidos').at(-1).find(f=>f.t==='cerebro').v;
+  assert.equal(cerebro(),'Opus');
+  v.ids.modelo.value='auto';
+  await v.ids.modelo.onchange();
+  assert.deepEqual(v.llamo('modelo').at(-1)[1],{modelo:'auto'});
+  assert.equal(cerebro(),'Auto · Haiku y Opus');
+});
+
 test('Un encargo que acaba se ve y se dice en voz alta, y si falló lo dice',async()=>{
   const dichos=[];
   const acabados=[{n:1,titulo:'Resumir informes',como:'hecho',dice:'El resumen está en Documentos, ALPHA.'},

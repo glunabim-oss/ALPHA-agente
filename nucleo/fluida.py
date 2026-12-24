@@ -93,7 +93,9 @@ Para saber algo actual —noticias, un precio, un dato que puede haber cambiado,
 de un sitio que no sea el del panel— usa `buscar_en_internet` en vez de contestar de memoria. \
 Para saber qué tiene delante, `ver_pantalla`. Las dos tardan unos segundos: avisa con dos palabras antes de usarlas. \
 Un trabajo largo —leer muchos archivos, investigar algo a fondo, redactar un documento— \
-encárgalo con `encargar`: se hace aparte y tú sigues la conversación."""
+encárgalo con `encargar`: se hace aparte y tú sigues la conversación. Lo que pide pensar \
+despacio —un cálculo o un criterio de ingeniería, normativa, un análisis con números— no lo \
+improvises: consúltalo antes con `pensar_a_fondo`."""
 SIN_CLAUDE = """
 
 No puedes buscar en internet, ver la pantalla ni hacer encargos aparte en esta conversación: \
@@ -197,8 +199,8 @@ def manos(agente) -> dict:
     lista = {}
     claude = _con_claude()
     for mano in agente.catalogo:
-        if mano.nombre in ("encargar", "encargos") and not claude:
-            continue                         # los encargos los hace el Claude de ALPHA
+        if mano.nombre in ("encargar", "encargos", "pensar_a_fondo") and not claude:
+            continue                         # los encargos y las consultas los hace el Claude de ALPHA
         if mano.nombre == "ver_pantalla":
             if not claude:
                 continue                     # la imagen solo la entiende el Claude de ALPHA
@@ -233,6 +235,10 @@ def manos(agente) -> dict:
                                  "Búscalo en internet y contesta en dos o tres frases, para decirlo en voz "
                                  "alta: " + str(args.get("pregunta") or "").strip()),
             lambda a: "buscar · " + caja._corta(a.get("pregunta")), obligado=("pregunta",))
+    if claude and "pensar_a_fondo" not in lista:
+        # Aqui quien conversa es el modelo de ElevenLabs: lo dificil se lo consulta al Claude de ALPHA
+        # (el del selector; con «Auto», el capaz), aunque el selector no este en «Auto».
+        lista["pensar_a_fondo"] = caja.por_nombre()["pensar_a_fondo"]
     if "fecha_y_hora" not in lista:
         # En una conversacion larga la hora del principio ya no vale: se la pregunta al PC.
         lista["fecha_y_hora"] = caja.Herramienta(

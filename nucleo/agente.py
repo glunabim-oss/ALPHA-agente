@@ -85,6 +85,13 @@ en voz alta.
 LO QUE SABES DE ESTA PERSONA
 """
 SABES = "\n\nLO QUE SABES DE ESTA PERSONA\n"
+A_FONDO = """
+
+PENSAR A FONDO
+Eres la parte rápida de ALPHA: contestas al momento. Lo que pide pensar despacio —un \
+cálculo o un criterio de ingeniería, normativa, un análisis con números, una decisión \
+delicada— no lo improvises: consúltalo antes con `pensar_a_fondo` y contesta con lo que \
+te devuelva."""
 
 
 def ahora_dicho(momento: dt.datetime | None = None) -> str:
@@ -109,7 +116,11 @@ class Agente:
         self.extra = extra
         self.catalogo = self.base
         self.manos = caja.por_nombre(self.base)
-        self.modelo = modelo or got.get("modelo") or nube.MODELO
+        # Lo que la persona eligio: un modelo, o «auto». De ahi salen el que lleva la
+        # conversacion y el que se usa para pensar a fondo y para los encargos aparte.
+        self.elegido = modelo or got.get("modelo") or nube.MODELO
+        self._reparte()
+        self.de_mas = 0.0                  # lo que cuestan las consultas a fondo de este turno
         self.esfuerzo = esfuerzo or got.get("esfuerzo") or "low"
         self.pasos = pasos                 # vueltas de herramientas por turno; un encargo aparte lleva mas
         self.internet = got.get("internet", True) if internet is None else internet
@@ -121,6 +132,11 @@ class Agente:
         self.gastado = 0.0                 # en esta sesion
         self.nueva()
 
+    def _reparte(self) -> None:
+        auto = self.elegido == nube.AUTO
+        self.modelo = nube.RAPIDO if auto else self.elegido
+        self.fondo = nube.CAPAZ if auto else self.elegido
+
     # ───── La conversacion ────────────────────────────────────────────────
 
     def nueva(self) -> None:
@@ -131,6 +147,11 @@ class Agente:
         if self.rastro:
             sistema += ("\n\nLO ÚLTIMO QUE HABLASTEIS (de una conversación anterior)\n"
                         + "\n".join(f"{quien}: {dicho}" for quien, dicho in self.rastro))
+        # Consultar a la parte capaz solo tiene sentido si la conversacion va con la rapida.
+        auto = self.elegido == nube.AUTO
+        base = tuple(h for h in self.base if auto or h.nombre != "pensar_a_fondo")
+        if auto and any(h.nombre == "pensar_a_fondo" for h in base):
+            sistema += A_FONDO
         self.sistema = sistema
         propios = {h.nombre for h in self.base}
         try:
@@ -138,7 +159,7 @@ class Agente:
                              if h.nombre not in propios)
         except Exception:                         # noqa: BLE001 - sin conectores se sigue igual
             de_fuera = ()
-        self.catalogo = self.base + de_fuera
+        self.catalogo = base + de_fuera
         # Las que esperan permiso siguen valiendo aunque su conector ya no este.
         self.manos = caja.por_nombre(self.catalogo)
         self.tools = caja.para_claude(self.catalogo, self.internet)
@@ -149,14 +170,15 @@ class Agente:
     def cambia(self, modelo: str = "", esfuerzo: str = "") -> None:
         """Otro modelo u otro esfuerzo: vale desde una conversacion nueva."""
         if modelo:
-            if modelo not in nube.PRECIOS:
+            if modelo not in nube.PRECIOS and modelo != nube.AUTO:
                 raise Fallo("Ese modelo no esta en la lista de ALPHA.", "MODELO_NO", 400)
-            self.modelo = modelo
+            self.elegido = modelo
+            self._reparte()
         if esfuerzo:
             if esfuerzo not in ("low", "medium", "high"):
                 raise Fallo("Ese esfuerzo no existe.", "ESFUERZO_NO", 400)
             self.esfuerzo = esfuerzo
-        lugar.ajusta(modelo=self.modelo, esfuerzo=self.esfuerzo)
+        lugar.ajusta(modelo=self.elegido, esfuerzo=self.esfuerzo)
         with self.cerrojo:
             self.nueva()
 
@@ -245,6 +267,7 @@ class Agente:
         else:
             self.mensajes.append({"role": "user", "content": [bloque]})
         hechos, usd, respuesta = [], 0.0, ""
+        self.de_mas = 0.0
         try:
             for _paso in range(self.pasos):
                 final = self._pide(lambda trozo: emite({"t": "texto", "d": trozo}))
@@ -295,7 +318,8 @@ class Agente:
         self.rastro.append(("Persona", dicho[:300]))
         if respuesta:
             self.rastro.append(("ALPHA", respuesta[:300]))
-        return {"usd": round(usd, 5), "mes": mes["usd"],
+        # Lo que costo pensar a fondo ya esta sumado al mes; aqui se suma a lo que costo el turno.
+        return {"usd": round(usd + self.de_mas, 5), "mes": mes["usd"],
                 "segundos": round(time.monotonic() - empezo, 1), "dijo": respuesta}
 
     # ───── Las herramientas ───────────────────────────────────────────────

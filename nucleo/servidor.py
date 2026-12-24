@@ -210,8 +210,12 @@ class Alpha:
     def estado(self) -> dict:
         agente = self.agente()
         out = {"version": VERSION, "clave": nube.hay_clave(), "paquete": nube.paquete_listo(),
-               "modelo": agente.modelo, "esfuerzo": agente.esfuerzo,
-               "modelos": [{"id": m, "nombre": nube.NOMBRES[m]} for m in nube.PRECIOS],
+               "modelo": agente.elegido, "esfuerzo": agente.esfuerzo,
+               "modelos": [{"id": nube.AUTO, "nombre": "Auto"}]
+                          + [{"id": m, "nombre": nube.NOMBRES[m]} for m in nube.PRECIOS],
+               # Con que piensa de verdad: quien lleva la conversacion y a quien se le consulta lo dificil.
+               "cerebros": {"charla": nube.NOMBRES.get(agente.modelo, agente.modelo),
+                            "fondo": nube.NOMBRES.get(agente.fondo, agente.fondo)},
                "gasto": nube.gasto(), "tecla": tecla.estado(),
                "internet": agente.internet, "ocupada": agente.cerrojo.locked(),
                "conectores": conectores.ACTIVOS.estado(),

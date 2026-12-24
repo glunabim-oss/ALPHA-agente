@@ -248,7 +248,8 @@ class PulsoTests(Caso):
         estado = json.loads(self.pide("/api/estado")[2])
         self.assertFalse(estado["clave"])
         self.assertEqual(estado["modelo"], "claude-opus-5-6")
-        self.assertEqual([m["id"] for m in estado["modelos"]], list(nube.PRECIOS))
+        self.assertEqual([m["id"] for m in estado["modelos"]], ["auto"] + list(nube.PRECIOS))
+        self.assertEqual(estado["cerebros"], {"charla": "Opus", "fondo": "Opus"})
         self.assertEqual(estado["voz"]["instalada"], True)
 
     def test_changing_the_model_starts_a_new_conversation_and_is_kept(self):
@@ -262,6 +263,17 @@ class PulsoTests(Caso):
         self.assertEqual(len(self.red.pedidos[1]["messages"]), 1)
         self.assertEqual(agente.Agente(cliente=self.red.cliente()).modelo, "claude-sonnet-5-6")
         self.assertEqual(self.pide("/api/modelo", {"modelo": "gpt-inventado"})[0], 400)
+
+    def test_auto_is_a_choice_like_any_other_and_says_which_two_it_uses(self):
+        self.abre(respuesta([{"type": "text", "text": "Hola."}]))
+        codigo, _, crudo = self.pide("/api/modelo", {"modelo": "auto"})
+        estado = json.loads(crudo)
+        self.assertEqual((codigo, estado["modelo"]), (200, "auto"))
+        self.assertEqual(estado["cerebros"], {"charla": "Haiku", "fondo": "Opus"})
+        self.turno(dato={"texto": "hola"})
+        self.assertEqual(self.red.pedidos[0]["model"], "claude-haiku-5-5")
+        self.assertIn("pensar_a_fondo", [t["name"] for t in self.red.pedidos[0]["tools"]])
+        self.assertEqual(lugar.ajustes()["modelo"], "auto", "se recuerda la próxima vez")
 
     def test_closing_is_asked_through_the_door(self):
         self.abre()

@@ -77,8 +77,30 @@ def _obrero(principal):
     de_fuera = (lambda: tuple(h for h in principal.extra() if not h.permiso)) if principal.extra else None
     return cerebro.Agente(cliente=principal._cliente,
                           catalogo=tuple(h for h in principal.base if h.nombre in PUEDE),
-                          modelo=principal.modelo, esfuerzo=principal.esfuerzo,
+                          modelo=principal.fondo, esfuerzo=principal.esfuerzo,
                           internet=principal.internet, extra=de_fuera, pasos=PASOS)
+
+
+FONDO = ("[CONSULTA. Eres la parte de ALPHA que piensa despacio. La parte rápida, que es la que habla con "
+         "la persona, te pregunta esto para contestarle bien. Piénsalo con cuidado y contesta con lo "
+         "esencial —el resultado, los datos de partida y el criterio— en pocas frases y sin listas, "
+         "porque se dirá en voz alta. Si falta un dato para contestar, di cuál.]\n")
+
+
+def piensa(pregunta: str) -> str:
+    """Una consulta a la parte capaz, dentro del turno: quien pregunta espera la respuesta."""
+    pregunta = str(pregunta or "").strip()[:LARGO]
+    if len(pregunta) < 5:
+        raise Fallo("La consulta no pregunta nada.", "FONDO_VACIO", 400)
+    principal = _PRINCIPAL[0]() if _PRINCIPAL[0] else None
+    if principal is None or not (principal._cliente or nube.hay_clave()):
+        raise Fallo("Ahora no puedo pensarlo a fondo: hace falta la clave de Claude.", "FONDO_NO", 503)
+    from . import agente as cerebro
+    otro = cerebro.Agente(cliente=principal._cliente, catalogo=(), modelo=principal.fondo,
+                          esfuerzo="medium", internet=principal.internet)
+    fin = otro.turno(FONDO + pregunta, lambda _ev: None)
+    principal.de_mas += float(fin.get("usd") or 0.0)
+    return str(fin.get("dijo") or "").strip() or "No he sacado nada en claro."
 
 
 def _corre(e: Encargo, obrero) -> None:

@@ -125,7 +125,7 @@ class CatalogoTests(unittest.TestCase):
                           "escribir_archivo", "recordar", "olvidar", "avisar", "avisos_puestos",
                           "quitar_aviso", "ejecutar", "habilidad", "guardar_habilidad",
                           "borrar_habilidad", "cambiar_caracter", "tiempo_que_hace", "encargar",
-                          "encargos"])
+                          "encargos", "pensar_a_fondo"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 

@@ -16,6 +16,7 @@ from tests.apoyo import Red, casa_de_prueba, respuesta
 
 U = lambda n, nombre, datos: {"type": "tool_use", "id": f"toolu_{n}", "name": nombre, "input": datos}   # noqa: E731
 T = lambda texto: {"type": "text", "text": texto}                                                         # noqa: E731
+ENCARGA = tuple(h for h in herramientas.CATALOGO if h.nombre in ("encargar", "encargos"))
 PIDE = {"encargo": "Resume los informes de la carpeta Documentos y déjalo en un archivo.", "titulo": "Resumir informes"}
 
 
@@ -87,7 +88,7 @@ class HacerTests(Caso):
             manos = self.monta(respuesta([U(1, "buscar_archivos", {})], "tool_use"),      # el encargo
                                respuesta([T("Claro, dime.")]),                             # la conversación
                                respuesta([T("Encontré tres archivos.")]),                  # el encargo, al acabar
-                               catalogo=(lento,) + herramientas.CATALOGO[-2:])
+                               catalogo=(lento,) + ENCARGA)
             self.assertIn("en marcha", herramientas.por_nombre()["encargar"].hace(PIDE))
             self.assertTrue(entro.wait(3))
             en_marcha = encargos.vistos()[0]
@@ -109,7 +110,7 @@ class HacerTests(Caso):
             return "ok"
         lento = herramientas.Herramienta("buscar_archivos", "Busca.", {}, lenta, lambda a: "buscar archivos · informe")
         with mock.patch.object(encargos, "PUEDE", ("buscar_archivos",)):
-            manos = self.monta(respuesta([U(1, "buscar_archivos", {})], "tool_use"), catalogo=(lento,) + herramientas.CATALOGO[-2:])
+            manos = self.monta(respuesta([U(1, "buscar_archivos", {})], "tool_use"), catalogo=(lento,) + ENCARGA)
             manos["encargar"].hace(PIDE)
             self.assertTrue(entro.wait(3))
             self.assertIn("Parando el encargo 1", manos["encargos"].hace({"accion": "parar"}))
@@ -184,7 +185,7 @@ class LimitesTests(Caso):
         with mock.patch.object(encargos, "PUEDE", ("buscar_archivos",)):
             manos = self.monta(*[respuesta([U(n, "buscar_archivos", {})], "tool_use") for n in (1, 2)],
                                respuesta([T("Uno.")]), respuesta([T("Dos.")]), respuesta([T("Tres.")]),
-                               catalogo=(lento,) + herramientas.CATALOGO[-2:])
+                               catalogo=(lento,) + ENCARGA)
             manos = herramientas.por_nombre()
             manos["encargar"].hace(PIDE)
             manos["encargar"].hace({**PIDE, "titulo": "Otro"})
@@ -213,7 +214,7 @@ class LimitesTests(Caso):
         lento = herramientas.Herramienta("buscar_archivos", "Busca.", {}, lambda a: suelta.wait(5) and "ok",
                                          lambda a: "buscar")
         with mock.patch.object(encargos, "PUEDE", ("buscar_archivos",)):
-            manos = self.monta(respuesta([U(1, "buscar_archivos", {})], "tool_use"), catalogo=(lento,) + herramientas.CATALOGO[-2:])
+            manos = self.monta(respuesta([U(1, "buscar_archivos", {})], "tool_use"), catalogo=(lento,) + ENCARGA)
             manos["encargar"].hace(PIDE)
             encargos.cierra()
             suelta.set()
