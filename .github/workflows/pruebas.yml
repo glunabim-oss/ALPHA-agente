@@ -50,3 +50,74 @@ jobs:
           export LOCALAPPDATA="$RUNNER_TEMP/alpha-comprobar"
           python -E -s -B -m nucleo.comprobar || true
           test -f "$LOCALAPPDATA/GELA/ALPHA/agente/comprobacion.json"
+
+  # Lo que le pasa a quien baja el ZIP en un PC cualquiera: sin Python, sin
+  # tarjeta grafica y sin nada de ALPHA. Los Windows de GitHub no tienen grafica.
+  pc-limpio:
+    name: Un Windows sin nada instalado
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Una casa vacia, y sin usar el Python que trae esta maquina
+        shell: pwsh
+        run: |
+          $casa = Join-Path $env:RUNNER_TEMP 'casa nueva'      # con un espacio, como «C:\Users\Ana Maria»
+          New-Item -ItemType Directory -Force -Path $casa | Out-Null
+          "LOCALAPPDATA=$casa" >> $env:GITHUB_ENV
+          "ALPHA_PYTHON_PROPIO=1" >> $env:GITHUB_ENV
+          "ALPHA_SIN_PREGUNTAS=1" >> $env:GITHUB_ENV
+      - name: INICIAR_ALPHA.cmd se trae Python, se prepara y abre la ventana
+        shell: pwsh
+        run: |
+          New-Item -ItemType File -Force -Path nada.txt | Out-Null
+          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c', 'INICIAR_ALPHA.cmd' -PassThru `
+            -RedirectStandardInput nada.txt -RedirectStandardOutput salida.txt -RedirectStandardError errores.txt
+          $abierta = $false
+          foreach ($i in 1..150) {
+            Start-Sleep -Seconds 2
+            if (Select-String -Path salida.txt -Pattern 'esta abierta y responde' -Quiet) { $abierta = $true; break }
+            if ($p.HasExited) { break }
+          }
+          Get-Content salida.txt, errores.txt
+          if (-not $abierta) { throw 'ALPHA no ha llegado a abrir su ventana.' }
+          Start-Sleep -Seconds 10
+          if ($p.HasExited) { throw 'ALPHA se ha cerrado sola.' }
+          $motor = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object { $_.CommandLine -match 'alpha\.py' }
+          $motor | ForEach-Object { "corre con: " + $_.ExecutablePath }
+          if (-not ($motor.ExecutablePath -like "*GELA\ALPHA\python312\python.exe")) { throw 'No corre con su propio Python.' }
+          if (Select-String -Path salida.txt, errores.txt -Pattern 'Traceback' -Quiet) { throw 'Hay un error en la salida.' }
+          taskkill /F /T /PID $p.Id | Out-Null
+          Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '--app=http://127\.0\.0\.1' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          exit 0
+      - name: La segunda vez no descarga nada, y un Python estropeado se repone solo
+        shell: cmd
+        run: |
+          call instalar\python.cmd > segunda.txt 2>&1
+          if errorlevel 1 exit /b 1
+          findstr /C:"se trae su propio Python" segunda.txt && exit /b 1
+          del "%LOCALAPPDATA%\GELA\ALPHA\python312\python312.dll"
+          call instalar\python.cmd
+          if errorlevel 1 exit /b 1
+          "%ALPHAPY%" -I -c "import sys; print('repuesto:', sys.version.split()[0])"
+          if errorlevel 1 exit /b 1
+      - name: ACTIVAR_AUDIO.cmd instala el oido sin tarjeta grafica
+        shell: cmd
+        run: |
+          call ACTIVAR_AUDIO.cmd < nul
+          if errorlevel 1 exit /b 1
+      - name: Y oye de verdad, con el procesador
+        shell: cmd
+        run: |
+          call instalar\python.cmd
+          if errorlevel 1 exit /b 1
+          "%ALPHAPY%" -E -s -B -m tests.pc_limpio
+          if errorlevel 1 exit /b 1
+      - name: La comprobacion entera, tal como la veria quien la lanza
+        shell: cmd
+        run: |
+          call instalar\python.cmd
+          "%ALPHAPY%" -E -s -B -m nucleo.comprobar
+          exit /b 0
+

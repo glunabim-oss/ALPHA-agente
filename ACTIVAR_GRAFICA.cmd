@@ -2,6 +2,13 @@
 setlocal
 title ALPHA - Whisper en la grafica
 cd /d "%~dp0"
+where nvidia-smi >nul 2>&1
+if not errorlevel 1 goto hay_grafica
+echo Este PC no tiene tarjeta grafica NVIDIA: esto no le sirve.
+echo El oido de ALPHA ya funciona con el procesador.
+pause
+exit /b 0
+:hay_grafica
 echo Opcional. Hoy Whisper transcribe en el procesador: unos 3 segundos por frase.
 echo En una NVIDIA puede ir bastante mas rapido, pero hacen falta las bibliotecas
 echo de CUDA, que ocupan cerca de 1 GB y se descargan ahora.

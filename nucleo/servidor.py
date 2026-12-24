@@ -9,6 +9,7 @@ servidor en una peticion de pagina—, y solo sirve los archivos de una lista.
 """
 from __future__ import annotations
 
+import shutil
 import json
 import queue
 import secrets
@@ -56,7 +57,13 @@ class Sentidos:
         from sentidos import voice
         bajados = voice.ears_here()
         quiere = lugar.ajustes().get("oido")
-        for cual in ([quiere] if quiere in bajados else []) + [o for o in OIDOS if o in bajados]:
+        orden = OIDOS
+        donde = voice.chosen_device()
+        if donde == "cpu" or (donde is None and not shutil.which("nvidia-smi")):
+            # Sin grafica, el mediano tarda varios segundos por frase y el grande
+            # mucho mas: para conversar vale el pequeno. Salvo que tu pidas otro.
+            orden = tuple(reversed(OIDOS))
+        for cual in ([quiere] if quiere in bajados else []) + [o for o in orden if o in bajados]:
             try:
                 voice.ear_size(cual)
                 return

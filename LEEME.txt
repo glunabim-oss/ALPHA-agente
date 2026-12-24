@@ -6,17 +6,30 @@ Un asistente que vive en tu PC: le hablas, te contesta en voz alta y hace cosas.
 PARA EMPEZAR
 ------------
 1. Extrae el ZIP entero en una carpeta nueva.
-2. Abre INICIAR_ALPHA.cmd. La primera vez instala una cosa pequeña (necesita internet).
+2. Abre INICIAR_ALPHA.cmd. La primera vez se prepara sola (necesita internet).
+   No hay que instalar nada antes: si el PC no tiene Python 3.12, ALPHA se
+   trae el suyo (15 MB) a su carpeta, sin tocar Windows ni pedir permisos.
 3. La pantalla te pide tu clave de Claude. Se consigue en platform.claude.com,
    en "API keys". Pégala una vez: se guarda solo en este PC.
 4. Pulsa el micrófono, o Ctrl + Alt + Espacio desde cualquier programa, y habla.
    También puedes escribirle.
 
-Si ya tenías instalados el oído y la voz natural de la ALPHA anterior, siguen
-valiendo: no hay que instalarlos otra vez. Si no:
+Con eso ya puedes escribirle y te contesta con la voz de Windows. Para hablarle:
    ACTIVAR_AUDIO.cmd          el oído (para que te entienda al hablar)
-   ACTIVAR_VOZ_NATURAL.cmd    la voz natural (unos 9 GB; sin ella habla con la voz de Windows)
+Y solo si el PC tiene tarjeta gráfica NVIDIA:
+   ACTIVAR_VOZ_NATURAL.cmd    la voz natural (unos 9 GB)
    ACTIVAR_GRAFICA.cmd        para que el oído use la tarjeta gráfica
+Si ya los tenías instalados de la ALPHA anterior, siguen valiendo.
+
+EN QUÉ PC FUNCIONA
+------------------
+En cualquier Windows 10 u 11 de 64 bits con Edge o Chrome e internet.
+- Sin tarjeta gráfica NVIDIA funciona entera: el oído usa el procesador (con
+  el modelo pequeño, que entiende algo peor) y habla con la voz de Windows.
+  La voz natural no merece la pena ahí: tarda unos 15 segundos por frase.
+- Con tarjeta NVIDIA de 8 GB o más: oído mediano y voz natural, rápidos.
+- La clave de Claude se pega en cada PC: no viaja en el ZIP.
+- Para quitarla de un PC, borra la carpeta del ZIP y %LOCALAPPDATA%\GELA.
 
 SI ALGO NO FUNCIONA
 -------------------

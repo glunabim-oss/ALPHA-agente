@@ -309,7 +309,9 @@ class OidoDeVerdadTests(unittest.TestCase):
         self.elegidos, self.pedidos = [], []
         self.bajados = ["small", "medium"]
         self.respuestas = {}
+        self.donde = "cuda"
         for nombre, falso in (("ears_here", lambda: list(self.bajados)),
+                              ("chosen_device", lambda: self.donde),
                               ("ear_size", lambda cual=None: self.elegidos.append(cual) or cual),
                               ("transcribe", self._transcribe)):
             parche = mock.patch.object(voice, nombre, falso)
@@ -330,6 +332,27 @@ class OidoDeVerdadTests(unittest.TestCase):
         self.bajados = ["small", "medium", "large-v3"]
         servidor.Sentidos().oye(b"x")
         self.assertEqual(self.elegidos, ["large-v3"])
+
+    def test_without_a_graphics_card_it_takes_the_small_one(self):
+        # En el procesador el mediano tarda segundos por frase: no sirve para conversar.
+        self.donde = "cpu"
+        servidor.Sentidos().oye(b"x")
+        self.assertEqual(self.elegidos, ["small"])
+
+    def test_before_the_first_try_it_goes_by_whether_there_is_an_nvidia_card(self):
+        self.donde = None
+        with mock.patch.object(servidor.shutil, "which", lambda programa: None):
+            servidor.Sentidos().oye(b"x")
+        with mock.patch.object(servidor.shutil, "which", lambda programa: "C:/nvidia-smi.exe"):
+            servidor.Sentidos().oye(b"x")
+        self.assertEqual(self.elegidos, ["small", "medium"])
+
+    def test_without_a_card_your_own_choice_still_wins(self):
+        from nucleo import lugar
+        self.donde = "cpu"
+        lugar.ajusta(oido="medium")
+        servidor.Sentidos().oye(b"x")
+        self.assertEqual(self.elegidos, ["medium"])
 
     def test_it_chooses_once_and_respects_a_saved_choice(self):
         from nucleo import lugar

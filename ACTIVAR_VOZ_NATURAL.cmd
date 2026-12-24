@@ -12,6 +12,15 @@ echo   Sin esto ALPHA habla con la voz de Windows, que suena a robot.
 echo.
 echo   La voz corre en tu PC. No sale nada a internet al hablar.
 echo.
+where nvidia-smi >nul 2>&1
+if not errorlevel 1 goto con_grafica
+echo   AVISO: este PC no tiene tarjeta grafica NVIDIA. La voz natural
+echo   funcionaria con el procesador y tarda unos 15 segundos por frase:
+echo   no sirve para conversar. Mejor quedate con la voz de Windows.
+echo.
+choice /C SN /M "Instalarla de todas formas"
+if errorlevel 2 exit /b 0
+:con_grafica
 pause
 echo.
 

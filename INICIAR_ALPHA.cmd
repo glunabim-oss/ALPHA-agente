@@ -16,7 +16,7 @@ echo Falta alpha.py. Extrae el ZIP completo y abre este archivo desde la carpeta
 pause
 exit /b 1
 :sinpython
-echo ALPHA necesita Python. Instalalo y vuelve a abrir este archivo.
+echo ALPHA no ha podido arrancar. Lo de arriba dice por que.
 pause
 exit /b 1
 :sinpaquete

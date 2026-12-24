@@ -2,7 +2,7 @@
 
 Un asistente personal para Windows: le hablas, te contesta en voz alta y actúa en tu PC.
 
-Para usarla, descarga el ZIP y sigue `LEEME.txt`.
+Para usarla, descarga el ZIP, extráelo y abre `INICIAR_ALPHA.cmd`. No hay que instalar nada antes: funciona en cualquier Windows 10 u 11 de 64 bits, con o sin tarjeta gráfica. Los detalles están en `LEEME.txt`.
 
 ## Cómo está hecha
 
@@ -11,11 +11,13 @@ Para usarla, descarga el ZIP y sigue `LEEME.txt`.
 - **Internet** es la búsqueda web de la propia API.
 - **El oído y la voz** corren en tu PC (`sentidos/`): faster-whisper y Chatterbox. La respuesta se dice frase a frase mientras el modelo todavía escribe.
 - **La pantalla** es una página servida en local (`ui/`), abierta como ventana de aplicación.
+- **Su carácter** es un archivo de texto del usuario; **sus habilidades** son carpetas con un `SKILL.md` (el formato de las Agent Skills); **sus conectores** son servidores MCP declarados en `mcp.json` (`nucleo/personalidad.py`, `habilidades.py`, `conectores.py`).
+- **No pide nada instalado**: si no hay Python 3.12, `instalar/python.cmd` descarga el paquete oficial, comprueba su huella y lo deja en la carpeta de ALPHA.
 
 ## Pruebas
 
 ```bash
-python -m pip install anthropic
+python -m pip install anthropic "mcp>=2,<3"
 ```
 
 ```bash
@@ -26,4 +28,4 @@ python -E -s -B -m unittest discover -s tests -t .
 node --test tests/*.test.js
 ```
 
-Las pruebas del agente llaman al paquete real de Claude con la red sustituida, así que comprueban la petición tal como sale. Lo que solo se puede probar en un PC con Windows, una clave y una tarjeta gráfica lo prueba `COMPROBAR.cmd`.
+Las pruebas del agente llaman al paquete real de Claude con la red sustituida, así que comprueban la petición tal como sale. En cada subida, GitHub las pasa en Windows y en Linux, y además hace en un Windows vacío lo que haría quien baja el ZIP: abrir `INICIAR_ALPHA.cmd` sin Python instalado, instalar el oído sin tarjeta gráfica y transcribir con él audio de verdad. Lo que necesita una clave de Claude o una tarjeta gráfica lo prueba `COMPROBAR.cmd` en el PC de cada uno.

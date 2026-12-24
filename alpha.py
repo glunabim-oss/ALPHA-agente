@@ -46,8 +46,12 @@ def main() -> int:
     else:
         print("Esta ventana negra puede quedarse minimizada. Para cerrar ALPHA, usa «cerrar».")
         ventana.minimiza_consola()
+    vista = False
     try:
         while not alpha.salir.wait(timeout=2):
+            if alpha.pulso and not vista:
+                vista = True
+                print("La ventana de ALPHA esta abierta y responde.", flush=True)
             # La ventana da señales cada segundo y medio. Si deja de darlas, se cerro.
             if alpha.pulso and time.monotonic() - alpha.pulso > SIN_VENTANA:
                 break

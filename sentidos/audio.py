@@ -32,17 +32,55 @@ def mark(stage, detail=""):
 
 
 def samples(data, np):
-    """Evitar el decodificador multimedia para WAV PCM de 16 kHz, incluso en Reuniones."""
+    """El audio como lo quiere Whisper: mono, 16 kHz, de -1 a 1.
+
+    Un WAV de 16 bits se lee aqui mismo, tenga los canales y el ritmo que tenga:
+    es lo que manda la ventana, y asi no depende de ninguna biblioteca. Lo demas
+    (webm, mp3...) pasa por el decodificador.
+    """
     if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
         try:
             with wave.open(io.BytesIO(data), "rb") as wav:
-                if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) == (1, 2, 16000):
-                    pcm = wav.readframes(wav.getnframes())
-                    return np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
+                canales, ancho, ritmo = wav.getnchannels(), wav.getsampwidth(), wav.getframerate()
+                if ancho == 2 and canales >= 1 and ritmo >= 8000:
+                    pcm = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2")
+                    return to_16k(pcm.astype(np.float32) / 32768.0, canales, ritmo, np)
         except (wave.Error, EOFError):
             pass
-    from faster_whisper.audio import decode_audio
-    return decode_audio(io.BytesIO(data), sampling_rate=16000)
+    return decode(data, np)
+
+
+def to_16k(pcm, canales, ritmo, np):
+    """Mezcla los canales y lleva el ritmo a 16 kHz."""
+    if canales > 1:
+        pcm = pcm[: len(pcm) - len(pcm) % canales].reshape(-1, canales).mean(axis=1)
+    if ritmo == 16000 or not len(pcm):
+        return pcm.astype(np.float32)
+    if ritmo % 16000 == 0:
+        # 32, 48 kHz: promediar cada grupo quita lo agudo que sobra antes de quedarse con uno.
+        paso = ritmo // 16000
+        return pcm[: len(pcm) - len(pcm) % paso].reshape(-1, paso).mean(axis=1).astype(np.float32)
+    largo = int(len(pcm) * 16000 / ritmo)
+    donde = np.linspace(0, len(pcm) - 1, largo)
+    return np.interp(donde, np.arange(len(pcm)), pcm).astype(np.float32)
+
+
+def decode(data, np):
+    """Cualquier otro audio, con PyAV.
+
+    No se usa el decodificador de faster-whisper: la 1.2.1 llama a PyAV con un
+    argumento que las versiones nuevas de PyAV ya no aceptan, y fallaba siempre.
+    """
+    import av
+    trozos = []
+    with av.open(io.BytesIO(data), mode="r") as contenedor:
+        ajusta = av.AudioResampler(format="s16", layout="mono", rate=16000)
+        for cuadro in contenedor.decode(audio=0):
+            trozos += [hecho.to_ndarray().reshape(-1) for hecho in ajusta.resample(cuadro)]
+        trozos += [hecho.to_ndarray().reshape(-1) for hecho in ajusta.resample(None)]
+    if not trozos:
+        return np.zeros(0, dtype=np.float32)
+    return np.concatenate(trozos).astype(np.float32) / 32768.0
 
 
 def open_cuda_libraries():

@@ -11,6 +11,7 @@ UI = RAIZ / "ui"
 
 class LanzadoresTests(unittest.TestCase):
     CMD = sorted(RAIZ.glob("*.cmd")) + sorted((RAIZ / "instalar").glob("*.cmd"))
+    PS1 = sorted((RAIZ / "instalar").glob("*.ps1"))
 
     def test_there_are_launchers(self):
         nombres = {p.name for p in self.CMD}
@@ -19,7 +20,9 @@ class LanzadoresTests(unittest.TestCase):
 
     def test_they_are_plain_ascii_with_windows_line_endings(self):
         # cmd.exe lee con la página de códigos del PC: una tilde o un LF suelto lo rompen.
-        for ruta in self.CMD:
+        # PowerShell 5 lee un .ps1 sin marca como ANSI: lo mismo vale para ellos.
+        self.assertTrue(self.PS1)
+        for ruta in self.CMD + self.PS1:
             crudo = ruta.read_bytes()
             self.assertTrue(all(b < 128 for b in crudo), ruta.name + " tiene letras fuera de ASCII")
             self.assertEqual(crudo.count(b"\r\n"), crudo.count(b"\n"), ruta.name + " tiene LF sueltos")
@@ -38,7 +41,7 @@ class LanzadoresTests(unittest.TestCase):
     def test_everything_they_name_exists(self):
         for ruta in self.CMD:
             texto = ruta.read_text(encoding="ascii")
-            for citado in set(re.findall(r'(?:sentidos|instalar|nucleo)\\[\w.-]+\.(?:py|cmd|wav)', texto)):
+            for citado in set(re.findall(r'(?:sentidos|instalar|nucleo)\\[\w.-]+\.(?:py|cmd|wav|ps1)', texto)):
                 self.assertTrue((RAIZ / citado.replace("\\", "/")).is_file(), f"{ruta.name} nombra {citado}")
             for modulo in set(re.findall(r"-m (nucleo\.\w+)", texto)):
                 self.assertTrue((RAIZ / (modulo.replace(".", "/") + ".py")).is_file(),

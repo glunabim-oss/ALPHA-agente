@@ -21,6 +21,6 @@ echo.
 pause
 exit /b 0
 :sinpython
-echo ALPHA necesita Python. Instalalo y vuelve a abrir este archivo.
+echo No se ha podido preparar Python. Lo de arriba dice por que.
 pause
 exit /b 1
