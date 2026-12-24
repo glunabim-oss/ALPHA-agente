@@ -1,0 +1,415 @@
+'use strict';
+/* El puente entre la pantalla y el agente.
+
+   La cara (cara.js) solo dibuja y el oído (oido.js) solo escucha. Aquí se
+   juntan con el servidor: se manda lo que dices, se va leyendo lo que pasa
+   línea a línea, y se enseña y se dice según llega.
+
+   Tres reglas:
+   · Lo que ALPHA hace se ve, y lo que sale de tu PC se marca.
+   · Un fallo se dice con su motivo. Quedarse muda es peor que fallar.
+   · Lo que no se deshace no se hace sin que tú pulses. */
+const $=id=>document.getElementById(id);
+const llave=location.hash.slice(1)||sessionStorage.getItem('alpha-llave')||'';
+sessionStorage.setItem('alpha-llave',llave);
+history.replaceState(null,'','/');
+
+const PULSO=1500, SILENCIOS=6;
+let estado=null, viva=false, ocupada=false, cerrada=false, etapa='reposo';
+let parrafo=null, dichoTodo='', sinVoz=false, callada=false;
+let pista=Promise.resolve(), sonando=null, salida=null, avisoReloj=null;
+
+// ───── Hablar con el servidor ─────────────────────
+async function pide(ruta,cuerpo={},audio=false){
+  let r;
+  try{
+    r=await fetch('/api/'+ruta,{method:'POST',
+      headers:{'X-Alpha':llave,'Content-Type':audio?'audio/wav':'application/json'},
+      body:audio?cuerpo:JSON.stringify(cuerpo)});
+  }catch(e){throw Error('ALPHA no contesta. Si la cerraste, vuelve a abrir INICIAR_ALPHA.cmd.')}
+  if(!r.ok){
+    let d={};
+    try{d=await r.json()}catch(e){}
+    const mal=Error((d.error||'No se ha podido.')+(d.codigo?' ['+d.codigo+']':''));
+    mal.codigo=d.codigo||'';
+    throw mal;
+  }
+  return r;
+}
+const dame=async(ruta,cuerpo)=>(await pide(ruta,cuerpo)).json();
+
+// Un turno llega a líneas: cada una es algo que acaba de pasar.
+async function fluye(ruta,cuerpo,audio){
+  const r=await pide(ruta,cuerpo,audio);
+  const lector=r.body.getReader(), letras=new TextDecoder();
+  let resto='';
+  for(;;){
+    const {done,value}=await lector.read();
+    if(done)break;
+    resto+=letras.decode(value,{stream:true});
+    let corte;
+    while((corte=resto.indexOf('\n'))>=0){
+      const linea=resto.slice(0,corte).trim();
+      resto=resto.slice(corte+1);
+      if(linea)pasa(JSON.parse(linea));
+    }
+  }
+}
+
+// ───── Lo que se ve ─────────────────────
+const CARA={escuchando:'oye',entendiendo:'piensa',pensando:'piensa',respondiendo:'habla',reposo:'espera'};
+function enReposo(){
+  if(cerrada)return 'cerrada';
+  const tecla=estado&&estado.tecla&&estado.tecla.puesta?' · '+estado.tecla.dicha:'';
+  return 'en espera'+tecla;
+}
+function pon(nombre){
+  etapa=nombre;
+  AlphaCara.estado(CARA[nombre]||'espera');
+  if(nombre!=='escuchando'&&nombre!=='respondiendo')AlphaCara.voz(nombre==='reposo'?0:.14);
+  $('estado').textContent=nombre==='reposo'?enReposo():nombre;
+  $('estado').classList.toggle('vivo',nombre!=='reposo');
+  $('mic').classList.toggle('oyendo',viva);
+  document.body.classList.toggle('suena',nombre==='respondiendo');
+  lecturas();
+}
+function di(texto,clase='dice'){
+  document.body.classList.add('hablando');
+  const p=document.createElement('p');
+  p.className=clase;
+  p.textContent=texto;
+  const hilo=$('hablado');
+  hilo.append(p);
+  while(hilo.childElementCount>80)hilo.firstElementChild.remove();
+  hilo.scrollTop=hilo.scrollHeight;
+  return p;
+}
+function aviso(msg='',fijo=false){
+  clearTimeout(avisoReloj);
+  $('aviso').hidden=!msg;
+  $('aviso').textContent=msg;
+  if(msg&&!fijo)avisoReloj=setTimeout(()=>aviso(),12000);
+}
+const fallo=e=>aviso((e&&e.message)||String(e),true);
+function lecturas(){
+  if(!estado)return;
+  const nombre=(estado.modelos.find(m=>m.id===estado.modelo)||{}).nombre||estado.modelo;
+  AlphaCara.lecturas([
+    {t:'cerebro',v:nombre},
+    {t:'oído',v:viva?'abierto':'cerrado'},
+    {t:'voz',v:estado.voz.instalada?'natural':'sistema'},
+    {t:'internet',v:estado.internet?'sí':'no'},
+  ]);
+}
+function pintaEstado(){
+  const lista=$('modelo');
+  if(!lista.childElementCount)for(const m of estado.modelos){
+    const o=document.createElement('option');
+    o.value=m.id;o.textContent=m.nombre;
+    lista.append(o);
+  }
+  lista.value=estado.modelo;
+  gasto(estado.gasto.usd);
+  $('pie').textContent='tu voz no sale de este PC · a Claude va el texto, y lo marcado con ↗';
+  pideLlave();
+  // Lo que impide funcionar se dice al abrir, no al primer intento.
+  if(!estado.paquete)aviso('Falta el paquete de Claude. Cierra ALPHA y abre INICIAR_ALPHA.cmd con internet: lo instala solo.',true);
+  else if(!estado.oido.listo)aviso('El oído no está instalado: puedes escribirme, pero no oírme. Ejecuta ACTIVAR_AUDIO.cmd.');
+  else if(!estado.voz.instalada)aviso('La voz natural no está instalada: hablo con la voz de Windows. Ejecuta ACTIVAR_VOZ_NATURAL.cmd.');
+  lecturas();
+}
+const gasto=usd=>{$('gasto').textContent=(usd||0).toFixed(2).replace('.',',')+' $ este mes'};
+
+// ───── La clave ─────────────────────
+function pideLlave(){
+  const vieja=$('llave');
+  if(estado.clave){if(vieja)vieja.remove();return}
+  if(vieja)return;
+  const caja=document.createElement('form');
+  caja.className='llave';caja.id='llave';
+  const texto=document.createElement('p');
+  const fuerte=document.createElement('b');
+  fuerte.textContent='Falta tu clave de Claude.';
+  texto.append(fuerte,' Entra en platform.claude.com, abre «API keys», crea una y pégala aquí. '
+    +'Se guarda solo en este PC y no se vuelve a enseñar.');
+  const campo=document.createElement('input');
+  campo.type='password';campo.placeholder='sk-ant-…';campo.autocomplete='off';
+  campo.setAttribute('aria-label','Clave de Claude');
+  const boton=document.createElement('button');
+  boton.type='submit';boton.textContent='guardar';
+  caja.append(texto,campo,boton);
+  caja.onsubmit=async e=>{
+    e.preventDefault();
+    boton.disabled=true;
+    try{
+      estado=await dame('clave',{clave:campo.value});
+      campo.value='';
+      aviso();
+      pintaEstado();
+      di('Clave guardada. Ya puedes hablarme.','hace');
+    }catch(err){fallo(err)}
+    finally{boton.disabled=false}
+  };
+  $('hablado').append(caja);
+  document.body.classList.add('hablando');
+}
+
+// ───── La voz de ALPHA ─────────────────────
+function despierta(){
+  try{
+    if(!salida&&window.AudioContext)salida=new AudioContext();
+    if(salida&&salida.state==='suspended')salida.resume().catch(()=>{});
+  }catch(e){salida=null}
+}
+// Cuánto suena lo que se reproduce, para mover la boca con la voz de verdad.
+function nivelDe(sonido){
+  try{
+    if(!salida||salida.state!=='running')return null;
+    const fuente=salida.createMediaElementSource(sonido), oido=salida.createAnalyser();
+    oido.fftSize=512;
+    fuente.connect(oido);oido.connect(salida.destination);
+    const datos=new Float32Array(oido.fftSize);
+    return ()=>{
+      oido.getFloatTimeDomainData(datos);
+      let s=0;
+      for(const x of datos)s+=x*x;
+      return Math.min(1,Math.sqrt(s/datos.length)*4.5);
+    };
+  }catch(e){return null}
+}
+const ritmo=()=>.2+Math.random()*.42;
+function suena(blob){
+  return new Promise(resuelve=>{
+    const url=URL.createObjectURL(blob), sonido=new Audio(url);
+    sonando=sonido;
+    pon('respondiendo');
+    const mide=nivelDe(sonido);
+    const late=setInterval(()=>AlphaCara.voz(mide?mide():ritmo()),mide?33:90);
+    let hecho=false;
+    const fin=()=>{
+      if(hecho)return;
+      hecho=true;
+      clearInterval(late);AlphaCara.voz(0);
+      URL.revokeObjectURL(url);
+      if(sonando===sonido)sonando=null;
+      resuelve();
+    };
+    sonido.onended=fin;sonido.onerror=fin;
+    // Callarla es pausar, y pausar no avisa del final: sin esto el turno se queda colgado.
+    sonido.onpause=()=>{if(callada)fin()};
+    sonido.play().catch(fin);
+  });
+}
+// Cada frase se pide en cuanto está lista y suena en su orden.
+function encola(traeBlob){
+  const blob=traeBlob().catch(()=>null);
+  pista=pista.then(async()=>{
+    if(callada)return;
+    const b=await blob;
+    if(b&&!callada)await suena(b);
+  });
+}
+function vozSistema(texto){
+  return new Promise(resuelve=>{
+    const voces=window.speechSynthesis?speechSynthesis.getVoices():[];
+    const voz=voces.find(v=>/^es/i.test(v.lang));
+    if(!voz){resuelve();return}
+    const u=new SpeechSynthesisUtterance(texto.slice(0,3000));
+    u.voice=voz;u.lang=voz.lang;
+    pon('respondiendo');
+    const late=setInterval(()=>AlphaCara.voz(ritmo()),90);
+    const rescate=setTimeout(fin,Math.min(90000,5000+120*texto.length));
+    let hecho=false;
+    function fin(){
+      if(hecho)return;
+      hecho=true;
+      clearTimeout(rescate);clearInterval(late);AlphaCara.voz(0);
+      resuelve();
+    }
+    u.onend=fin;u.onerror=fin;
+    speechSynthesis.speak(u);
+  });
+}
+function calla(){
+  callada=true;
+  if(window.speechSynthesis)speechSynthesis.cancel();
+  if(sonando){try{sonando.pause()}catch(e){}}
+  pide('calla').catch(()=>{});
+}
+
+// ───── Lo que va pasando en un turno ─────────────────────
+function pasa(ev){
+  switch(ev.t){
+    case 'oido': di(ev.d,'pides'); pon('pensando'); break;
+    case 'nada': break;                                   // no se oyó nada: se sigue escuchando
+    case 'texto':
+      if(!parrafo)parrafo=di('','dice');
+      parrafo.textContent+=ev.d;
+      dichoTodo+=ev.d;
+      $('hablado').scrollTop=$('hablado').scrollHeight;
+      break;
+    case 'sigue': parrafo=null; dichoTodo+=' '; break;
+    case 'accion': {
+      const linea=di(ev.ve+(ev.ok?'':' · '+(ev.dice||'falló')),'hace');
+      if(!ev.ok)linea.classList.add('falla');
+      if(ev.sale)linea.classList.add('sale');
+      parrafo=null;
+      break;
+    }
+    case 'permiso': permiso(ev); parrafo=null; break;
+    case 'nota': di(ev.d,'hace').classList.add('falla'); parrafo=null; break;
+    case 'voz': encola(async()=>(await pide('voz',{n:ev.n})).blob()); break;
+    case 'muda': sinVoz=true; break;
+    case 'fallo': aviso(ev.d+(ev.codigo?' ['+ev.codigo+']':''),true); break;
+    case 'fin': if(typeof ev.mes==='number')gasto(ev.mes); break;
+  }
+}
+function permiso(ev){
+  const caja=document.createElement('div');
+  caja.className='permiso';
+  const que=document.createElement('p');
+  que.textContent='ALPHA pide permiso · '+ev.ve;
+  const si=document.createElement('button'), no=document.createElement('button');
+  si.type=no.type='button';
+  si.textContent='hazlo';no.textContent='déjalo';
+  const partes=[que];
+  if(ev.detalle){
+    // La orden exacta, entera: lo que apruebas es lo que se ejecuta.
+    const orden=document.createElement('pre');
+    orden.textContent=ev.detalle;
+    partes.push(orden);
+  }
+  const decide=async quiere=>{
+    if(ocupada){aviso('Espera a que termine lo que estoy haciendo.');return}
+    si.disabled=no.disabled=true;
+    caja.remove();
+    await turno('permiso',{n:ev.n,si:quiere});
+  };
+  si.onclick=()=>decide(true);
+  no.onclick=()=>decide(false);
+  caja.append(...partes,si,no);
+  $('hablado').append(caja);
+  $('hablado').scrollTop=$('hablado').scrollHeight;
+}
+
+// Un turno entero: mandar, leer lo que pasa, y esperar a que acabe de hablar.
+async function turno(ruta,cuerpo,audio=false){
+  if(ocupada||cerrada)return;
+  ocupada=true;callada=false;sinVoz=false;parrafo=null;dichoTodo='';
+  despierta();
+  aviso();
+  pon(audio?'entendiendo':'pensando');
+  try{
+    await fluye(ruta,cuerpo,audio);
+    // Sin voz natural, se dice entero con la del sistema: muda nunca.
+    if(sinVoz&&dichoTodo.trim()&&!callada)await vozSistema(dichoTodo.trim());
+    await pista;
+  }catch(e){fallo(e)}
+  finally{
+    ocupada=false;
+    if(!viva)pon('reposo');
+  }
+}
+
+// ───── Conversar hablando ─────────────────────
+async function conversa(){
+  if(viva||cerrada)return;
+  despierta();
+  try{await AlphaOido.abre()}
+  catch(e){fallo(e);return}
+  viva=true;
+  let vacios=0;
+  try{
+    while(viva){
+      // Mientras contesta no escucha: si no, se oiría a sí misma.
+      if(ocupada){await new Promise(r=>setTimeout(r,120));continue}
+      pon('escuchando');
+      const clip=await AlphaOido.escucha(()=>viva&&!ocupada,AlphaCara.voz);
+      if(!viva)break;
+      if(!clip){
+        // Dos minutos sin oír nada: cuelga sola, para no dejar el micrófono abierto.
+        if(!ocupada&&++vacios>=SILENCIOS){di('micrófono cerrado por silencio','hace');break}
+        continue;
+      }
+      vacios=0;
+      await turno('turno',clip,true);
+    }
+  }catch(e){fallo(e)}
+  viva=false;
+  AlphaOido.suelta();
+  pon('reposo');
+}
+function cuelga(){
+  viva=false;
+  if(etapa==='respondiendo')calla();
+}
+$('mic').onclick=()=>{viva?cuelga():conversa()};
+// Tocar la cara mientras habla la hace callar.
+$('nucleo').onclick=()=>{if(etapa==='respondiendo')calla()};
+
+// ───── Conversar escribiendo ─────────────────────
+$('barra').onsubmit=async e=>{
+  e.preventDefault();
+  const q=$('dicho').value.trim();
+  if(!q||cerrada)return;
+  if(ocupada){aviso('Espera a que termine lo que estoy haciendo.');return}
+  $('dicho').value='';
+  di(q,'pides');
+  await turno('turno',{texto:q});
+};
+
+// ───── Cabecera ─────────────────────
+$('modelo').onchange=async()=>{
+  try{estado=await dame('modelo',{modelo:$('modelo').value});pintaEstado();
+      di('modelo cambiado · conversación nueva','hace')}
+  catch(e){fallo(e);if(estado)$('modelo').value=estado.modelo}
+};
+$('nueva').onclick=async()=>{
+  try{await dame('nueva');$('hablado').replaceChildren();document.body.classList.remove('hablando');pideLlave()}
+  catch(e){fallo(e)}
+};
+$('salir').onclick=async()=>{
+  if(cerrada)return;
+  cuelga();calla();
+  try{await dame('salir')}catch(e){}
+  cerrada=true;
+  $('hablado').replaceChildren();
+  di('ALPHA se ha cerrado. Ya puedes cerrar esta ventana.','dice');
+  pon('reposo');
+};
+
+// ───── La tecla y los avisos ─────────────────────
+async function late(){
+  if(cerrada)return;
+  let d;
+  try{d=await dame('pulso')}catch(e){return}             // sin servidor se reintenta solo
+  for(const a of d.avisos||[]){
+    di('aviso'+(a.tarde?' · era para '+a.tarde:''),'hace');
+    di(a.texto,'dice');
+    if(!ocupada){
+      callada=false;
+      const dicho='Aviso. '+a.texto;
+      // Con la voz natural si está; si no está o falla, con la de Windows. Un aviso mudo no avisa.
+      pista=pista.then(async()=>{
+        let audio=null;
+        if(estado.voz.instalada){
+          try{audio=await (await pide('di',{texto:dicho})).blob()}catch(e){}
+        }
+        if(callada)return;
+        if(audio)await suena(audio);else await vozSistema(dicho);
+      }).then(()=>{if(!viva&&!ocupada)pon('reposo')});
+    }
+  }
+  if(d.llamada&&!viva)conversa();
+}
+
+async function arranca(){
+  pon('reposo');
+  if(!llave){aviso('Abre ALPHA con INICIAR_ALPHA.cmd y usa la ventana que aparece.',true);return}
+  try{estado=await dame('estado')}
+  catch(e){fallo(e);return}
+  pintaEstado();
+  pon('reposo');
+  setInterval(late,PULSO);
+}
+arranca();

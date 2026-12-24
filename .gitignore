@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+.venv/
+*.log
+*.zip
+# Audio: nada tuyo entra aqui. La unica excepcion es la voz de ALPHA, que es
+# parte del programa (sintetica) y sin ella el motor de voz no arranca.
+*.wav
+!sentidos/voz-alpha.wav
+*.m4a
+*.mp3
+*.webm
+*.ogg
+*.flac
+# Lo que ALPHA guarda vive en %LOCALAPPDATA%\GELA\ALPHA, nunca en esta carpeta.
+clave.txt
+memoria.json
+avisos.json
+gasto.json
+comprobacion.json

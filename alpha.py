@@ -1,0 +1,58 @@
+"""Arranca ALPHA: el servidor local, la tecla de llamada, la voz y la ventana."""
+from __future__ import annotations
+
+import sys
+import threading
+import time
+
+from nucleo import VERSION, lugar, pc, tecla, ventana
+from nucleo.servidor import Alpha, Servidor
+
+SIN_VENTANA = 150          # segundos sin noticias de la ventana para darla por cerrada
+
+
+def main() -> int:
+    for salida in (sys.stdout, sys.stderr):       # una consola que no pinta tildes no tumba ALPHA
+        try:
+            salida.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    alpha = Alpha()
+    servidor = Servidor(alpha)
+    threading.Thread(target=servidor.serve_forever, daemon=True, name="alpha-servidor").start()
+
+    def llamada():
+        alpha.llamada.set()
+        pc.al_frente("ALPHA")
+    tecla.pon(llamada)
+    try:
+        alpha.sentidos.calienta()                 # la voz tarda en cargar: que no lo pague la primera frase
+    except Exception:                             # noqa: BLE001
+        pass
+    proceso = ventana.abre(servidor.enlace, lugar.VENTANA)
+    print(f"ALPHA {VERSION} en marcha.")
+    if proceso is None:
+        # No se imprime el enlace con su clave salvo que no quede otra.
+        print("No encuentro Edge ni Chrome. Abre esta direccion en tu navegador:")
+        print(servidor.enlace)
+    else:
+        print("Esta ventana negra puede quedarse minimizada. Para cerrar ALPHA, usa «cerrar».")
+        ventana.minimiza_consola()
+    try:
+        while not alpha.salir.wait(timeout=2):
+            # La ventana da señales cada segundo y medio. Si deja de darlas, se cerro.
+            if alpha.pulso and time.monotonic() - alpha.pulso > SIN_VENTANA:
+                break
+    except KeyboardInterrupt:
+        pass
+    tecla.quita()
+    try:
+        alpha.sentidos.cierra()
+    except Exception:                             # noqa: BLE001
+        pass
+    servidor.shutdown()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

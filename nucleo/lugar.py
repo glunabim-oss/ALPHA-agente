@@ -1,0 +1,48 @@
+"""Donde guarda ALPHA sus cosas. Todo en la carpeta del usuario, nada en el programa."""
+import json
+import os
+import sys
+from pathlib import Path
+
+# La misma raiz que usan el oido y la voz ya instalados: no hay que reinstalarlos.
+CASA = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local/share"))) / "GELA" / "ALPHA"
+AGENTE = CASA / "agente"
+CLAVE = AGENTE / "clave.txt"
+MEMORIA = AGENTE / "memoria.json"
+AVISOS = AGENTE / "avisos.json"
+AJUSTES = AGENTE / "ajustes.json"
+GASTO = AGENTE / "gasto.json"
+CAPTURAS = AGENTE / "capturas"
+VENTANA = AGENTE / "ventana"
+# El paquete de la nube va en una carpeta propia, una por version de Python:
+# ALPHA arranca sin mirar los paquetes del usuario, y un paquete compilado para
+# 3.12 no carga en 3.13.
+PAQUETES = AGENTE / "paquetes" / f"py{sys.version_info.major}{sys.version_info.minor}"
+
+
+def lee(ruta: Path, defecto):
+    """Un JSON del disco. Si falta o esta roto, lo de por defecto: nunca revienta."""
+    try:
+        return json.loads(ruta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return defecto
+
+
+def guarda(ruta: Path, dato) -> None:
+    """Escribir entero o no escribir: primero a un archivo al lado, luego se cambia."""
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    nuevo = ruta.with_suffix(ruta.suffix + ".nuevo")
+    nuevo.write_text(json.dumps(dato, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(nuevo, ruta)
+
+
+def ajustes() -> dict:
+    got = lee(AJUSTES, {})
+    return got if isinstance(got, dict) else {}
+
+
+def ajusta(**cambios) -> dict:
+    now = ajustes()
+    now.update(cambios)
+    guarda(AJUSTES, now)
+    return now

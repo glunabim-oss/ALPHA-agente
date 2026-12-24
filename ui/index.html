@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ALPHA</title>
+<link rel="icon" href="/icono.svg">
+<link rel="stylesheet" href="/cara.css">
+<script defer src="/oido.js"></script>
+<script defer src="/cara.js"></script>
+<script defer src="/puente.js"></script>
+</head>
+<body>
+  <div class="barrido"></div>
+  <div class="vineta"></div>
+
+  <header>
+    <div class="marca">ALPHA</div>
+    <div class="lado">
+      <select id="modelo" title="Con qué modelo piensa" aria-label="Modelo"></select>
+      <span id="gasto" title="Lo que ALPHA calcula que llevas gastado este mes"></span>
+      <button id="nueva" type="button" title="Empezar una conversación nueva">nueva</button>
+      <button id="salir" type="button" title="Cerrar ALPHA">cerrar</button>
+      <span class="punto"></span>
+    </div>
+  </header>
+
+  <div class="proyector">
+    <canvas id="nucleo" width="720" height="880" aria-hidden="true"></canvas>
+    <div class="estado" id="estado" role="status" aria-live="polite"></div>
+  </div>
+
+  <main id="hablado" aria-live="polite"></main>
+
+  <footer>
+    <p class="aviso" id="aviso" role="alert" hidden></p>
+    <form class="barra" id="barra">
+      <input id="dicho" placeholder="habla, o escribe" autocomplete="off" aria-label="Escribe a ALPHA">
+      <button class="mic" id="mic" type="button" aria-label="Hablar con ALPHA">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>
+        </svg>
+      </button>
+    </form>
+    <p class="pie" id="pie"></p>
+  </footer>
+</body>
+</html>

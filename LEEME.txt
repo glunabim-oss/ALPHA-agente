@@ -1,0 +1,56 @@
+ALPHA
+=====
+
+Un asistente que vive en tu PC: le hablas, te contesta en voz alta y hace cosas.
+
+PARA EMPEZAR
+------------
+1. Extrae el ZIP entero en una carpeta nueva.
+2. Abre INICIAR_ALPHA.cmd. La primera vez instala una cosa pequeña (necesita internet).
+3. La pantalla te pide tu clave de Claude. Se consigue en platform.claude.com,
+   en "API keys". Pégala una vez: se guarda solo en este PC.
+4. Pulsa el micrófono, o Ctrl + Alt + Espacio desde cualquier programa, y habla.
+   También puedes escribirle.
+
+Si ya tenías instalados el oído y la voz natural de la ALPHA anterior, siguen
+valiendo: no hay que instalarlos otra vez. Si no:
+   ACTIVAR_AUDIO.cmd          el oído (para que te entienda al hablar)
+   ACTIVAR_VOZ_NATURAL.cmd    la voz natural (unos 9 GB; sin ella habla con la voz de Windows)
+   ACTIVAR_GRAFICA.cmd        para que el oído use la tarjeta gráfica
+
+SI ALGO NO FUNCIONA
+-------------------
+Abre COMPROBAR.cmd. Prueba todo de una pasada (la conexión con Claude, las
+herramientas, la pantalla, la tecla, el oído y la voz) y dice qué falla y por
+qué. Copia lo que salga y mándalo.
+
+QUÉ SABE HACER
+--------------
+- Abrir programas, carpetas, archivos y páginas web.
+- Subir, bajar y silenciar el volumen; pausar y pasar canción; bloquear el PC.
+- Mirar tu pantalla y decirte qué hay.
+- Buscar en internet lo que sea actual: el tiempo, noticias, precios.
+- Buscar y leer tus archivos, y dejarte un archivo de texto nuevo.
+- Recordar lo que le digas de ti, de una conversación a otra.
+- Avisarte a una hora o dentro de un rato.
+- Ejecutar una orden en el PC, solo si la apruebas en la pantalla.
+
+QUÉ SALE DE TU PC
+-----------------
+Tu voz, no: el oído y la voz natural funcionan dentro de tu PC.
+A Claude (Anthropic) va el texto de lo que dices y lo que ALPHA le enseña para
+contestarte: una captura de pantalla cuando le pides que mire, o un archivo
+cuando le pides que lo lea. Cuando pasa, en la pantalla sale marcado con una
+flecha. Si no quieres que algo salga, no se lo pidas con eso delante.
+
+CUÁNTO CUESTA
+-------------
+Se paga por uso, de tu saldo de Claude. Arriba a la derecha se ve lo que ALPHA
+calcula que llevas gastado en el mes; la cifra buena es la de la Consola de
+Claude. Arriba puedes cambiar de modelo: Opus es el más capaz, Sonnet cuesta
+la mitad y Haiku muy poco.
+
+DÓNDE GUARDA SUS COSAS
+----------------------
+En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti y los
+avisos. Borrar esa carpeta la deja como recién instalada.

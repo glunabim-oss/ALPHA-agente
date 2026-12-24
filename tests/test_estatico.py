@@ -1,0 +1,153 @@
+"""Lo que se rompe sin que nada falle: archivos que faltan, lanzadores mal escritos, la página."""
+import re
+import unittest
+from pathlib import Path
+
+from nucleo import herramientas, servidor
+
+RAIZ = Path(__file__).resolve().parents[1]
+UI = RAIZ / "ui"
+
+
+class LanzadoresTests(unittest.TestCase):
+    CMD = sorted(RAIZ.glob("*.cmd")) + sorted((RAIZ / "instalar").glob("*.cmd"))
+
+    def test_there_are_launchers(self):
+        nombres = {p.name for p in self.CMD}
+        self.assertLessEqual({"INICIAR_ALPHA.cmd", "COMPROBAR.cmd", "ACTIVAR_AUDIO.cmd",
+                              "ACTIVAR_VOZ_NATURAL.cmd", "ACTIVAR_GRAFICA.cmd", "python.cmd"}, nombres)
+
+    def test_they_are_plain_ascii_with_windows_line_endings(self):
+        # cmd.exe lee con la página de códigos del PC: una tilde o un LF suelto lo rompen.
+        for ruta in self.CMD:
+            crudo = ruta.read_bytes()
+            self.assertTrue(all(b < 128 for b in crudo), ruta.name + " tiene letras fuera de ASCII")
+            self.assertEqual(crudo.count(b"\r\n"), crudo.count(b"\n"), ruta.name + " tiene LF sueltos")
+
+    def test_none_calls_a_bare_python(self):
+        # «python» a secas es, en muchos Windows, el acceso a la tienda de Microsoft.
+        for ruta in self.CMD:
+            if ruta.name == "python.cmd":
+                continue
+            for linea in ruta.read_text(encoding="ascii").splitlines():
+                if linea.strip().lower().startswith(("rem", "echo", "::")):
+                    continue
+                self.assertIsNone(re.search(r"(^|[\s&(])python(\.exe)?\s", linea, re.I),
+                                  f"{ruta.name}: {linea.strip()}")
+
+    def test_everything_they_name_exists(self):
+        for ruta in self.CMD:
+            texto = ruta.read_text(encoding="ascii")
+            for citado in set(re.findall(r'(?:sentidos|instalar|nucleo)\\[\w.-]+\.(?:py|cmd|wav)', texto)):
+                self.assertTrue((RAIZ / citado.replace("\\", "/")).is_file(), f"{ruta.name} nombra {citado}")
+            for modulo in set(re.findall(r"-m (nucleo\.\w+)", texto)):
+                self.assertTrue((RAIZ / (modulo.replace(".", "/") + ".py")).is_file(),
+                                f"{ruta.name} lanza {modulo}")
+            for otro in set(re.findall(r"\b([A-Z_]+\.cmd)\b", texto)):
+                self.assertTrue((RAIZ / otro).is_file(), f"{ruta.name} nombra {otro}")
+        self.assertTrue((RAIZ / "alpha.py").is_file())
+
+    def test_nothing_points_at_the_old_program(self):
+        for ruta in self.CMD:
+            texto = ruta.read_text(encoding="ascii")
+            self.assertNotIn("motor\\", texto, ruta.name)
+            self.assertNotIn("Equipo", texto, ruta.name)
+
+
+class PaginaTests(unittest.TestCase):
+    PAGINA = (UI / "index.html").read_text(encoding="utf-8")
+
+    def test_the_policy_forbids_what_it_should(self):
+        for regla in ("default-src 'self'", "frame-ancestors 'none'", "object-src 'none'",
+                      "form-action 'none'", "base-uri 'none'"):
+            self.assertIn(regla, servidor.NORMA)
+        self.assertNotIn("unsafe", servidor.NORMA)
+
+    def test_the_page_has_nothing_the_policy_would_block(self):
+        self.assertIsNone(re.search(r"<script(?![^>]*\bsrc=)", self.PAGINA), "código dentro de la página")
+        self.assertNotIn("<style", self.PAGINA)
+        self.assertIsNone(re.search(r"\sstyle=", self.PAGINA), "estilos puestos a mano")
+        self.assertIsNone(re.search(r"\son\w+=", self.PAGINA), "manejadores puestos a mano")
+        self.assertNotIn("data:", self.PAGINA)
+        self.assertIsNone(re.search(r"(src|href)=[\"']https?:", self.PAGINA), "algo traído de fuera")
+
+    def test_everything_the_page_and_the_styles_ask_for_is_served(self):
+        pedidos = set(re.findall(r'(?:src|href)="(/[^"]+)"', self.PAGINA))
+        pedidos |= {"/" + r for r in re.findall(r"url\(['\"]?/?([\w.-]+)['\"]?\)",
+                                               (UI / "cara.css").read_text(encoding="utf-8"))}
+        pedidos |= set(re.findall(r"['\"](/[\w-]+\.(?:jpg|png|svg|js|css))['\"]",
+                                  (UI / "cara.js").read_text(encoding="utf-8")))
+        self.assertGreaterEqual(len(pedidos), 8, pedidos)
+        for ruta in pedidos:
+            self.assertIn(ruta, servidor.ARCHIVOS, ruta + " se pide y no se sirve")
+
+    def test_every_served_file_exists(self):
+        for ruta, (nombre, _) in servidor.ARCHIVOS.items():
+            self.assertTrue((UI / nombre).is_file(), nombre)
+
+    def test_every_element_the_scripts_look_up_is_on_the_page(self):
+        ids = set(re.findall(r'\bid="([\w-]+)"', self.PAGINA))
+        for guion in ("puente.js", "cara.js"):
+            fuente = (UI / guion).read_text(encoding="utf-8")
+            buscados = set(re.findall(r"\$\('([\w-]+)'\)", fuente)) | set(
+                re.findall(r"getElementById\('([\w-]+)'\)", fuente))
+            creados = set(re.findall(r"\.id='([\w-]+)'", fuente))
+            for uno in buscados - creados:
+                self.assertIn(uno, ids, f"{guion} busca #{uno} y la página no lo tiene")
+
+    def test_every_route_the_window_calls_exists_and_the_other_way_round(self):
+        fuente = (UI / "puente.js").read_text(encoding="utf-8")
+        llamadas = set(re.findall(r"\b(?:dame|pide|fluye|turno)\('([\w/]+)'", fuente))
+        servidas = set(re.findall(r'ruta == "(\w+)"', (RAIZ / "nucleo" / "servidor.py").read_text(encoding="utf-8")))
+        self.assertGreaterEqual(len(llamadas), 10, llamadas)
+        self.assertEqual(llamadas - servidas, set(), "la ventana llama a rutas que no existen")
+        self.assertEqual(servidas - llamadas - {"quita_clave"}, set(), "rutas que nadie usa")
+
+    def test_every_event_the_server_sends_is_handled_by_the_window(self):
+        emitidos = set()
+        for modulo in ("servidor.py", "agente.py", "habla.py"):
+            emitidos |= set(re.findall(r'\{"t": "(\w+)"', (RAIZ / "nucleo" / modulo).read_text(encoding="utf-8")))
+        emitidos = {e for e in emitidos if not e.startswith("_")}
+        atendidos = set(re.findall(r"case '(\w+)':", (UI / "puente.js").read_text(encoding="utf-8")))
+        self.assertGreaterEqual(len(emitidos), 9, emitidos)
+        self.assertEqual(emitidos - atendidos, set(), "eventos que la ventana ignora")
+
+
+class CatalogoTests(unittest.TestCase):
+    def test_the_tool_list_never_changes_order(self):
+        # Cambiar una palabra o el orden invalida la conversación en curso y toda la caché.
+        self.assertEqual([h.nombre for h in herramientas.CATALOGO],
+                         ["abrir", "equipo", "ver_pantalla", "buscar_archivos", "leer_archivo",
+                          "escribir_archivo", "recordar", "olvidar", "avisar", "avisos_puestos",
+                          "quitar_aviso", "ejecutar"])
+        self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
+                         herramientas.para_claude(herramientas.CATALOGO))
+
+    def test_only_what_cannot_be_undone_needs_permission(self):
+        self.assertEqual([h.nombre for h in herramientas.CATALOGO if h.permiso], ["ejecutar"])
+
+    def test_what_leaves_the_pc_is_marked(self):
+        self.assertEqual({h.nombre for h in herramientas.CATALOGO if h.sale},
+                         {"ver_pantalla", "leer_archivo"})
+
+    def test_every_schema_is_valid_and_closed(self):
+        for h in herramientas.CATALOGO:
+            esquema = h.esquema()
+            self.assertRegex(esquema["name"], r"^[a-z_]{3,40}$")
+            self.assertGreater(len(esquema["description"]), 40, h.nombre)
+            entrada = esquema["input_schema"]
+            self.assertEqual(entrada["type"], "object")
+            self.assertFalse(entrada.get("additionalProperties", True), h.nombre)
+            for campo in entrada.get("required", []):
+                self.assertIn(campo, entrada["properties"], h.nombre)
+
+    def test_no_secret_is_written_in_the_code(self):
+        for ruta in list(RAIZ.rglob("*.py")) + list(RAIZ.rglob("*.js")) + list(RAIZ.glob("*.cmd")):
+            if ".git" in ruta.parts or ruta.parent.name == "tests":
+                continue
+            self.assertIsNone(re.search(r"sk-ant-[A-Za-z0-9_-]{20,}", ruta.read_text(encoding="utf-8", errors="replace")),
+                              ruta.name)
+
+
+if __name__ == "__main__":
+    unittest.main()

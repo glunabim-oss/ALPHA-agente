@@ -1,0 +1,47 @@
+name: Pruebas
+
+# ALPHA se escribe en Linux y vive en Windows: se prueba en los dos, en cada subida.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: El paquete de Claude y el revisor
+        run: python -m pip install --quiet anthropic pyflakes
+      - name: Nada sin usar ni mal escrito
+        run: python -m pyflakes nucleo sentidos tests alpha.py
+      - name: Pruebas de Python
+        run: python -E -s -B -m unittest discover -s tests -t .
+      - name: Pruebas de la ventana
+        shell: bash
+        run: node --test tests/*.test.js
+      - name: El primer arranque instala el paquete en la carpeta de ALPHA
+        shell: bash
+        run: |
+          export LOCALAPPDATA="$RUNNER_TEMP/alpha-primera-vez"
+          python -E -s -B -m nucleo.prepara
+          python -E -s -B -c "from nucleo import nube, lugar; m = nube._sdk(); assert str(lugar.PAQUETES) in m.__file__, m.__file__; print('paquete', m.__version__, 'desde la carpeta de ALPHA')"
+      - name: La comprobacion no se cae donde no hay nada
+        shell: bash
+        run: |
+          export LOCALAPPDATA="$RUNNER_TEMP/alpha-comprobar"
+          python -E -s -B -m nucleo.comprobar || true
+          test -f "$LOCALAPPDATA/GELA/ALPHA/agente/comprobacion.json"

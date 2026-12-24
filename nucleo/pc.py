@@ -1,0 +1,303 @@
+"""Las manos de ALPHA en Windows: abrir cosas, las teclas, la pantalla, una orden.
+
+Todo esto son llamadas a Windows sin dependencias. Fuera de Windows no hace
+nada y lo dice: no se finge.
+"""
+from __future__ import annotations
+
+import ctypes
+import os
+import subprocess
+import sys
+import time
+import unicodedata
+from pathlib import Path
+
+from . import lugar
+from .errores import Fallo
+
+WINDOWS = sys.platform == "win32"
+SIN_VENTANA = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def _solo_windows():
+    if not WINDOWS:
+        raise Fallo("Esto solo funciona en Windows.", "SOLO_WINDOWS", 501)
+
+
+def plano(texto: str) -> str:
+    """Sin tildes y en minusculas, para comparar lo dicho con lo instalado."""
+    puro = unicodedata.normalize("NFD", str(texto).lower())
+    return " ".join("".join(c for c in puro if unicodedata.category(c) != "Mn").split())
+
+
+# ───── Abrir ──────────────────────────────────────────────────────────────
+
+MENUS = (r"%ProgramData%\Microsoft\Windows\Start Menu\Programs",
+         r"%APPDATA%\Microsoft\Windows\Start Menu\Programs")
+# Como se dicen las carpetas de siempre, y donde suelen estar. OneDrive las
+# mueve dentro de su carpeta, asi que se prueban los dos sitios.
+CARPETAS = {
+    "escritorio": ("Desktop", "Escritorio"), "documentos": ("Documents", "Documentos"),
+    "descargas": ("Downloads", "Descargas"), "imagenes": ("Pictures", "Imágenes"),
+    "musica": ("Music", "Música"), "videos": ("Videos", "Vídeos"),
+}
+
+
+def carpeta(nombre: str) -> Path | None:
+    """La carpeta conocida que se llama asi, si existe."""
+    clave = plano(nombre).removeprefix("carpeta de ").removeprefix("carpeta ")
+    clave = clave.removeprefix("mis ").removeprefix("el ").removeprefix("la ").removeprefix("las ")
+    casa = Path.home()
+    if clave in ("personal", "usuario", "inicio", "casa"):
+        return casa
+    for sub in CARPETAS.get(clave, ()):
+        for base in (casa, casa / "OneDrive"):
+            if (base / sub).is_dir():
+                return base / sub
+    return None
+
+
+def programas() -> list[tuple[str, str]]:
+    """Los programas del menu inicio: (nombre, acceso directo). Fuera de Windows, ninguno."""
+    out, vistos = [], set()
+    for crudo in MENUS:
+        raiz = Path(os.path.expandvars(crudo))
+        if crudo == os.path.expandvars(crudo) or not raiz.is_dir():
+            continue
+        for enlace in sorted(raiz.rglob("*.lnk")):
+            clave = plano(enlace.stem)
+            if clave in vistos or len(out) >= 2000:
+                continue
+            # Los desinstaladores y la ayuda no son lo que nadie pide abrir.
+            if clave.startswith(("desinstalar", "uninstall")):
+                continue
+            vistos.add(clave)
+            out.append((enlace.stem, str(enlace)))
+    return out
+
+
+def elige(dicho: str, cosas: list[tuple[str, str]]):
+    """Cual es la que dijo: (elegida, parecidas). Si hay duda, ninguna.
+
+    Abrir el programa equivocado es peor que preguntar: con empate se devuelven
+    las candidatas para que ALPHA pregunte cual.
+    """
+    quiero = plano(dicho)
+    if not quiero:
+        return None, []
+    iguales = [c for c in cosas if plano(c[0]) == quiero]
+    if iguales:
+        return iguales[0], []
+    if len(quiero) < 3:
+        return None, []
+    empiezan = [c for c in cosas if plano(c[0]).startswith(quiero)]
+    if len(empiezan) == 1:
+        return empiezan[0], []
+    dentro = [c for c in cosas if quiero in plano(c[0])]
+    if len(dentro) == 1:
+        return dentro[0], []
+    return None, [c[0] for c in (empiezan or dentro)][:8]
+
+
+def web(dicho: str) -> str | None:
+    """Una direccion web, solo si lo parece. Nada de adivinar dominios."""
+    palabra = dicho.strip()
+    bajo = palabra.lower()
+    if bajo.startswith(("https://", "http://")) and " " not in palabra:
+        return palabra
+    if " " in palabra or "." not in bajo or "\\" in palabra or ":" in palabra:
+        return None
+    sitio = bajo.split("/", 1)[0]
+    cola = sitio.rsplit(".", 1)[-1]
+    if len(sitio) > 4 and cola.isalpha() and 2 <= len(cola) <= 6:
+        return "https://" + palabra
+    return None
+
+
+def _lanza(destino: str, nombre: str) -> None:
+    _solo_windows()
+    try:
+        os.startfile(destino)                      # noqa: S606 - es la forma de Windows
+    except OSError as exc:
+        raise Fallo(f"Windows no ha podido abrir {nombre}.", "ABRIR_FALLO", 502) from exc
+
+
+def abrir(que: str) -> str:
+    """Abrir un programa, una carpeta, un archivo o una pagina. Dice que abrio."""
+    que = " ".join(str(que or "").split())
+    if not que:
+        raise Fallo("No se que abrir.", "ABRIR_VACIO", 400)
+    pagina = web(que)
+    if pagina:
+        _lanza(pagina, pagina)
+        return f"Abierta la pagina {pagina}."
+    sitio = carpeta(que)
+    if sitio:
+        _lanza(str(sitio), que)
+        return f"Abierta la carpeta {sitio}."
+    ruta = Path(os.path.expandvars(que)).expanduser()
+    if ruta.is_absolute() and ruta.exists():
+        _lanza(str(ruta), ruta.name)
+        return f"Abierto {ruta}."
+    _solo_windows()
+    elegido, parecidos = elige(que, programas())
+    if elegido:
+        _lanza(elegido[1], elegido[0])
+        return f"Abierto {elegido[0]}."
+    if parecidos:
+        raise Fallo("Hay varios que se parecen: " + ", ".join(parecidos)
+                    + ". Pregunta cual.", "ABRIR_DUDA", 409)
+    raise Fallo(f"No encuentro nada que se llame «{que}» en este PC.", "ABRIR_NADA", 404)
+
+
+# ───── Las teclas ─────────────────────────────────────────────────────────
+
+TECLAS = {"subir_volumen": 0xAF, "bajar_volumen": 0xAE, "silenciar": 0xAD,
+          "pausar_o_reanudar": 0xB3, "siguiente": 0xB0, "anterior": 0xB1}
+SOLTAR = 0x0002
+
+
+def tecla(accion: str, veces: int = 1) -> str:
+    """Pulsar una tecla de medios. Solo las de la tabla, nunca una cualquiera."""
+    codigo = TECLAS.get(accion)
+    if codigo is None:
+        raise Fallo("Esa accion no existe.", "TECLA_NO", 400)
+    # Cada pulsacion de volumen mueve un 2 %: un "sube" son cinco.
+    por_vez = 5 if "volumen" in accion else 1
+    veces = max(1, min(int(veces or 1), 10)) * por_vez
+    _solo_windows()
+    pulsa = ctypes.windll.user32.keybd_event
+    for _ in range(veces):
+        pulsa(codigo, 0, 0, 0)
+        pulsa(codigo, 0, SOLTAR, 0)
+        time.sleep(0.01)
+    return "Hecho."
+
+
+def bloquear() -> str:
+    _solo_windows()
+    if not ctypes.windll.user32.LockWorkStation():
+        raise Fallo("Windows no ha dejado bloquear la sesion.", "BLOQUEO_FALLO", 502)
+    return "Sesion bloqueada."
+
+
+# ───── La pantalla ────────────────────────────────────────────────────────
+
+# La ruta llega por una variable de entorno, no pegada al texto: con -Command,
+# PowerShell lee todo lo que sigue como parte del guion.
+CAPTURA = (
+    "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+    "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+    "$p=$env:ALPHA_CAPTURA;"
+    "$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
+    "$i=New-Object System.Drawing.Bitmap $b.Width,$b.Height;"
+    "$g=[System.Drawing.Graphics]::FromImage($i);"
+    "$g.CopyFromScreen($b.Left,$b.Top,0,0,$i.Size);"
+    "$i.Save($p,[System.Drawing.Imaging.ImageFormat]::Png);"
+    "$g.Dispose();$i.Dispose()"
+)
+PNG = b"\x89PNG\r\n\x1a\n"
+
+
+def _legible(crudo) -> str:
+    crudo = crudo or b""
+    for como in ("utf-8", "cp1252"):
+        try:
+            return " ".join(crudo.decode(como).split())
+        except UnicodeDecodeError:
+            continue
+    return " ".join(crudo.decode("latin-1").split())
+
+
+def captura() -> bytes:
+    """Lo que hay en la pantalla, en PNG. No se queda en el disco."""
+    _solo_windows()
+    lugar.CAPTURAS.mkdir(parents=True, exist_ok=True)
+    ruta = lugar.CAPTURAS / f"pantalla-{os.getpid()}-{time.monotonic_ns()}.png"
+    try:
+        hecho = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", CAPTURA],
+            env={**os.environ, "ALPHA_CAPTURA": str(ruta)},
+            capture_output=True, timeout=30, creationflags=SIN_VENTANA)
+        datos = ruta.read_bytes() if ruta.is_file() else b""
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Fallo(f"La captura no ha salido ({type(exc).__name__}).",
+                    "CAPTURA_FALLO", 502) from exc
+    finally:
+        try:
+            ruta.unlink()
+        except OSError:
+            pass
+    # Un archivo vacio o que no es una imagen tambien es no tener captura.
+    if hecho.returncode != 0 or not datos.startswith(PNG):
+        dicho = _legible(hecho.stderr)[:200]
+        raise Fallo("La captura no ha salido. " + (dicho or "PowerShell no dijo por que."),
+                    "CAPTURA_FALLO", 502)
+    return datos
+
+
+# ───── Una orden ──────────────────────────────────────────────────────────
+
+def ejecuta(orden: str, segundos: int = 60) -> str:
+    """Una orden de PowerShell. Solo se llama despues de que TU la apruebes."""
+    orden = str(orden or "").strip()
+    if not orden:
+        raise Fallo("La orden esta vacia.", "ORDEN_VACIA", 400)
+    _solo_windows()
+    try:
+        hecho = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + orden],
+            capture_output=True, timeout=segundos, creationflags=SIN_VENTANA)
+    except subprocess.TimeoutExpired as exc:
+        raise Fallo(f"La orden ha tardado mas de {segundos} segundos y se ha cortado.",
+                    "ORDEN_LENTA", 504) from exc
+    except OSError as exc:
+        raise Fallo(f"No se ha podido lanzar PowerShell ({type(exc).__name__}).",
+                    "ORDEN_FALLO", 502) from exc
+    sale, queja = _legible_lineas(hecho.stdout), _legible_lineas(hecho.stderr)
+    texto = f"codigo de salida {hecho.returncode}\n" + (sale or "(sin salida)")
+    if queja:
+        texto += "\nERRORES:\n" + queja
+    return texto[:4000]
+
+
+def _legible_lineas(crudo) -> str:
+    crudo = crudo or b""
+    for como in ("utf-8", "cp1252"):
+        try:
+            return crudo.decode(como).strip()
+        except UnicodeDecodeError:
+            continue
+    return crudo.decode("latin-1").strip()
+
+
+# ───── La ventana de ALPHA ────────────────────────────────────────────────
+
+def al_frente(titulo: str = "ALPHA") -> bool:
+    """Traer la ventana de ALPHA delante. Lo usa la tecla de llamada."""
+    try:
+        user32 = ctypes.windll.user32
+        firma = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    except (AttributeError, OSError):
+        return False
+    halladas = []
+
+    def mira(ventana, _):
+        largo = user32.GetWindowTextLengthW(ventana)
+        if largo and user32.IsWindowVisible(ventana):
+            texto = ctypes.create_unicode_buffer(largo + 1)
+            user32.GetWindowTextW(ventana, texto, largo + 1)
+            if texto.value.startswith(titulo):
+                halladas.append(ventana)
+                return False
+        return True
+    try:
+        user32.EnumWindows(firma(mira), None)
+        for ventana in halladas:
+            user32.ShowWindow(ventana, 9)             # SW_RESTORE
+            user32.SetForegroundWindow(ventana)
+    except OSError:
+        return False
+    return bool(halladas)

@@ -1,0 +1,226 @@
+"""Probar de una pasada todo lo que solo se puede probar en tu PC.
+
+ALPHA se escribe en Linux y vive en Windows, y la API de Claude solo se puede
+llamar con tu clave. Lo que falla en esos dos sitios no lo ve ninguna prueba
+automatica. Esto lo prueba todo seguido y NO se para en el primer fallo: un
+fallo tapado por el anterior es lo que convierte veinte minutos en un dia.
+
+Las llamadas a Claude van por el mismo camino que usa ALPHA al conversar: si
+aqui pasan, la peticion de verdad esta bien hecha.
+"""
+from __future__ import annotations
+
+import platform
+import sys
+import time
+
+from . import VERSION, herramientas, lugar, nube, pc, tecla, ventana
+from .agente import Agente
+from .errores import Fallo
+
+
+class Paso:
+    def __init__(self, nombre, bien, detalle="", segundos=0.0):
+        self.nombre, self.bien, self.detalle, self.segundos = nombre, bien, detalle, segundos
+
+    def dato(self):
+        return {"que": self.nombre, "bien": self.bien, "detalle": self.detalle[:500],
+                "segundos": round(self.segundos, 1)}
+
+
+def prueba(nombre, trabajo) -> Paso:
+    """Una comprobacion, sin dejar que tumbe a las que vienen detras."""
+    empezo = time.monotonic()
+    try:
+        bien, detalle = trabajo()
+    except Fallo as fallo:
+        bien, detalle = False, f"{fallo} [{fallo.code}]"
+    except Exception as exc:                      # noqa: BLE001
+        bien, detalle = False, f"{type(exc).__name__}: {exc}"
+    return Paso(nombre, bien, " ".join(str(detalle).split()), time.monotonic() - empezo)
+
+
+def _turno(pregunta, **kw):
+    """Un turno de verdad contra Claude. Devuelve (lo que dijo, lo que paso, el coste)."""
+    visto = []
+    fin = Agente(**kw).turno(pregunta, visto.append)
+    return fin["dijo"], visto, fin
+
+
+def sistema():
+    return True, f"{platform.platform()} · Python {sys.version.split()[0]} · ALPHA {VERSION}"
+
+
+def paquete():
+    if not nube.paquete_listo():
+        return False, "No esta instalado. Abre INICIAR_ALPHA.cmd con internet: lo instala solo."
+    return True, "anthropic " + nube._sdk().__version__
+
+
+def clave():
+    if not nube.hay_clave():
+        return False, "No hay clave. Abre ALPHA y pegala en la pantalla."
+    return True, "guardada"
+
+
+def contesta():
+    dijo, _, fin = _turno("Responde solo con la palabra: listo.", catalogo=(), internet=False)
+    return bool(dijo), f"dijo «{dijo[:40]}» · {fin['segundos']} s · {fin['usd']:.4f} $"
+
+
+def catalogo():
+    """Con las trece herramientas declaradas: si la API rechaza alguna, sale aqui."""
+    dijo, visto, fin = _turno("¿Qué avisos tengo puestos? Míralo con tu herramienta.")
+    hechas = [e["ve"] for e in visto if e["t"] == "accion" and e["ok"]]
+    if "avisos puestos" not in hechas:
+        return False, f"no uso la herramienta. Dijo: «{dijo[:80]}»"
+    return True, f"uso «avisos puestos» y dijo «{dijo[:50]}» · {fin['segundos']} s · {fin['usd']:.4f} $"
+
+
+def cache():
+    """La segunda vuelta debe leer de cache lo que ya se envio: es donde esta el ahorro."""
+    agente = Agente()
+    agente.turno("Di solo: uno.", lambda e: None)
+    usos = []
+    original = agente._pide
+
+    def espia(al_texto):
+        final = original(al_texto)
+        usos.append(nube.coste(getattr(final, "usage", None), agente.modelo))
+        return final
+    agente._pide = espia
+    agente.turno("Di solo: dos.", lambda e: None)
+    leido = usos[-1]["cache"]
+    if not leido:
+        return False, "la segunda vuelta no leyo nada de cache: cada turno se paga entero"
+    return True, f"{leido} tokens leidos de cache en la segunda vuelta"
+
+
+def internet():
+    dijo, _, fin = _turno("Busca en internet qué tiempo hace hoy en Madrid y dilo en una frase.",
+                          catalogo=())
+    return bool(dijo), f"dijo «{dijo[:70]}» · {fin['segundos']} s · {fin['usd']:.4f} $"
+
+
+def pantalla():
+    png = pc.captura()
+    return True, f"{len(png) // 1024} KB"
+
+
+def mira():
+    solo = tuple(h for h in herramientas.CATALOGO if h.nombre == "ver_pantalla")
+    dijo, visto, fin = _turno("Mira mi pantalla y dime en cinco palabras qué ves.",
+                              catalogo=solo, internet=False)
+    if not any(e["t"] == "accion" and e["ok"] for e in visto):
+        return False, f"no llego a mirar. Dijo: «{dijo[:80]}»"
+    return bool(dijo), f"dijo «{dijo[:70]}» · {fin['segundos']} s · {fin['usd']:.4f} $"
+
+
+def teclas():
+    pc.tecla("subir_volumen")
+    pc.tecla("bajar_volumen")
+    return True, "subir y bajar volumen responden"
+
+
+def llamada():
+    puesta = tecla.pon(lambda: None)
+    estado = tecla.estado()
+    tecla.quita()
+    return puesta, estado["dicha"] if puesta else estado["porque"]
+
+
+def navegador():
+    hallado = ventana.navegador()
+    return (True, str(hallado)) if hallado else (False, "No encuentro Edge ni Chrome.")
+
+
+def oido_puesto():
+    from sentidos import voice
+    if not voice.audio_ready():
+        return False, "No esta instalado. Ejecuta ACTIVAR_AUDIO.cmd."
+    return True, "instalado: " + ", ".join(voice.ears_here())
+
+
+def oido_va():
+    from sentidos import voice
+    hecho = voice.probe_voice()
+    return True, "transcribe en " + str(hecho.get("device"))
+
+
+def voz_puesta():
+    from sentidos import voice
+    if not voice.speak_ready():
+        return False, "No esta instalada. Ejecuta ACTIVAR_VOZ_NATURAL.cmd."
+    return True, "instalada"
+
+
+def voz_va():
+    from pathlib import Path
+    from sentidos import voice
+    try:
+        hecho = voice.say("Hola. Soy ALPHA y ya puedo hablar.")
+        if not hecho:
+            return False, voice.speak_state()["why"] or "No ha salido audio."
+        peso = Path(hecho["wav"]).stat().st_size
+        return True, f"{hecho.get('seconds')} s de audio, {peso // 1024} KB, en {hecho.get('where')}"
+    finally:
+        voice.stop_speaking()
+
+
+# El orden importa: primero lo barato y lo que lo demas necesita. Asi un informe
+# cortado a medias ya dice algo.
+PASOS = (
+    ("Sistema", sistema),
+    ("Paquete de Claude", paquete),
+    ("Clave de Claude", clave),
+    ("Claude contesta", contesta),
+    ("Claude usa herramientas", catalogo),
+    ("La cache ahorra", cache),
+    ("Buscar en internet", internet),
+    ("Captura de pantalla", pantalla),
+    ("Claude ve la pantalla", mira),
+    ("Teclas de medios", teclas),
+    ("Tecla de llamada", llamada),
+    ("Ventana (navegador)", navegador),
+    ("Oido instalado", oido_puesto),
+    ("Oido transcribiendo", oido_va),
+    ("Voz instalada", voz_puesta),
+    ("Voz hablando", voz_va),
+)
+
+
+def todo(solo=None) -> list[Paso]:
+    return [prueba(nombre, trabajo) for nombre, trabajo in PASOS if not solo or nombre in solo]
+
+
+def texto(pasos) -> str:
+    lineas = ["COMPROBACION DE ALPHA  ·  " + time.strftime("%d/%m/%Y %H:%M"), ""]
+    mal = [p for p in pasos if not p.bien]
+    for p in pasos:
+        lineas.append(("  BIEN  " if p.bien else "  MAL   ") + p.nombre.ljust(26) + p.detalle[:170])
+    lineas += ["", f"{len(pasos) - len(mal)} de {len(pasos)} bien.",
+               f"Gasto de ALPHA este mes, segun su cuenta: {nube.gasto()['usd']:.4f} $"]
+    if mal:
+        lineas += ["", "Lo que no funciona:"] + [f"  - {p.nombre}: {p.detalle[:400]}" for p in mal]
+    return "\n".join(lineas)
+
+
+def main() -> int:
+    pasos = todo()
+    informe = texto(pasos)
+    try:
+        print(informe)
+    except UnicodeEncodeError:                    # una consola que no pinta tildes
+        print(informe.encode("ascii", "replace").decode("ascii"))
+    destino = lugar.AGENTE / "comprobacion.json"
+    try:
+        lugar.guarda(destino, {"utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                               "pasos": [p.dato() for p in pasos]})
+        print("\nGuardado en", destino)
+    except OSError as exc:
+        print("\nNo se ha podido guardar el informe:", type(exc).__name__)
+    return 0 if all(p.bien for p in pasos) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

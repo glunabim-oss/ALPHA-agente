@@ -1,0 +1,324 @@
+'use strict';
+// node --test tests/puente.test.js
+// La ventana entera contra un servidor fingido. Lo que se vigila: que lo que
+// pasa en un turno se ve, que un fallo se dice y no deja a ALPHA «pensando»
+// para siempre, que lo que no se deshace espera un clic con la orden a la
+// vista, que callarla no cuelga el turno, y que muda no se queda nunca.
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const vm=require('node:vm');
+
+const ui=name=>fs.readFileSync(path.join(__dirname,'../ui',name),'utf8');
+const html=ui('index.html');
+
+class El{
+  constructor(tag='div'){
+    this.tag=tag;this.children=[];this._texto='';this.value='';this.hidden=false;
+    this.disabled=false;this.className='';this.parent=null;this.scrollTop=0;this.scrollHeight=0;
+    const names=new Set();
+    this.nombres=names;
+    this.classList={
+      add:n=>names.add(n),remove:n=>names.delete(n),contains:n=>names.has(n),
+      toggle:(n,on)=>{(on===undefined?!names.has(n):on)?names.add(n):names.delete(n)}};
+  }
+  get textContent(){return this._texto+this.children.map(k=>typeof k==='string'?k:k.textContent).join('')}
+  set textContent(v){this._texto=String(v);this.children=[]}
+  append(...kids){for(const k of kids){if(typeof k!=='string')k.parent=this;this.children.push(k)}}
+  remove(){if(this.parent)this.parent.children=this.parent.children.filter(k=>k!==this)}
+  replaceChildren(...kids){this._texto='';this.children=[];this.append(...kids)}
+  setAttribute(){}
+  get childElementCount(){return this.children.length}
+  get firstElementChild(){return this.children[0]}
+}
+
+const ESTADO={clave:true,paquete:true,modelo:'claude-opus-5-6',esfuerzo:'low',internet:true,ocupada:false,
+  modelos:[{id:'claude-opus-5-6',nombre:'Opus'},{id:'claude-sonnet-5-6',nombre:'Sonnet'}],
+  gasto:{usd:1.5,mes:'2026-12'},tecla:{puesta:true,dicha:'Ctrl + Alt + Espacio',porque:''},
+  voz:{instalada:true,viva:true,donde:'cuda',porque:''},oido:{listo:true,porque:''}};
+
+// Un cuerpo que se lee a trozos, como el de verdad: aquí, partido a mitad de línea.
+function flujo(eventos){
+  const todo=Buffer.from(eventos.map(e=>JSON.stringify(e)+'\n').join(''),'utf8');
+  const corte=Math.max(1,Math.floor(todo.length/2)-3);
+  const trozos=[todo.subarray(0,corte),todo.subarray(corte)];
+  return {getReader:()=>({read:async()=>trozos.length?{done:false,value:new Uint8Array(trozos.shift())}:{done:true}})};
+}
+
+// rutas: {ruta: cuerpo => objeto | lista de eventos | Blob | Error}
+async function abre(rutas={},{llave='#llave',estado={}}={}){
+  const ids=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([,id])=>[id,new El()]));
+  // Lo que la página trae oculto, oculto; y lo que el guion crea con id, encontrable.
+  for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
+  const busca=(en,id)=>{for(const k of en.children){if(typeof k==='string')continue;if(k.id===id)return k;const d=busca(k,id);if(d)return d}return null};
+  const llamadas=[], cara=[], relojes=[], dichoSistema=[];
+  const todas={estado:()=>({...ESTADO,...estado}),pulso:()=>({llamada:false,avisos:[]}),calla:()=>({}),...rutas};
+  const caja={
+    document:{getElementById:id=>ids[id]||busca(ids.hablado,id),createElement:tag=>new El(tag),body:new El('body')},
+    location:{hash:llave},sessionStorage:{getItem:()=>'',setItem(){}},history:{replaceState(){}},
+    navigator:{},performance,console,Blob,TextDecoder,window:{},
+    URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},
+    setTimeout,clearTimeout,
+    setInterval:(fn,ms)=>{relojes.push([fn,ms]);return relojes.length},clearInterval(){},
+    AlphaCara:{estado:f=>cara.push(['estado',f]),voz:v=>cara.push(['voz',v]),lecturas:f=>cara.push(['lecturas',f])},
+    AlphaOido:{abre:async()=>{},suelta(){},escucha:async()=>null},
+    speechSynthesis:{getVoices:()=>[{lang:'es-ES'}],cancel(){},
+      speak:u=>{dichoSistema.push(u.text);setTimeout(()=>u.onend(),1)}},
+    SpeechSynthesisUtterance:class{constructor(t){this.text=t}},
+    fetch:async(url,opciones)=>{
+      const ruta=url.replace('/api/','');
+      assert.equal(opciones.headers['X-Alpha'],llave.slice(1),'sin la llave de la ventana');
+      const cuerpo=typeof opciones.body==='string'?JSON.parse(opciones.body):opciones.body;
+      llamadas.push([ruta,cuerpo]);
+      assert.ok(ruta in todas,'la ventana llamó a '+ruta+', que esta prueba no esperaba');
+      let sale;
+      try{sale=await todas[ruta](cuerpo)}
+      catch(e){return {ok:false,json:async()=>({error:e.message,codigo:e.codigo||''})}}
+      if(sale instanceof Blob)return {ok:true,blob:async()=>sale};
+      if(Array.isArray(sale))return {ok:true,body:flujo(sale)};
+      return {ok:true,json:async()=>sale};
+    },
+  };
+  caja.Audio=class{
+    constructor(){caja.sonidos=(caja.sonidos||[]);caja.sonidos.push(this)}
+    play(){if(caja.autoFin)setTimeout(()=>this.onended(),2);return Promise.resolve()}
+    pause(){if(this.onpause)this.onpause()}
+  };
+  caja.autoFin=true;
+  caja.globalThis=caja;caja.window=caja;               // como en un navegador
+  vm.createContext(caja);
+  vm.runInContext(ui('puente.js')+'\n;globalThis.__=({ver:()=>({etapa,ocupada,viva,cerrada})})',caja);
+  await new Promise(r=>setTimeout(r,20));
+  const lineas=()=>ids.hablado.children.map(k=>[[k.className,...k.nombres].join(' ').trim(),k.textContent]);
+  const escribe=async t=>{ids.dicho.value=t;await ids.barra.onsubmit({preventDefault(){}})};
+  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,
+          ver:()=>({...caja.__.ver()}),llamo:r=>llamadas.filter(c=>c[0]===r)};
+}
+const wav=()=>new Blob(['RIFF'],{type:'audio/wav'});
+const FIN={t:'fin',usd:0.01,mes:1.51,segundos:1.2};
+
+test('Al abrir enseña el modelo, el gasto y la tecla, y no pide la clave si ya está',async()=>{
+  const v=await abre();
+  assert.equal(v.ids.modelo.value,'claude-opus-5-6');
+  assert.equal(v.ids.modelo.children.length,2);
+  assert.equal(v.ids.gasto.textContent,'1,50 $ este mes');
+  assert.equal(v.ids.estado.textContent,'en espera · Ctrl + Alt + Espacio');
+  assert.equal(v.ids.aviso.hidden,true);
+  assert.equal(v.ids.hablado.children.length,0);
+});
+
+test('Sin clave pide pegarla, la manda una vez y no la deja escrita',async()=>{
+  let guardada='';
+  const v=await abre({clave:c=>{guardada=c.clave;return {...ESTADO,clave:true}}},{estado:{clave:false}});
+  const caja=v.ids.hablado.children[0];
+  assert.equal(caja.className,'llave');
+  const campo=caja.children.find(k=>k.tag==='input');
+  campo.value='sk-ant-una-clave';
+  await caja.onsubmit({preventDefault(){}});
+  assert.equal(guardada,'sk-ant-una-clave');
+  assert.equal(campo.value,'','la clave se quedó escrita en la pantalla');
+  assert.ok(!v.ids.hablado.children.includes(caja),'la caja de la clave sigue ahí');
+});
+
+test('Una clave que el servidor rechaza se dice y la caja sigue',async()=>{
+  const mal=Object.assign(Error('Eso no parece una clave de Claude.'),{codigo:'CLAVE_RARA'});
+  const v=await abre({clave:()=>{throw mal}},{estado:{clave:false}});
+  const caja=v.ids.hablado.children[0];
+  await caja.onsubmit({preventDefault(){}});
+  assert.equal(v.ids.aviso.textContent,'Eso no parece una clave de Claude. [CLAVE_RARA]');
+  assert.ok(v.ids.hablado.children.includes(caja));
+});
+
+test('Un turno escrito: se ve lo pedido, lo hecho y lo dicho, y suena cada frase en orden',async()=>{
+  const pedidas=[];
+  const v=await abre({
+    turno:()=>[{t:'accion',ve:'recordar · Se llama Gabriel.',ok:true,sale:false},
+               {t:'texto',d:'Encantada, '},{t:'texto',d:'Gabriel.'},{t:'voz',n:1},
+               {t:'texto',d:' Dime.'},{t:'voz',n:2},FIN],
+    voz:c=>{pedidas.push(c.n);return wav()}});
+  await v.escribe('me llamo Gabriel');
+  assert.deepEqual(v.llamo('turno')[0][1],{texto:'me llamo Gabriel'});
+  assert.deepEqual(v.lineas(),[['pides','me llamo Gabriel'],['hace','recordar · Se llama Gabriel.'],
+                               ['dice','Encantada, Gabriel. Dime.']]);
+  assert.deepEqual(pedidas,[1,2]);
+  assert.equal(v.caja.sonidos.length,2);
+  assert.equal(v.ids.gasto.textContent,'1,51 $ este mes');
+  assert.deepEqual(v.ver(),{etapa:'reposo',ocupada:false,viva:false,cerrada:false});
+  assert.equal(v.ids.dicho.value,'');
+});
+
+test('Una acción que falla se ve como fallo, con su motivo',async()=>{
+  const v=await abre({turno:()=>[{t:'accion',ve:'abrir · revit',ok:false,dice:'No encuentro eso.',sale:false},FIN]});
+  await v.escribe('abre revit');
+  assert.deepEqual(v.lineas()[1],['hace falla','abrir · revit · No encuentro eso.']);
+});
+
+test('Lo que sale del PC queda marcado',async()=>{
+  const v=await abre({turno:()=>[{t:'accion',ve:'mirar la pantalla',ok:true,sale:true},FIN]});
+  await v.escribe('qué ves');
+  assert.deepEqual(v.lineas()[1],['hace sale','mirar la pantalla']);
+});
+
+test('El texto de después de una acción va en párrafo aparte',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Voy.'},{t:'sigue'},
+    {t:'accion',ve:'abrir · excel',ok:true,sale:false},{t:'texto',d:'Hecho.'},FIN]});
+  await v.escribe('abre excel');
+  assert.deepEqual(v.lineas().map(l=>l[1]),['abre excel','Voy.','abrir · excel','Hecho.']);
+});
+
+test('Un fallo del servidor se dice con su código y ALPHA no se queda pensando',async()=>{
+  const v=await abre({turno:()=>[{t:'fallo',d:'La clave de Claude no vale.',codigo:'CLAVE_MALA'},FIN]});
+  await v.escribe('hola');
+  assert.equal(v.ids.aviso.textContent,'La clave de Claude no vale. [CLAVE_MALA]');
+  assert.equal(v.ids.aviso.hidden,false);
+  assert.equal(v.ver().etapa,'reposo');
+  assert.equal(v.ver().ocupada,false);
+});
+
+test('Si el servidor no contesta, se dice cómo volver a abrirlo',async()=>{
+  const v=await abre();
+  v.caja.fetch=async()=>{throw TypeError('Failed to fetch')};
+  await v.escribe('hola');
+  assert.match(v.ids.aviso.textContent,/INICIAR_ALPHA\.cmd/);
+  assert.equal(v.ver().ocupada,false);
+});
+
+test('Lo que no se deshace enseña la orden entera y espera el clic',async()=>{
+  const decididos=[];
+  const v=await abre({
+    turno:()=>[{t:'permiso',n:7,ve:'cerrar Chrome',detalle:'Stop-Process -Name chrome -Force'},
+               {t:'texto',d:'Apruébalo en la pantalla.'},FIN],
+    permiso:c=>{decididos.push(c);return [{t:'accion',ve:'cerrar Chrome',ok:true},FIN]}});
+  await v.escribe('cierra chrome');
+  const caja=v.ids.hablado.children.find(k=>k.className==='permiso');
+  assert.ok(caja,'no hay caja de permiso');
+  assert.equal(caja.children.find(k=>k.tag==='pre').textContent,'Stop-Process -Name chrome -Force');
+  assert.deepEqual(decididos,[],'se decidió sin que nadie pulsara');
+  const [si,no]=caja.children.filter(k=>k.tag==='button');
+  assert.deepEqual([si.textContent,no.textContent],['hazlo','déjalo']);
+  await si.onclick();
+  assert.deepEqual(decididos,[{n:7,si:true}]);
+  assert.ok(!v.ids.hablado.children.includes(caja),'la caja sigue ahí: se podría pulsar dos veces');
+  assert.deepEqual(v.lineas().at(-1),['hace','cerrar Chrome']);
+});
+
+test('«Déjalo» manda que no',async()=>{
+  const decididos=[];
+  const v=await abre({turno:()=>[{t:'permiso',n:3,ve:'borrar',detalle:'del x'},FIN],
+                      permiso:c=>{decididos.push(c);return [FIN]}});
+  await v.escribe('borra eso');
+  const caja=v.ids.hablado.children.find(k=>k.className==='permiso');
+  await caja.children.filter(k=>k.tag==='button')[1].onclick();
+  assert.deepEqual(decididos,[{n:3,si:false}]);
+});
+
+test('Callarla mientras habla no cuelga el turno',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Una frase muy larga.'},{t:'voz',n:1},{t:'voz',n:2},FIN],
+                      voz:()=>wav()});
+  v.caja.autoFin=false;                       // el audio no acaba solo
+  const turno=v.escribe('cuéntame');
+  await new Promise(r=>setTimeout(r,30));
+  assert.equal(v.ver().etapa,'respondiendo');
+  v.ids.nucleo.onclick();                     // tocar la cara
+  await Promise.race([turno,new Promise((_,no)=>setTimeout(()=>no(Error('el turno se quedó colgado')),500))]);
+  assert.equal(v.llamo('calla').length,1);
+  assert.equal(v.caja.sonidos.length,1,'siguió con la frase siguiente después de callarla');
+  assert.equal(v.ver().etapa,'reposo');
+});
+
+test('Sin voz natural lo dice entero con la voz de Windows: muda nunca',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Son las cinco. '},{t:'muda'},{t:'texto',d:'¿Algo más?'},FIN]});
+  await v.escribe('qué hora es');
+  assert.deepEqual(v.dichoSistema,['Son las cinco. ¿Algo más?']);
+  assert.equal(v.llamo('voz').length,0);
+});
+
+test('Mientras hace una cosa no acepta otra, y lo dice',async()=>{
+  let suelta;
+  const v=await abre({turno:()=>new Promise(r=>{suelta=()=>r([FIN])})});
+  const primero=v.escribe('uno');
+  await new Promise(r=>setTimeout(r,5));
+  await v.escribe('dos');
+  assert.equal(v.llamo('turno').length,1);
+  assert.match(v.ids.aviso.textContent,/Espera/);
+  assert.equal(v.ids.dicho.value,'dos','se perdió lo que estaba escribiendo');
+  suelta();await primero;
+});
+
+test('Un aviso que salta se ve y se dice en voz alta',async()=>{
+  const dichos=[];
+  const v=await abre({pulso:()=>({llamada:false,avisos:[{texto:'Llamar a Hidrotec',tarde:''}]}),
+                      di:c=>{dichos.push(c.texto);return wav()}});
+  const [late,cada]=v.relojes.find(([,ms])=>ms===1500);
+  assert.equal(cada,1500);
+  await late();
+  await new Promise(r=>setTimeout(r,20));
+  assert.deepEqual(v.lineas(),[['hace','aviso'],['dice','Llamar a Hidrotec']]);
+  assert.deepEqual(dichos,['Aviso. Llamar a Hidrotec']);
+});
+
+test('Un aviso sin voz natural, o con la voz rota, se dice con la de Windows',async()=>{
+  const sin=await abre({pulso:()=>({llamada:false,avisos:[{texto:'Sacar la pizza',tarde:''}]})},
+                       {estado:{voz:{instalada:false,viva:false,donde:'',porque:''}}});
+  await sin.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,20));
+  assert.deepEqual(sin.dichoSistema,['Aviso. Sacar la pizza']);
+  assert.equal(sin.llamo('di').length,0,'pidió una voz que sabe que no hay');
+
+  const rota=await abre({pulso:()=>({llamada:false,avisos:[{texto:'Sacar la pizza',tarde:''}]}),
+                         di:()=>{throw Error('La voz no ha arrancado.')}});
+  await rota.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,20));
+  assert.deepEqual(rota.dichoSistema,['Aviso. Sacar la pizza']);
+  assert.equal(rota.ver().etapa,'reposo');
+});
+
+test('La tecla de llamada abre la conversación',async()=>{
+  let abierto=0;
+  const v=await abre({pulso:()=>({llamada:true,avisos:[]})});
+  v.caja.AlphaOido.abre=async()=>{abierto++};
+  v.caja.AlphaOido.escucha=()=>new Promise(()=>{});       // se queda escuchando
+  await v.relojes.find(([,ms])=>ms===1500)[0]();
+  await new Promise(r=>setTimeout(r,10));
+  assert.equal(abierto,1);
+  assert.equal(v.ver().viva,true);
+  assert.equal(v.ids.estado.textContent,'escuchando');
+});
+
+test('Si el micrófono no abre, dice por qué y no se queda escuchando',async()=>{
+  const v=await abre();
+  v.caja.AlphaOido.abre=async()=>{throw Error('No encuentro ningún micrófono conectado.')};
+  await v.ids.mic.onclick();
+  await new Promise(r=>setTimeout(r,5));
+  assert.equal(v.ids.aviso.textContent,'No encuentro ningún micrófono conectado.');
+  assert.equal(v.ver().viva,false);
+});
+
+test('Lo que oye se manda como audio y lo entendido se enseña',async()=>{
+  const clip=new Blob(['RIFFvoz'],{type:'audio/wav'});
+  let veces=0;
+  const v=await abre({turno:c=>{assert.ok(c instanceof Blob);
+    return [{t:'oido',d:'¿Qué hora es?'},{t:'texto',d:'Las cinco.'},FIN]}});
+  v.caja.AlphaOido.escucha=async()=>{veces++;if(veces===1)return clip;return new Promise(()=>{})};
+  v.ids.mic.onclick();
+  await new Promise(r=>setTimeout(r,40));
+  assert.deepEqual(v.lineas(),[['pides','¿Qué hora es?'],['dice','Las cinco.']]);
+  assert.equal(veces,2,'no volvió a escuchar después de contestar');
+});
+
+test('Cerrar lo pide al servidor y deja la pantalla diciéndolo',async()=>{
+  const v=await abre({salir:()=>({})});
+  await v.ids.salir.onclick();
+  assert.equal(v.llamo('salir').length,1);
+  assert.match(v.lineas().at(-1)[1],/se ha cerrado/);
+  assert.equal(v.ids.estado.textContent,'cerrada');
+  await v.escribe('hola');
+  assert.equal(v.llamo('turno').length,0);
+});
+
+test('Sin la llave de la ventana no llama a nada y dice cómo abrirla',async()=>{
+  const v=await abre({},{llave:''});
+  assert.equal(v.llamadas.length,0);
+  assert.match(v.ids.aviso.textContent,/INICIAR_ALPHA\.cmd/);
+});

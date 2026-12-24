@@ -1,0 +1,111 @@
+"""Lo que comparten las pruebas: una carpeta de datos de usar y tirar, y una API de mentira.
+
+La API falsa no sustituye al paquete de Claude: lo usa entero. Lo unico falso
+es la red. Asi lo que se comprueba es lo que el paquete de verdad enviaria.
+"""
+import json
+import shutil
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+from nucleo import lugar
+
+
+def _http():
+    """La biblioteca de red que usa el paquete de Claude instalado. Ha cambiado de nombre
+    entre versiones, asi que se le pregunta al paquete en vez de suponerla."""
+    import importlib
+    for nombre in ("httpx2", "httpx"):
+        try:
+            return importlib.import_module(nombre)
+        except ImportError:
+            continue
+    raise ImportError("el paquete de Claude no trae su biblioteca de red")
+
+
+def casa_de_prueba(caso):
+    """Mandar todo lo que ALPHA guarda a una carpeta que se borra al acabar."""
+    raiz = Path(tempfile.mkdtemp(prefix="alpha-prueba-"))
+    caso.addCleanup(shutil.rmtree, raiz, True)
+    for nombre, valor in (("AGENTE", raiz), ("CLAVE", raiz / "clave.txt"),
+                          ("MEMORIA", raiz / "memoria.json"), ("AVISOS", raiz / "avisos.json"),
+                          ("AJUSTES", raiz / "ajustes.json"), ("GASTO", raiz / "gasto.json"),
+                          ("CAPTURAS", raiz / "capturas"), ("VENTANA", raiz / "ventana"),
+                          ("PAQUETES", raiz / "paquetes")):
+        parche = mock.patch.object(lugar, nombre, valor)
+        parche.start()
+        caso.addCleanup(parche.stop)
+    return raiz
+
+
+def _evento(nombre, dato):
+    return f"event: {nombre}\ndata: {json.dumps(dato)}\n\n"
+
+
+def respuesta(bloques, razon="end_turn", uso=None):
+    """Una respuesta de la API, en el formato en que llega por la red (SSE).
+
+    `bloques` son los bloques de contenido tal como los devuelve la API.
+    """
+    uso = {"input_tokens": 100, "output_tokens": 20, **(uso or {})}
+    out = _evento("message_start", {"type": "message_start", "message": {
+        "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
+        "content": [], "stop_reason": None, "stop_sequence": None,
+        "usage": {"input_tokens": uso["input_tokens"], "output_tokens": 0,
+                  **{k: v for k, v in uso.items() if k.startswith("cache")}}}})
+    for i, bloque in enumerate(bloques):
+        tipo = bloque["type"]
+        if tipo == "text":
+            inicio, deltas = {"type": "text", "text": ""}, [
+                {"type": "text_delta", "text": trozo} for trozo in _trozos(bloque["text"])]
+        elif tipo == "thinking":
+            inicio = {"type": "thinking", "thinking": "", "signature": ""}
+            deltas = [{"type": "signature_delta", "signature": bloque["signature"]}]
+        elif tipo in ("tool_use", "server_tool_use"):
+            inicio = {**bloque, "input": {}}
+            deltas = [{"type": "input_json_delta", "partial_json": json.dumps(bloque["input"])}]
+        else:                                     # llega entero: resultados de busqueda
+            inicio, deltas = bloque, []
+        out += _evento("content_block_start", {"type": "content_block_start", "index": i,
+                                               "content_block": inicio})
+        for delta in deltas:
+            out += _evento("content_block_delta", {"type": "content_block_delta", "index": i,
+                                                   "delta": delta})
+        out += _evento("content_block_stop", {"type": "content_block_stop", "index": i})
+    out += _evento("message_delta", {"type": "message_delta",
+                                     "delta": {"stop_reason": razon, "stop_sequence": None},
+                                     "usage": {"output_tokens": uso["output_tokens"]}})
+    return out + _evento("message_stop", {"type": "message_stop"})
+
+
+def _trozos(texto, largo=7):
+    return [texto[i:i + largo] for i in range(0, len(texto), largo)] or [""]
+
+
+class Red:
+    """La red de mentira: contesta por orden lo que se le prepare, y guarda lo que le llega."""
+
+    def __init__(self, *respuestas):
+        self.respuestas = list(respuestas)
+        self.pedidos, self.cabeceras = [], []
+
+    def atiende(self, peticion):
+        httpx = _http()
+        self.pedidos.append(json.loads(peticion.content))
+        self.cabeceras.append(dict(peticion.headers))
+        if not self.respuestas:
+            raise AssertionError("ALPHA llamó a la API más veces de las previstas")
+        siguiente = self.respuestas.pop(0)
+        if isinstance(siguiente, int):
+            return httpx.Response(siguiente, json={"type": "error", "error": {
+                "type": "api_error", "message": "fallo preparado por la prueba"}})
+        return httpx.Response(200, content=siguiente.encode("utf-8"),
+                              headers={"content-type": "text/event-stream"})
+
+    def cliente(self):
+        import anthropic
+        httpx = _http()
+        return anthropic.Anthropic(
+            api_key="sk-ant-prueba", max_retries=0,
+            http_client=httpx.Client(transport=httpx.MockTransport(self.atiende)))

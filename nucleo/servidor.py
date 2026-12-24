@@ -1,0 +1,343 @@
+"""La puerta entre la pantalla y el agente. Solo escucha en este PC.
+
+Dos clases de respuesta: las normales, que contestan y acaban, y los turnos, que
+van contando lo que pasa linea a linea mientras pasa (texto, acciones, audio).
+
+Lo que protege la puerta: solo atiende a 127.0.0.1, solo a quien trae la clave
+de la ventana —que viaja en la direccion, tras la almohadilla, y nunca llega al
+servidor en una peticion de pagina—, y solo sirve los archivos de una lista.
+"""
+from __future__ import annotations
+
+import json
+import queue
+import secrets
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from . import VERSION, avisos, nube, tecla
+from .agente import Agente
+from .errores import Fallo
+from .habla import Hablador
+
+WEB = Path(__file__).resolve().parent.parent / "ui"
+ARCHIVOS = {
+    "/": ("index.html", "text/html"), "/cara.css": ("cara.css", "text/css"),
+    "/cara.js": ("cara.js", "text/javascript"), "/oido.js": ("oido.js", "text/javascript"),
+    "/puente.js": ("puente.js", "text/javascript"),
+    "/rostro.jpg": ("rostro.jpg", "image/jpeg"), "/cerrados.jpg": ("cerrados.jpg", "image/jpeg"),
+    "/boca1.jpg": ("boca1.jpg", "image/jpeg"), "/boca2.jpg": ("boca2.jpg", "image/jpeg"),
+    "/icono.svg": ("icono.svg", "image/svg+xml"),
+}
+NORMA = ("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+         "form-action 'none'; media-src blob:; object-src 'none'")
+CABE = 8 * 1024 * 1024     # lo mas que se acepta en una peticion
+GUARDA = 40                # audios que se tienen listos a la vez
+
+
+class Sentidos:
+    """El oido y la voz, tal como los usa el servidor. Las pruebas ponen otros."""
+
+    def oye(self, audio: bytes) -> str:
+        from sentidos import voice
+        return voice.transcribe(audio, dictate=True)
+
+    def di(self, texto: str):
+        from sentidos import voice
+        hecho = voice.say(texto)
+        if not hecho:
+            return None
+        try:
+            # El motor borra cada audio al hacer el siguiente: se lee ya.
+            return Path(hecho["wav"]).read_bytes()
+        except OSError:
+            return None
+
+    def estado(self) -> dict:
+        from sentidos import voice
+        voz = voice.speak_state()
+        return {"voz": {"instalada": voz["installed"], "viva": voz["alive"],
+                        "donde": voz["where"], "porque": voz["why"]},
+                "oido": {"listo": voice.audio_ready(), "porque": voice.hear_state()["why"]}}
+
+    def calienta(self) -> None:
+        from sentidos import voice
+        voice.warm_voice()
+
+    def cierra(self) -> None:
+        from sentidos import voice
+        voice.stop_speaking()
+        voice.retire_hearing(force=True)
+
+
+class Alpha:
+    """Lo que vive mientras ALPHA esta abierta: el agente, los audios listos y la tecla."""
+
+    def __init__(self, agente=None, sentidos=None):
+        self.clave = secrets.token_urlsafe(32)
+        self._agente = agente
+        self.sentidos = sentidos or Sentidos()
+        self.audios: dict[int, bytes] = {}
+        self.cuenta = 0
+        self.cerrojo = threading.Lock()
+        self.llamada = threading.Event()
+        self.salir = threading.Event()
+        self.pulso = 0.0
+        self.hablador = None
+
+    def agente(self) -> Agente:
+        if self._agente is None:
+            self._agente = Agente()
+        return self._agente
+
+    def guarda(self, audio: bytes) -> int:
+        with self.cerrojo:
+            self.cuenta += 1
+            self.audios[self.cuenta] = audio
+            for viejo in sorted(self.audios)[:-GUARDA]:
+                del self.audios[viejo]
+            return self.cuenta
+
+    def audio(self, numero) -> bytes:
+        with self.cerrojo:
+            try:
+                return self.audios.pop(int(numero))
+            except (KeyError, TypeError, ValueError):
+                raise Fallo("Ese audio ya no esta.", "AUDIO_NADA", 404) from None
+
+    def estado(self) -> dict:
+        agente = self.agente()
+        out = {"version": VERSION, "clave": nube.hay_clave(), "paquete": nube.paquete_listo(),
+               "modelo": agente.modelo, "esfuerzo": agente.esfuerzo,
+               "modelos": [{"id": m, "nombre": nube.NOMBRES[m]} for m in nube.PRECIOS],
+               "gasto": nube.gasto(), "tecla": tecla.estado(),
+               "internet": agente.internet, "ocupada": agente.cerrojo.locked()}
+        out.update(self.sentidos.estado())
+        return out
+
+
+def _json(dato) -> bytes:
+    return json.dumps(dato, ensure_ascii=False).encode("utf-8")
+
+
+class Puerta(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "ALPHA"
+    sys_version = ""
+
+    def log_message(self, *_):                    # nada a la consola: llevaria lo que dices
+        pass
+
+    @property
+    def alpha(self) -> Alpha:
+        return self.server.alpha
+
+    def _cabeceras(self, codigo, tipo, largo=None):
+        self.send_response(codigo)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", NORMA)
+        if largo is None:
+            # Un turno no sabe cuanto va a ocupar: acaba cuando se cierra.
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        else:
+            self.send_header("Content-Length", str(largo))
+        self.end_headers()
+
+    def _responde(self, datos: bytes, tipo="application/json; charset=utf-8", codigo=200):
+        self._cabeceras(codigo, tipo, len(datos))
+        self.wfile.write(datos)
+
+    def _falla(self, fallo: Fallo):
+        self._responde(_json({"error": str(fallo), "codigo": fallo.code}), codigo=fallo.status)
+
+    def do_GET(self):
+        ruta = self.path.split("?", 1)[0]
+        hallado = ARCHIVOS.get(ruta)
+        if hallado is None:
+            self._responde(b"No existe.", "text/plain; charset=utf-8", 404)
+            return
+        nombre, tipo = hallado
+        texto = not tipo.startswith("image/") or tipo == "image/svg+xml"
+        self._responde((WEB / nombre).read_bytes(), tipo + ("; charset=utf-8" if texto else ""))
+
+    def do_POST(self):
+        try:
+            self._atiende()
+        except Fallo as fallo:
+            self._falla(fallo)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as exc:                  # noqa: BLE001 - la puerta no se cae
+            self._falla(Fallo(f"ALPHA ha fallado por dentro ({type(exc).__name__}).",
+                              "INTERNO", 500))
+
+    def _cuerpo(self) -> bytes:
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            largo = -1
+        if not 0 <= largo <= CABE:
+            self.close_connection = True
+            raise Fallo("Eso es demasiado grande.", "GRANDE", 413)
+        return self.rfile.read(largo) if largo else b""
+
+    def _atiende(self):
+        cuerpo = self._cuerpo()
+        if not self.path.startswith("/api/"):
+            raise Fallo("No existe.", "NO_EXISTE", 404)
+        if not secrets.compare_digest(self.headers.get("X-Alpha") or "", self.alpha.clave):
+            raise Fallo("Abre ALPHA desde INICIAR_ALPHA.cmd.", "SIN_LLAVE", 403)
+        origen = self.headers.get("Origin")
+        if origen and origen != f"http://127.0.0.1:{self.server.server_port}":
+            raise Fallo("Esa peticion no viene de la ventana de ALPHA.", "ORIGEN", 403)
+        ruta = self.path[len("/api/"):]
+        sonido = (self.headers.get("Content-Type") or "").startswith(("audio/", "application/octet"))
+        if sonido:
+            dato = {}
+        else:
+            try:
+                dato = json.loads(cuerpo or b"{}")
+            except ValueError:
+                raise Fallo("Peticion ilegible.", "ILEGIBLE", 400) from None
+            if not isinstance(dato, dict):
+                raise Fallo("Peticion ilegible.", "ILEGIBLE", 400)
+        a = self.alpha
+        if ruta == "turno":
+            self._turno(cuerpo if sonido else None, str(dato.get("texto") or ""))
+        elif ruta == "permiso":
+            self._fluye(lambda emite: a.agente().decide(dato.get("n"), bool(dato.get("si")), emite))
+        elif ruta == "voz":
+            self._responde(a.audio(dato.get("n")), "audio/wav")
+        elif ruta == "di":
+            audio = a.sentidos.di(str(dato.get("texto") or "")[:600])
+            if audio is None:
+                raise Fallo("La voz natural no esta disponible.", "SIN_VOZ", 409)
+            self._responde(audio, "audio/wav")
+        elif ruta == "estado":
+            self._responde(_json(a.estado()))
+        elif ruta == "pulso":
+            a.pulso = time.monotonic()
+            llamada = a.llamada.is_set()
+            a.llamada.clear()
+            tocan = avisos.vencidos()
+            for aviso in tocan:
+                a.agente().anota(f"[Saltó un aviso y ya se lo has dicho: {aviso['texto']}]")
+            self._responde(_json({"llamada": llamada, "avisos": tocan}))
+        elif ruta == "calla":
+            if a.hablador is not None:
+                a.hablador.calla()
+            self._responde(_json({"callada": True}))
+        elif ruta == "clave":
+            nube.guarda_clave(dato.get("clave"))
+            self._responde(_json(a.estado()))
+        elif ruta == "quita_clave":
+            nube.quita_clave()
+            self._responde(_json(a.estado()))
+        elif ruta == "modelo":
+            a.agente().cambia(str(dato.get("modelo") or ""), str(dato.get("esfuerzo") or ""))
+            self._responde(_json(a.estado()))
+        elif ruta == "nueva":
+            if not a.agente().cerrojo.acquire(blocking=False):
+                raise Fallo("Todavia estoy con lo anterior.", "OCUPADA", 409)
+            try:
+                a.agente().nueva()
+            finally:
+                a.agente().cerrojo.release()
+            self._responde(_json({"nueva": True}))
+        elif ruta == "salir":
+            self._responde(_json({"adios": True}))
+            a.salir.set()
+        else:
+            raise Fallo("No existe.", "NO_EXISTE", 404)
+
+    # ───── Los turnos ─────────────────────────────────────────────────────
+
+    def _turno(self, audio, texto):
+        a = self.alpha
+
+        def trabajo(emite):
+            dicho = texto
+            if audio is not None:
+                try:
+                    dicho = a.sentidos.oye(audio)
+                except Fallo as fallo:
+                    if fallo.code not in ("VOICE_NO_SPEECH", "VOICE_EMPTY"):
+                        raise
+                    dicho = ""
+                dicho = " ".join(str(dicho or "").split())
+                if not dicho:
+                    emite({"t": "nada"})
+                    return {}
+                emite({"t": "oido", "d": dicho})
+            return a.agente().turno(dicho, emite)
+        self._fluye(trabajo)
+
+    def _linea(self, evento) -> bool:
+        try:
+            self.wfile.write(_json(evento) + b"\n")
+            self.wfile.flush()
+            return True
+        except OSError:
+            return False
+
+    def _fluye(self, trabajo):
+        """Un turno: el agente trabaja en su hilo y aqui se va contando lo que pasa."""
+        a = self.alpha
+        if a.agente().cerrojo.locked():
+            raise Fallo("Todavia estoy con lo anterior.", "OCUPADA", 409)
+        self._cabeceras(200, "application/x-ndjson; charset=utf-8")
+        cola: queue.Queue = queue.Queue()
+        hablador = a.hablador = Hablador(cola.put, a.sentidos.di, a.guarda)
+
+        def corre():
+            try:
+                fin = trabajo(cola.put) or {}
+            except Fallo as fallo:
+                cola.put({"t": "fallo", "d": str(fallo), "codigo": fallo.code})
+                fin = {}
+            except Exception as exc:              # noqa: BLE001
+                cola.put({"t": "fallo", "d": f"ALPHA ha fallado por dentro "
+                                             f"({type(exc).__name__}).", "codigo": "INTERNO"})
+                fin = {}
+            cola.put({"t": "_fin", "fin": fin})
+        threading.Thread(target=corre, daemon=True, name="alpha-turno").start()
+        fin, sigue = {}, True
+        while True:
+            evento = cola.get()
+            tipo = evento["t"]
+            if tipo == "texto":
+                hablador.alimenta(evento["d"])
+            elif tipo == "sigue":
+                hablador.corta()
+            elif tipo == "_fin":
+                fin = evento["fin"]
+                hablador.cierra()
+                continue
+            elif tipo == "_voz_fin":
+                break
+            # Si la ventana se fue, se deja de escribir pero el turno se termina:
+            # cortarlo a medias dejaria al agente a mitad de una accion.
+            if sigue and not self._linea(evento):
+                sigue = False
+                hablador.calla()
+        if sigue:
+            fin = {k: v for k, v in fin.items() if k != "dijo"}
+            self._linea({"t": "fin", **fin})
+
+
+class Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, alpha: Alpha | None = None, puerto: int = 0):
+        super().__init__(("127.0.0.1", puerto), Puerta)
+        self.alpha = alpha or Alpha()
+
+    @property
+    def enlace(self) -> str:
+        return f"http://127.0.0.1:{self.server_port}/#{self.alpha.clave}"

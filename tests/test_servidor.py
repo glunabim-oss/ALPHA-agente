@@ -1,0 +1,260 @@
+"""La puerta, por HTTP de verdad: quién entra, qué se sirve y cómo se cuenta un turno."""
+import json
+import re
+import threading
+import unittest
+from contextlib import closing
+from http.client import HTTPConnection
+from pathlib import Path
+
+from nucleo import agente, avisos, nube, servidor
+from tests.apoyo import Red, casa_de_prueba, respuesta
+
+RAIZ = Path(__file__).resolve().parents[1]
+
+
+class Falsos:
+    """El oído y la voz de mentira. Tienen que parecerse a los de verdad: ver abajo."""
+
+    def __init__(self, oido="¿Qué hora es?", voz=True):
+        self.oido, self.voz, self.dichas = oido, voz, []
+
+    def oye(self, audio):
+        if isinstance(self.oido, Exception):
+            raise self.oido
+        return self.oido
+
+    def di(self, texto):
+        self.dichas.append(texto)
+        return b"RIFF" + texto.encode("utf-8") if self.voz else None
+
+    def estado(self):
+        return {"voz": {"instalada": self.voz, "viva": self.voz, "donde": "cuda", "porque": ""},
+                "oido": {"listo": True, "porque": ""}}
+
+    def calienta(self):
+        pass
+
+    def cierra(self):
+        pass
+
+
+class Caso(unittest.TestCase):
+    def setUp(self):
+        casa_de_prueba(self)
+
+    def abre(self, *respuestas, sentidos=None):
+        self.red = Red(*respuestas)
+        self.sentidos = sentidos or Falsos()
+        self.alpha = servidor.Alpha(agente=agente.Agente(cliente=self.red.cliente()),
+                                    sentidos=self.sentidos)
+        self.servidor = servidor.Servidor(self.alpha)
+        hilo = threading.Thread(target=self.servidor.serve_forever, daemon=True)
+        hilo.start()
+        self.addCleanup(self.servidor.server_close)
+        self.addCleanup(self.servidor.shutdown)
+
+    def pide(self, ruta, dato=None, llave=True, audio=None, origen=None, metodo="POST"):
+        cabeceras = {"X-Alpha": self.alpha.clave} if llave else {}
+        cuerpo = audio if audio is not None else json.dumps(dato or {}).encode("utf-8")
+        cabeceras["Content-Type"] = "audio/wav" if audio is not None else "application/json"
+        if origen:
+            cabeceras["Origin"] = origen
+        with closing(HTTPConnection("127.0.0.1", self.servidor.server_port, timeout=10)) as c:
+            c.request(metodo, ruta, body=cuerpo if metodo == "POST" else None, headers=cabeceras)
+            r = c.getresponse()
+            return r.status, dict(r.getheaders()), r.read()
+
+    def turno(self, ruta="/api/turno", **kw):
+        codigo, _, crudo = self.pide(ruta, **kw)
+        self.assertEqual(codigo, 200, crudo)
+        return [json.loads(linea) for linea in crudo.decode("utf-8").splitlines() if linea]
+
+
+class QuienEntraTests(Caso):
+    def test_without_the_window_key_nothing_is_answered(self):
+        self.abre()
+        for ruta in ("estado", "turno", "salir", "clave", "voz"):
+            codigo, _, crudo = self.pide("/api/" + ruta, llave=False)
+            self.assertEqual((codigo, json.loads(crudo)["codigo"]), (403, "SIN_LLAVE"), ruta)
+        self.assertFalse(self.alpha.salir.is_set())
+
+    def test_another_site_cannot_drive_alpha(self):
+        self.abre()
+        codigo, _, crudo = self.pide("/api/estado", origen="https://malo.example")
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (403, "ORIGEN"))
+        propio = f"http://127.0.0.1:{self.servidor.server_port}"
+        self.assertEqual(self.pide("/api/estado", origen=propio)[0], 200)
+
+    def test_only_listed_files_are_served_and_with_the_policy(self):
+        self.abre()
+        for ruta, (nombre, tipo) in servidor.ARCHIVOS.items():
+            codigo, cabeceras, crudo = self.pide(ruta, metodo="GET")
+            self.assertEqual(codigo, 200, ruta)
+            self.assertTrue(cabeceras["Content-Type"].startswith(tipo), ruta)
+            self.assertEqual(crudo, (RAIZ / "ui" / nombre).read_bytes(), ruta)
+            self.assertIn("default-src 'self'", cabeceras["Content-Security-Policy"])
+        for fuera in ("/../alpha.py", "/nucleo/nube.py", "/ui/index.html", "/clave.txt"):
+            self.assertEqual(self.pide(fuera, metodo="GET")[0], 404, fuera)
+
+    def test_a_picture_is_not_labelled_as_text(self):
+        self.abre()
+        self.assertEqual(self.pide("/rostro.jpg", metodo="GET")[1]["Content-Type"], "image/jpeg")
+
+    def test_the_key_never_leaves_in_the_state(self):
+        self.abre()
+        self.pide("/api/clave", {"clave": "sk-ant-secreta-de-prueba"})
+        codigo, _, crudo = self.pide("/api/estado")
+        self.assertTrue(json.loads(crudo)["clave"])
+        self.assertNotIn(b"secreta", crudo)
+        self.assertNotIn(self.alpha.clave.encode(), crudo)
+
+    def test_something_that_is_not_a_key_is_refused(self):
+        self.abre()
+        codigo, _, crudo = self.pide("/api/clave", {"clave": "hola"})
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (400, "CLAVE_RARA"))
+        self.assertFalse(nube.hay_clave())
+
+    def test_too_big_a_request_is_refused_before_reading_it(self):
+        self.abre()
+        with closing(HTTPConnection("127.0.0.1", self.servidor.server_port, timeout=10)) as c:
+            c.putrequest("POST", "/api/turno")
+            c.putheader("X-Alpha", self.alpha.clave)
+            c.putheader("Content-Length", str(servidor.CABE + 1))
+            c.endheaders()
+            self.assertEqual(c.getresponse().status, 413)
+
+
+class TurnoTests(Caso):
+    def test_a_written_turn_is_told_line_by_line_and_spoken_by_sentences(self):
+        self.abre(respuesta([{"type": "text", "text": "Son las cinco. ¿Necesitas algo más?"}]))
+        eventos = self.turno(dato={"texto": "qué hora es"})
+        tipos = [e["t"] for e in eventos]
+        self.assertEqual(tipos[-1], "fin")
+        self.assertEqual("".join(e["d"] for e in eventos if e["t"] == "texto"),
+                         "Son las cinco. ¿Necesitas algo más?")
+        self.assertEqual(self.sentidos.dichas, ["Son las cinco.", "¿Necesitas algo más?"])
+        numeros = [e["n"] for e in eventos if e["t"] == "voz"]
+        self.assertEqual(len(numeros), 2)
+        # Cada audio se recoge una vez, y es el de su frase.
+        codigo, cabeceras, audio = self.pide("/api/voz", {"n": numeros[0]})
+        self.assertEqual((codigo, cabeceras["Content-Type"]), (200, "audio/wav"))
+        self.assertEqual(audio, "RIFFSon las cinco.".encode("utf-8"))
+        self.assertEqual(self.pide("/api/voz", {"n": numeros[0]})[0], 404)
+        # Lo que ALPHA dijo no viaja dos veces: ya llegó a trozos.
+        self.assertNotIn("dijo", eventos[-1])
+        self.assertIn("usd", eventos[-1])
+
+    def test_a_spoken_turn_says_what_it_heard_first(self):
+        self.abre(respuesta([{"type": "text", "text": "Las cinco."}]))
+        eventos = self.turno(audio=b"RIFF-un-wav")
+        self.assertEqual(eventos[0], {"t": "oido", "d": "¿Qué hora es?"})
+        self.assertIn("¿Qué hora es?", self.red.pedidos[0]["messages"][0]["content"][0]["text"])
+
+    def test_silence_costs_nothing(self):
+        self.abre(sentidos=Falsos(oido="   "))
+        eventos = self.turno(audio=b"RIFF-silencio")
+        self.assertEqual([e["t"] for e in eventos], ["nada", "fin"])
+        self.assertEqual(self.red.pedidos, [], "llamó a Claude sin que nadie dijera nada")
+
+    def test_a_deaf_ear_is_a_failure_with_its_reason(self):
+        from nucleo.errores import Fallo
+        self.abre(sentidos=Falsos(oido=Fallo("Activa primero el motor con ACTIVAR_AUDIO.cmd.",
+                                              "VOICE_MISSING", 409)))
+        eventos = self.turno(audio=b"RIFF")
+        self.assertEqual(eventos[0]["t"], "fallo")
+        self.assertEqual(eventos[0]["codigo"], "VOICE_MISSING")
+        self.assertEqual(eventos[-1]["t"], "fin")
+
+    def test_a_failure_from_claude_arrives_as_a_line_and_the_turn_still_ends(self):
+        self.abre(401)
+        eventos = self.turno(dato={"texto": "hola"})
+        self.assertEqual([e["t"] for e in eventos], ["fallo", "fin"])
+        self.assertEqual(eventos[0]["codigo"], "CLAVE_MALA")
+        # Y ALPHA no se queda ocupada para siempre.
+        self.assertFalse(json.loads(self.pide("/api/estado")[2])["ocupada"])
+
+    def test_without_a_voice_it_says_so_once(self):
+        self.abre(respuesta([{"type": "text", "text": "Primera frase. Segunda frase larga."}]),
+                  sentidos=Falsos(voz=False))
+        eventos = self.turno(dato={"texto": "hola"})
+        self.assertEqual([e["t"] for e in eventos].count("muda"), 1)
+        self.assertEqual([e for e in eventos if e["t"] == "voz"], [])
+
+    def test_permission_runs_through_the_same_door(self):
+        orden = {"type": "tool_use", "id": "toolu_1", "name": "ejecutar",
+                 "input": {"orden": "Get-Date", "para_que": "ver la fecha"}}
+        self.abre(respuesta([orden], "tool_use"),
+                  respuesta([{"type": "text", "text": "Apruébalo en pantalla."}]))
+        eventos = self.turno(dato={"texto": "qué día es"})
+        permiso = [e for e in eventos if e["t"] == "permiso"][0]
+        self.assertEqual(permiso["detalle"], "Get-Date")
+        eventos = self.turno("/api/permiso", dato={"n": permiso["n"], "si": False})
+        self.assertEqual([e["t"] for e in eventos], ["accion", "fin"])
+        eventos = self.turno("/api/permiso", dato={"n": permiso["n"], "si": False})
+        self.assertEqual(eventos[0]["codigo"], "PERMISO_NADA")
+
+
+class PulsoTests(Caso):
+    def test_the_hotkey_call_is_delivered_once(self):
+        self.abre()
+        self.alpha.llamada.set()
+        self.assertTrue(json.loads(self.pide("/api/pulso")[2])["llamada"])
+        self.assertFalse(json.loads(self.pide("/api/pulso")[2])["llamada"])
+
+    def test_a_due_alert_is_delivered_and_the_model_is_told(self):
+        self.abre(respuesta([{"type": "text", "text": "Sí, te lo dije."}]))
+        avisos.pon("llamar a Hidrotec", en_minutos=0.0001)
+        import time
+        time.sleep(0.05)
+        self.assertEqual(json.loads(self.pide("/api/pulso")[2])["avisos"],
+                         [{"texto": "llamar a Hidrotec", "tarde": ""}])
+        self.assertEqual(json.loads(self.pide("/api/pulso")[2])["avisos"], [])
+        self.turno(dato={"texto": "¿me avisaste?"})
+        self.assertIn("llamar a Hidrotec",
+                      self.red.pedidos[0]["messages"][0]["content"][0]["text"])
+
+    def test_the_state_says_what_is_missing(self):
+        self.abre()
+        estado = json.loads(self.pide("/api/estado")[2])
+        self.assertFalse(estado["clave"])
+        self.assertEqual(estado["modelo"], "claude-opus-5-6")
+        self.assertEqual([m["id"] for m in estado["modelos"]], list(nube.PRECIOS))
+        self.assertEqual(estado["voz"]["instalada"], True)
+
+    def test_changing_the_model_starts_a_new_conversation_and_is_kept(self):
+        self.abre(respuesta([{"type": "text", "text": "Hola."}]),
+                  respuesta([{"type": "text", "text": "Hola otra vez."}]))
+        self.turno(dato={"texto": "hola"})
+        codigo, _, crudo = self.pide("/api/modelo", {"modelo": "claude-sonnet-5-6"})
+        self.assertEqual(json.loads(crudo)["modelo"], "claude-sonnet-5-6")
+        self.turno(dato={"texto": "hola"})
+        self.assertEqual(self.red.pedidos[1]["model"], "claude-sonnet-5-6")
+        self.assertEqual(len(self.red.pedidos[1]["messages"]), 1)
+        self.assertEqual(agente.Agente(cliente=self.red.cliente()).modelo, "claude-sonnet-5-6")
+        self.assertEqual(self.pide("/api/modelo", {"modelo": "gpt-inventado"})[0], 400)
+
+    def test_closing_is_asked_through_the_door(self):
+        self.abre()
+        self.assertEqual(self.pide("/api/salir")[0], 200)
+        self.assertTrue(self.alpha.salir.wait(2))
+
+
+class LosDoblesSeParecenTests(unittest.TestCase):
+    """Un doble más permisivo que lo de verdad hace pasar pruebas que fallan en el PC."""
+
+    def test_the_fake_senses_have_exactly_the_real_methods(self):
+        publicos = lambda clase: sorted(n for n in vars(clase) if not n.startswith("_"))  # noqa: E731
+        self.assertEqual(publicos(Falsos), publicos(servidor.Sentidos))
+
+    def test_the_real_senses_call_things_the_carried_module_has(self):
+        from sentidos import voice
+        fuente = (RAIZ / "nucleo" / "servidor.py").read_text(encoding="utf-8")
+        usados = set(re.findall(r"\bvoice\.(\w+)\(", fuente))
+        self.assertGreater(len(usados), 5)
+        for nombre in usados:
+            self.assertTrue(callable(getattr(voice, nombre, None)), nombre)
+
+
+if __name__ == "__main__":
+    unittest.main()

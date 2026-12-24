@@ -1,0 +1,414 @@
+"""La voz que habla: un proceso que vive, y que nunca deja a ALPHA muda.
+
+Lo que se vigila: que un fallo del motor de voz NO sea un fallo de ALPHA. Si
+la voz natural no esta, no arranca, se cae o tarda, say() devuelve None y la
+ventana usa la del navegador. Mudo nunca.
+"""
+
+import json
+import subprocess
+import io
+import time
+import threading
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+from sentidos import voice
+
+
+def _settle():
+    """Esperar al hilo que vacia stderr: si sobrevive, escribe en la prueba
+    siguiente y la hace fallar por algo que no es suyo."""
+    thread = voice.TALK.get("drain")
+    if thread is not None:
+        thread.join(timeout=5)
+
+
+class FakeProcess:
+    """Un motor de voz de mentira, con su entrada y su salida."""
+
+    def __init__(self, boot=("ALPHA_SPEAK_READY cuda\n",), answers=(), dies=False):
+        self.boot = list(boot)
+        self.answers = list(answers)
+        self.dies = dies
+        self.written = []
+        self.killed = self.waited = self.closed = False
+        self.stdin = self
+        self.stdout = self
+        self.stderr = self
+
+    # Lo que ALPHA le escribe
+    def write(self, text):
+        if self.dies:
+            raise OSError("roto")
+        self.written.append(text)
+
+    def flush(self):
+        pass
+
+    def close(self):
+        self.closed = True
+
+    # Lo que el contesta
+    def readline(self):
+        if self.boot:
+            return self.boot.pop(0)
+        if self.answers:
+            return self.answers.pop(0)
+        return ""
+
+    def read(self):
+        return "".join(self.boot)
+
+    def __iter__(self):
+        # El hilo que vacia stderr lo recorre como un fichero.
+        return iter([])
+
+    def poll(self):
+        return 1 if self.dies and not self.written else None
+
+    def kill(self):
+        self.killed = True
+
+    def wait(self, timeout=0):
+        self.waited = True
+
+
+class SpeakTests(unittest.TestCase):
+    def setUp(self):
+        voice.TALK.update(process=None, where="", why="", drain=None)
+        self.old_popen = subprocess.Popen
+        self.old_ready = voice.speak_ready
+
+    def tearDown(self):
+        subprocess.Popen = self.old_popen
+        voice.speak_ready = self.old_ready
+        _settle()
+        voice.TALK.update(process=None, where="", why="", drain=None)
+
+    def _engine(self, fake):
+        voice.speak_ready = lambda: True
+        subprocess.Popen = lambda *a, **k: fake
+        return fake
+
+    def test_a_phrase_comes_back_with_its_audio(self):
+        fake = self._engine(FakeProcess(answers=[
+            json.dumps({"ok": True, "wav": "C:/tmp/1.wav", "seconds": 2.4}) + "\n"]))
+        said = voice.say("Buenos días, Gabriel.")
+        self.assertEqual(said["wav"], "C:/tmp/1.wav")
+        self.assertEqual(said["where"], "cuda")
+        # El texto viaja como JSON por la entrada, nunca por la linea de ordenes.
+        self.assertEqual(json.loads(fake.written[0])["text"], "Buenos días, Gabriel.")
+
+    def test_the_process_is_reused_not_restarted(self):
+        fake = self._engine(FakeProcess(answers=[
+            json.dumps({"ok": True, "wav": "a.wav"}) + "\n",
+            json.dumps({"ok": True, "wav": "b.wav"}) + "\n"]))
+        starts = []
+        subprocess.Popen = lambda *a, **k: (starts.append(1), fake)[1]
+        voice.say("una")
+        voice.say("dos")
+        self.assertEqual(len(starts), 1)   # Cargar el modelo se paga una vez.
+
+    def test_without_the_natural_voice_it_falls_back(self):
+        voice.speak_ready = lambda: False
+        self.assertIsNone(voice.say("hola"))
+        self.assertIn("no está instalada", voice.speak_state()["why"])
+
+    def test_a_failed_phrase_does_not_kill_the_voice(self):
+        self._engine(FakeProcess(answers=[
+            json.dumps({"ok": False, "why": "RuntimeError"}) + "\n"]))
+        self.assertIsNone(voice.say("hola"))
+        self.assertTrue(voice.speak_state()["alive"])
+
+    def test_a_dead_engine_is_reported_not_hidden(self):
+        self._engine(FakeProcess(boot=["ALPHA_WHY no hay torch\n"]))
+        self.assertIsNone(voice.say("hola"))
+        self.assertIn("torch", voice.speak_state()["why"])
+
+    def test_empty_text_asks_for_nothing(self):
+        fake = self._engine(FakeProcess())
+        self.assertIsNone(voice.say("   "))
+        self.assertEqual(fake.written, [])
+
+    def test_closing_alpha_buries_the_process(self):
+        fake = self._engine(FakeProcess(answers=[
+            json.dumps({"ok": True, "wav": "a.wav"}) + "\n"]))
+        voice.say("hola")
+        self.assertTrue(voice.stop_speaking())
+        self.assertTrue(fake.closed and fake.waited)
+        self.assertFalse(voice.speak_state()["alive"])
+
+    def test_stopping_twice_is_harmless(self):
+        self.assertFalse(voice.stop_speaking())
+
+
+class BootTests(unittest.TestCase):
+    """Arrancar el motor: lo que tarda y lo que se le dice al usuario."""
+
+    def setUp(self):
+        voice.TALK.update(process=None, where="", why="")
+        self.old_popen, self.old_ready = subprocess.Popen, voice.speak_ready
+        voice.speak_ready = lambda: True
+
+    def tearDown(self):
+        subprocess.Popen = self.old_popen
+        voice.speak_ready = self.old_ready
+        _settle()
+        voice.TALK.update(process=None, where="", why="", drain=None)
+
+    def test_a_silent_engine_does_not_spin_for_ninety_seconds(self):
+        # Un motor que sigue vivo pero deja de hablar tenia a ALPHA leyendo
+        # lineas vacias hasta agotar la espera, con el procesador al maximo.
+        import time as clock
+        fake = FakeProcess(boot=[])
+        subprocess.Popen = lambda *a, **k: fake
+        began = clock.monotonic()
+        self.assertFalse(voice.start_speaking())
+        self.assertLess(clock.monotonic() - began, 2)
+        self.assertTrue(fake.killed)
+
+    def test_it_says_where_it_is_running(self):
+        subprocess.Popen = lambda *a, **k: FakeProcess(boot=["ALPHA_SPEAK_READY cpu\n"])
+        self.assertTrue(voice.start_speaking())
+        self.assertEqual(voice.speak_state()["where"], "cpu")
+
+    def test_it_cannot_be_launched_if_python_is_missing(self):
+        def refuse(*a, **k):
+            raise OSError("no existe")
+        subprocess.Popen = refuse
+        self.assertFalse(voice.start_speaking())
+        self.assertIn("No arranca", voice.speak_state()["why"])
+
+
+class DrainTests(unittest.TestCase):
+    """Vaciar stderr. Sin esto el motor se bloquea escribiendo y ALPHA enmudece."""
+
+    def setUp(self):
+        voice.TALK.update(process=None, where="", why="", drain=None)
+        self.old_popen, self.old_ready = subprocess.Popen, voice.speak_ready
+        voice.speak_ready = lambda: True
+
+    def tearDown(self):
+        subprocess.Popen = self.old_popen
+        voice.speak_ready = self.old_ready
+        _settle()
+        voice.TALK.update(process=None, where="", why="", drain=None)
+
+    def test_the_progress_bar_is_turned_off_when_launching(self):
+        seen = {}
+
+        def spy(*args, **kw):
+            seen.update(kw)
+            return FakeProcess()
+
+        subprocess.Popen = spy
+        voice.start_speaking()
+        self.assertEqual(seen["env"]["TQDM_DISABLE"], "1")
+
+    def test_stderr_is_read_once_it_is_up(self):
+        chatty = FakeProcess()
+        noisy = ["ALPHA_WHY una frase rara\n"]
+        chatty.__class__.__iter__ = lambda self: iter(noisy)
+        subprocess.Popen = lambda *a, **k: chatty
+        self.assertTrue(voice.start_speaking())
+        voice.TALK["drain"].join(timeout=2)
+        self.assertIn("frase rara", voice.speak_state()["why"])
+
+
+class TorchVersionTests(unittest.TestCase):
+    """Qué PyTorch pide el motor de voz.
+
+    chatterbox-tts fija la versión al dedillo. Si el instalador trae primero el
+    torch más nuevo del índice de CUDA, pip lo tira después para poner la
+    versión fijada desde PyPI, que en Windows es la de procesador: gigas
+    tirados y una voz lenta sin que nada lo diga.
+    """
+
+    def _said(self, torch, audio):
+        from sentidos import torchver
+        with mock.patch.object(torchver, "installed", lambda: (torch, audio)):
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                code = torchver.main()
+        return code, out.getvalue().strip()
+
+    def test_it_says_the_versions_and_which_build(self):
+        self.assertEqual(self._said("2.6.0", "2.6.0"), (0, "2.6.0 2.6.0 cpu"))
+
+    def test_a_graphics_build_says_so(self):
+        # Sin esto el instalador rehacía el paso cada vez, y pip contestaba
+        # «already satisfied» dejando el de procesador puesto.
+        self.assertEqual(self._said("2.6.0+cu126", "2.6.0+cu126"),
+                         (0, "2.6.0 2.6.0 cu126"))
+
+    def test_with_nothing_installed_it_fails_instead_of_printing_half(self):
+        # El instalador lee esa línea con set /p: media línea le daría una
+        # versión vacía y pip instalaría cualquier cosa.
+        from sentidos import torchver
+        with mock.patch.object(torchver, "installed", lambda: ("2.6.0", "")):
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                self.assertEqual(torchver.main(), 1)
+        self.assertEqual(out.getvalue(), "")
+
+
+class PhraseClockTests(unittest.TestCase):
+    """Una frase que no vuelve colgaba el turno para siempre.
+
+    `say()` escribía la frase y hacía `readline()`, que espera sin límite. En
+    el procesador una frase tarda decenas de segundos, así que esto no es una
+    formalidad: `PHRASE` estaba declarado y no se usaba en ninguna parte.
+    """
+
+    def setUp(self):
+        from sentidos import voice
+        self.voice = voice
+        self.addCleanup(voice.TALK.update, dict(voice.TALK))
+
+    def _engine(self, answer, killed):
+        class Fake:
+            def __init__(self):
+                self.stdin = io.StringIO()
+                self.stdout = io.StringIO(answer)
+            def kill(self):
+                killed.append(True)
+            def poll(self):
+                return None
+        return Fake()
+
+    def _say(self, answer, wait=0.05):
+        killed = []
+        self.voice.TALK.update(process=self._engine(answer, killed),
+                               where="cpu", why="")
+        with mock.patch.object(self.voice, "start_speaking", lambda: True):
+            with mock.patch.object(self.voice, "PHRASE", wait):
+                out = self.voice.say("hola")
+        return out, killed
+
+    def test_a_phrase_that_never_comes_back_kills_the_engine(self):
+        out, killed = self._say("")        # readline() devuelve vacío: no contestó
+        self.assertIsNone(out, "sin audio se usa la voz del navegador")
+        self.assertTrue(self.voice.TALK["why"], "se calló el motivo")
+
+    def test_on_the_processor_the_reason_names_the_wait(self):
+        self._say("")
+        self.assertIn("segundos", self.voice.TALK["why"])
+
+    def test_a_phrase_that_does_come_back_is_not_killed(self):
+        out, killed = self._say(json.dumps({"ok": True, "wav": "AAA", "seconds": 1.2}) + "\n")
+        self.assertEqual(out["wav"], "AAA")
+        self.assertEqual(killed, [], "mató un motor que sí contestó")
+
+    def test_the_clock_is_a_real_number_of_seconds(self):
+        # Declararlo y no usarlo fue el fallo. Que siga siendo usable.
+        self.assertGreater(self.voice.PHRASE, 0)
+        self.assertLess(self.voice.PHRASE, 300)
+
+
+class WarmTests(unittest.TestCase):
+    """La voz se calienta al abrir ALPHA.
+
+    Cargar el modelo son decenas de segundos y se pagaban en la PRIMERA frase.
+    Esa frase salía por la voz de Windows, y como la ventana se rendía tras un
+    fallo, se quedaba con ella hasta recargar: de ahí el F5 de cada arranque.
+    """
+
+    def test_it_does_not_make_anyone_wait(self):
+        from sentidos import voice
+        lento = threading.Event()
+        with mock.patch.object(voice, "speak_ready", lambda: True):
+            with mock.patch.object(voice, "start_speaking", lento.wait):
+                began = time.monotonic()
+                self.assertTrue(voice.warm_voice())
+                self.assertLess(time.monotonic() - began, 0.5,
+                                "calentar la voz bloqueó el arranque de ALPHA")
+        lento.set()
+
+    def test_without_the_voice_installed_it_does_nothing(self):
+        from sentidos import voice
+        arrancado = []
+        with mock.patch.object(voice, "speak_ready", lambda: False):
+            with mock.patch.object(voice, "start_speaking",
+                                   lambda: arrancado.append(True)):
+                self.assertFalse(voice.warm_voice())
+        self.assertEqual(arrancado, [], "arrancó un motor que no está")
+
+    def test_it_really_starts_the_engine(self):
+        from sentidos import voice
+        arrancado = threading.Event()
+        with mock.patch.object(voice, "speak_ready", lambda: True):
+            with mock.patch.object(voice, "start_speaking", arrancado.set):
+                voice.warm_voice()
+        self.assertTrue(arrancado.wait(2), "no llegó a arrancar la voz")
+
+
+class NoSilentFailureTests(unittest.TestCase):
+    """Ningún fallo al hablar puede quedarse sin motivo.
+
+    En MOONBIM el informe dijo «No ha salido audio.» y nada más: el único
+    camino de `say()` que devolvía None sin apuntar por qué. El dato que
+    faltaba —63,6 segundos— estaba en el JSON, no en el mensaje.
+    """
+
+    def setUp(self):
+        voice.TALK.update(process=None, where="", why="")
+        self.addCleanup(voice.TALK.update, process=None, where="", why="")
+
+    def _engine(self, answers):
+        """Un motor de mentira que contesta lo que se le diga."""
+        class Fake:
+            def __init__(self):
+                self.lines = list(answers)
+                self.stdin = SimpleNamespace(write=lambda text: None,
+                                             flush=lambda: None)
+                self.stdout = SimpleNamespace(readline=self._next)
+                self.stderr = SimpleNamespace(readline=lambda: "",
+                                              read=lambda: "",
+                                              __iter__=lambda s: iter(()))
+
+            def _next(inner):
+                return inner.lines.pop(0) if inner.lines else ""
+
+            def poll(self):
+                return None
+
+            def kill(self):
+                pass
+
+        return Fake()
+
+    def test_something_that_is_not_json_says_what_came_back(self):
+        # Una biblioteca que escribe por donde no debe, o media línea de un
+        # proceso al que se mató a mitad.
+        voice.TALK.update(process=self._engine(["loaded PerthNet at step 250000\n"]),
+                          where="cuda")
+        self.assertIsNone(voice.say("hola"))
+        why = voice.TALK["why"]
+        self.assertTrue(why, "se perdió el motivo")
+        self.assertIn("PerthNet", why, "no dice qué llegó")
+
+    def test_an_engine_that_goes_quiet_says_how_long_it_waited(self):
+        voice.TALK.update(process=self._engine([]), where="cpu")
+        self.assertIsNone(voice.say("hola"))
+        self.assertIn(str(voice.PHRASE), voice.TALK["why"])
+        self.assertIn("cpu", voice.TALK["why"], "no dice dónde hablaba")
+
+    def test_a_phrase_gets_longer_than_a_minute(self):
+        # Estuvo en 60 y en MOONBIM una frase tardó 63,6: con la gráfica llena
+        # la voz cae al procesador, donde una frase son decenas de segundos.
+        self.assertGreaterEqual(voice.PHRASE, 120)
+
+    def test_every_way_of_failing_leaves_a_reason(self):
+        """Recorre el código: ningún `return None` sin apuntar el motivo."""
+        import re
+        from pathlib import Path
+        source = Path(voice.__file__).read_text(encoding="utf-8")
+        cuerpo = source[source.index("def say("):source.index("def stop_speaking(")]
+        # Vale apuntarlo aqui, o delegar en start_speaking(), que apunta el
+        # suyo en cada salida y tiene sus propias pruebas. Y una frase vacia no
+        # es un fallo: no hay nada que explicar.
+        excusas = r'TALK\[.why.\]|why=|start_speaking\(\)|not text'
+        for trozo in cuerpo.split("return None")[:-1]:
+            ultimas = [line for line in trozo.splitlines()[-12:] if line.strip()]
+            self.assertTrue(any(re.search(excusas, line) for line in ultimas),
+                            "un return None sin motivo tras:\n" + "\n".join(ultimas[-4:]))

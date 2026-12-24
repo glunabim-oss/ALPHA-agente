@@ -1,0 +1,170 @@
+"""Lo que ALPHA puede hacer, declarado: nombre, para que sirve, que pide y si pregunta.
+
+Esta lista es lo que lee el modelo para decidir. Dos cosas a proposito:
+
+- El orden y el texto son fijos. La API comprueba que las herramientas no
+  cambien a mitad de una conversacion; una palabra distinta la invalida.
+- `permiso` marca lo que no se hace sin que tu pulses. No lo decide el modelo:
+  lo decide esta tabla.
+"""
+from __future__ import annotations
+
+import base64
+from dataclasses import dataclass
+from typing import Callable
+
+from . import archivos, avisos, memoria, pc
+
+
+@dataclass(frozen=True)
+class Herramienta:
+    nombre: str
+    para: str                       # lo que lee el modelo
+    pide: dict                      # propiedades del esquema
+    hace: Callable[[dict], object]  # devuelve texto, o bloques (texto e imagen)
+    ve: Callable[[dict], str]       # la linea que se ensena en pantalla
+    obligado: tuple = ()
+    permiso: bool = False           # si espera a que tu lo apruebes
+    sale: bool = False              # si manda algo tuyo a Claude (se avisa)
+
+    def esquema(self) -> dict:
+        return {"name": self.nombre, "description": self.para,
+                "input_schema": {"type": "object", "properties": self.pide,
+                                 "required": list(self.obligado),
+                                 "additionalProperties": False}}
+
+
+def _pantalla(_args) -> list:
+    png = pc.captura()
+    return [{"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                         "data": base64.b64encode(png).decode("ascii")}},
+            {"type": "text", "text": "Esta es la pantalla ahora mismo."}]
+
+
+def _corta(texto, largo=70) -> str:
+    texto = " ".join(str(texto or "").split())
+    return texto if len(texto) <= largo else texto[:largo - 1] + "…"
+
+
+EQUIPO = {"subir_volumen": "subir el volumen", "bajar_volumen": "bajar el volumen",
+          "silenciar": "silenciar", "pausar_o_reanudar": "pausar o reanudar",
+          "siguiente": "siguiente", "anterior": "anterior", "bloquear": "bloquear la sesión"}
+
+
+def _equipo(args) -> str:
+    accion = str(args.get("accion", ""))
+    return pc.bloquear() if accion == "bloquear" else pc.tecla(accion, args.get("veces") or 1)
+
+
+TEXTO = {"type": "string"}
+
+CATALOGO = (
+    Herramienta(
+        "abrir",
+        "Abre algo en el PC del usuario: un programa instalado (por su nombre en el menú "
+        "inicio), una carpeta (escritorio, documentos, descargas, imágenes, música, vídeos, "
+        "o una ruta completa), un archivo por su ruta completa, o una página web. Si hay "
+        "varios programas parecidos devuelve la lista: pregunta cuál.",
+        {"que": {**TEXTO, "description": "Nombre del programa, carpeta, ruta o dirección web."}},
+        lambda a: pc.abrir(a.get("que", "")),
+        lambda a: "abrir · " + _corta(a.get("que")), ("que",)),
+    Herramienta(
+        "equipo",
+        "Manda en el PC como con las teclas: volumen, reproducción de música o vídeo, y "
+        "bloquear la sesión. `veces` repite la acción (cada vez del volumen es un 10 %).",
+        {"accion": {**TEXTO, "enum": list(EQUIPO)},
+         "veces": {"type": "integer", "minimum": 1, "maximum": 10}},
+        _equipo,
+        lambda a: EQUIPO.get(str(a.get("accion")), str(a.get("accion"))), ("accion",)),
+    Herramienta(
+        "ver_pantalla",
+        "Hace una captura de la pantalla del usuario y te la enseña. Úsala cuando pregunte "
+        "por lo que tiene delante («qué pone ahí», «qué es este error») o cuando lo necesites "
+        "para ayudarle con lo que está haciendo. No la uses sin motivo: la imagen sale de su PC.",
+        {}, _pantalla, lambda a: "pantalla enviada a Claude", sale=True),
+    Herramienta(
+        "buscar_archivos",
+        "Busca archivos y carpetas del usuario por nombre (todas las palabras tienen que "
+        "aparecer). Sin `donde` mira en escritorio, documentos y descargas. Devuelve rutas "
+        "completas, lo más reciente primero.",
+        {"nombre": {**TEXTO, "description": "Palabras del nombre."},
+         "donde": {**TEXTO, "description": "Carpeta donde buscar: escritorio, documentos, "
+                                           "descargas… o una ruta completa. Opcional."}},
+        lambda a: archivos.buscar(a.get("nombre", ""), a.get("donde") or ""),
+        lambda a: "buscar archivos · " + _corta(a.get("nombre")), ("nombre",)),
+    Herramienta(
+        "leer_archivo",
+        "Lee el texto de un archivo del usuario por su ruta completa (texto, CSV, código o "
+        "Word .docx). Solo dentro de su carpeta de usuario.",
+        {"ruta": {**TEXTO, "description": "Ruta completa, tal como la da buscar_archivos."}},
+        lambda a: archivos.leer(a.get("ruta", "")),
+        lambda a: "archivo enviado a Claude · " + _corta(a.get("ruta"), 60), ("ruta",),
+        sale=True),
+    Herramienta(
+        "escribir_archivo",
+        "Deja un archivo de texto nuevo en Documentos\\ALPHA con el contenido que le des. "
+        "Nunca pisa un archivo que ya exista. Para cuando el usuario pida que le apuntes o "
+        "le redactes algo en un archivo.",
+        {"nombre": {**TEXTO, "description": "Nombre del archivo, sin ruta."},
+         "contenido": TEXTO},
+        lambda a: archivos.escribir(a.get("nombre", ""), a.get("contenido", "")),
+        lambda a: "archivo nuevo · " + _corta(a.get("nombre")), ("nombre", "contenido")),
+    Herramienta(
+        "recordar",
+        "Apunta un dato sobre el usuario para las próximas conversaciones: su nombre, a qué "
+        "se dedica, cómo le gusta que le hables, cosas que te pida recordar. Una frase "
+        "completa que se entienda sola.",
+        {"dato": TEXTO},
+        lambda a: memoria.recuerda(a.get("dato", "")),
+        lambda a: "recordar · " + _corta(a.get("dato")), ("dato",)),
+    Herramienta(
+        "olvidar",
+        "Borra de lo apuntado los datos que contengan esas palabras.",
+        {"sobre": {**TEXTO, "description": "Palabras del dato a borrar."}},
+        lambda a: memoria.olvida(a.get("sobre", "")),
+        lambda a: "olvidar · " + _corta(a.get("sobre")), ("sobre",)),
+    Herramienta(
+        "avisar",
+        "Pone un aviso o un temporizador: ALPHA se lo dirá en voz alta al usuario cuando "
+        "toque. Da `en_minutos`, o bien `a_las` (hora de 24 h, como 17:30) y, si no es hoy, "
+        "`dia` (como 2026-12-31).",
+        {"texto": {**TEXTO, "description": "Lo que hay que decirle, en una frase."},
+         "en_minutos": {"type": "number"}, "a_las": TEXTO, "dia": TEXTO},
+        lambda a: avisos.pon(a.get("texto", ""), a.get("en_minutos"), a.get("a_las") or "",
+                             a.get("dia") or ""),
+        lambda a: "aviso · " + _corta(a.get("texto")), ("texto",)),
+    Herramienta(
+        "avisos_puestos", "Dice los avisos que hay puestos, con su número y su hora.",
+        {}, lambda a: avisos.lista(), lambda a: "avisos puestos"),
+    Herramienta(
+        "quitar_aviso", "Quita un aviso que estaba puesto. El número sale de avisos_puestos: míralo antes si no lo sabes.",
+        {"numero": {"type": "integer", "description": "El número del aviso."}},
+        lambda a: avisos.quita(a.get("numero")),
+        lambda a: "quitar el aviso " + str(a.get("numero")), ("numero",)),
+    Herramienta(
+        "ejecutar",
+        "Ejecuta una orden de PowerShell en el PC del usuario y te devuelve la salida. Sirve "
+        "para lo que las demás herramientas no cubren: consultar el sistema, cerrar un "
+        "programa, mover archivos. NO se ejecuta al llamarla: el usuario ve la orden exacta "
+        "en pantalla y tiene que aprobarla. Úsala solo cuando haga falta, con una orden corta "
+        "y concreta, y dile en una frase qué le estás pidiendo aprobar.",
+        {"orden": {**TEXTO, "description": "La orden de PowerShell, tal cual se ejecutará."},
+         "para_que": {**TEXTO, "description": "En pocas palabras, qué consigue."}},
+        lambda a: pc.ejecuta(a.get("orden", "")),
+        lambda a: _corta(a.get("para_que") or "ejecutar una orden", 60), ("orden", "para_que"),
+        permiso=True),
+)
+
+# La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.
+INTERNET = {"type": "web_search_20260318", "name": "web_search", "max_uses": 3,
+            "allowed_callers": ["direct"]}
+
+
+def por_nombre(catalogo=CATALOGO) -> dict:
+    return {h.nombre: h for h in catalogo}
+
+
+def para_claude(catalogo=CATALOGO, internet: bool = True) -> list:
+    """La lista que viaja en cada peticion. Mismo orden siempre."""
+    lista = [h.esquema() for h in catalogo]
+    return lista + [dict(INTERNET)] if internet else lista
