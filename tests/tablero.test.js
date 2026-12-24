@@ -125,10 +125,14 @@ test('La gráfica de cada fila crece con cada lectura y no pasa de cuarenta',()=
 
 test('Pendientes, accesos y archivos: lo que hay, y un clic pide abrir justo eso',()=>{
   const v=abre();
-  v.T.pinta(VIVO());
+  const vivo=VIVO();
+  v.T.pinta(vivo);
   assert.equal(v.ids.nPendientes.textContent,'2');
   assert.equal(v.ids.pPendientes.hidden,false);
-  assert.match(v.textos('pendientes')[0],/^●Llamar al proveedorhoy \d\d:\d\d$/);
+  // El primer aviso es para dentro de diez minutos: casi siempre «hoy», pero si la prueba corre en los
+  // diez minutos antes de medianoche ya cae en «mañ». Se espera el día que de verdad le toca.
+  const toca=new Date(vivo.pendientes[0].cuando*1000).toDateString()===new Date().toDateString()?'hoy':'mañ';
+  assert.match(v.textos('pendientes')[0],new RegExp('^●Llamar al proveedor'+toca+' \\d\\d:\\d\\d$'));
   assert.match(v.textos('pendientes')[1],/^○Enviar planos/);
   assert.deepEqual(v.textos('accesos'),['RRevit 2026','▤Proyectos','◎youtube.com']);
   v.ids.accesos.children[1].onclick();
