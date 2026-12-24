@@ -1,23 +1,25 @@
 'use strict';
-/* La presencia de ALPHA: un busto vuelto holograma. Gira la cabeza sobre el cuello
-   con los hombros quietos, mira antes de volverse, parpadea, respira, mueve la boca
-   con la voz y sigue al raton.
+/* La presencia de ALPHA: un retrato que vive. Gira la cabeza sobre el cuello con los
+   hombros quietos, mira antes de volverse, parpadea, respira, mueve la boca con la voz
+   y atiende a donde esta el raton.
 
    No sabe nada del motor. Recibe dos cosas de fuera y nada mas:
      AlphaCara.estado('espera' | 'oye' | 'piensa' | 'habla')
      AlphaCara.voz(0..1)          cuanto suena la voz en este instante
-   y AlphaCara.lecturas([{t, v}, ...]), que solo pinta cuando la ventana es estrecha
-   y el panel «Sentidos» no cabe. AlphaCara.nivel() dice cuanto suena, ya suavizado.
+   y AlphaCara.lecturas([{t, v}, ...]), que escribe junto al retrato: solo se leen cuando
+   la ventana es estrecha y el panel «Sentidos» no cabe. AlphaCara.nivel() dice cuanto
+   suena, ya suavizado.
 
    La cabeza gira con WebGL. Sin WebGL se queda de frente y lo demas sigue igual.
    El retrato es una cara generada, no la de ninguna persona ni personaje. */
 const AlphaCara = (() => {
 const lienzo = document.getElementById('nucleo'), pincel = lienzo.getContext('2d');
 
-/* ---------- la presencia ----------
-   Dibujar una cara con codigo da, como mucho, una ilustracion. Para que sea
-   realista hace falta una imagen de verdad; lo que se hace aqui es volverla
-   holograma: un solo azul, bordes fundidos, barrido, interferencia y vida. */
+/* ---------- el retrato ----------
+   Dibujar una cara con codigo da, como mucho, una ilustracion. Para que sea realista
+   hace falta una imagen de verdad. Aqui se le dan los tonos de la ventana: cada punto
+   conserva su claridad y toma el color que le toca entre la sombra y la luz. Como las
+   cinco fotos pasan por la misma tabla, casan entre si al parpadear y al hablar. */
 const FUENTES = {
   base:     '/rostro.jpg',
   busto:    '/busto.jpg',
@@ -25,46 +27,55 @@ const FUENTES = {
   boca1:    '/boca1.jpg',
   boca2:    '/boca2.jpg',
 };
-const CAPAS = {};                                   // cada retrato, ya hecho holograma
+/* Los tonos, de la sombra a la luz: cada uno, un color y a que claridad le toca (de 0 a 1).
+   Los pone la hoja de estilos en --retrato, para que el color de la ventana se cambie en
+   un solo sitio; si no los da, valen estos. La sombra es el fondo de la ventana: asi el
+   retrato no tiene marco. */
+const TONOS_DE_SERIE = '#15110e 0, #1e1511 .10, #3e221a .26, #92543e .50, #d89a7a .72, #f4d6be .90, #fceede 1';
+const NEGRO = 5, BLANCO = 222;         // la claridad de la foto que se toma por sombra y por luz
+function lee_tonos(texto){
+  const paradas = [];
+  for(const trozo of String(texto || '').split(',')){
+    const m = /#([0-9a-f]{6})\s+([\d.]+)/i.exec(trozo);
+    if(m) paradas.push([+m[2], [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16))]);
+  }
+  return paradas.length >= 2 ? paradas.sort((a, b) => a[0] - b[0]) : null;
+}
+const de_la_hoja = typeof getComputedStyle === 'function'
+  ? getComputedStyle(document.documentElement).getPropertyValue('--retrato') : '';
+const TONOS = lee_tonos(de_la_hoja) || lee_tonos(TONOS_DE_SERIE);
+const FONDO = TONOS[0][1];
+const TABLA = new Uint8ClampedArray(256*3);          // de cada claridad, su color
+for(let v = 0; v < 256; v++){
+  const k = Math.min(1, Math.max(0, (v - NEGRO)/(BLANCO - NEGRO)));
+  let i = 1;
+  while(i < TONOS.length - 1 && k > TONOS[i][0]) i++;
+  const [a, ca] = TONOS[i - 1], [b, cb] = TONOS[i], f = b > a ? Math.min(1, Math.max(0, (k - a)/(b - a))) : 0;
+  for(let c = 0; c < 3; c++) TABLA[v*3 + c] = ca[c] + (cb[c] - ca[c])*f;
+}
+const CAPAS = {};                                   // cada foto, ya con los tonos de la ventana
 const capa = document.createElement('canvas');     // lo que se ve en este instante
-let lista = false, faltan = Object.keys(FUENTES).length;
+let lista = false;
 for(const [nombre, src] of Object.entries(FUENTES)){
   const img = new Image();
   img.onload = () => {
-    CAPAS[nombre] = preparar(nombre === 'busto' ? aclara_hombros(img) : img);
+    CAPAS[nombre] = preparar(img);
     if(nombre === 'base') lista = true;
-    faltan--;
   };
-  img.onerror = () => { faltan--; };                // sin esa variante, no parpadea: no se rompe
+  img.onerror = () => {};                           // sin esa variante, no parpadea: no se rompe
   img.src = src;
 }
-/* El cuello y los hombros del busto salen oscuros: se les sube la luz antes de tenirlos,
-   para que se vea que ellos estan quietos mientras la cabeza gira. */
-function aclara_hombros(img){
-  const W = lienzo.width, H = lienzo.height, lona = document.createElement('canvas'), copia = document.createElement('canvas');
-  lona.width = copia.width = W; lona.height = copia.height = H;
-  const g = lona.getContext('2d'), c = copia.getContext('2d');
-  g.drawImage(img, 0, 0, W, H); c.drawImage(img, 0, 0, W, H);
-  const baja = c.createLinearGradient(0, H*.585, 0, H*.70);
-  baja.addColorStop(0, 'rgba(0,0,0,0)'); baja.addColorStop(1, 'rgba(0,0,0,1)');
-  c.globalCompositeOperation = 'destination-in'; c.fillStyle = baja; c.fillRect(0, 0, W, H);
-  g.globalCompositeOperation = 'lighter'; g.globalAlpha = .6; g.drawImage(copia, 0, 0);
-  return lona;
-}
-/* Donde estan los ojos en este retrato, en fracciones del lienzo. */
-const OJOS = [[.408,.478],[.694,.484]];
-
 function preparar(img){
   const lona = document.createElement('canvas');
   const W = lona.width = lienzo.width, H = lona.height = lienzo.height;
   const g = lona.getContext('2d');
   g.drawImage(img, 0, 0, W, H);
-  // Todo a un mismo azul, conservando luces y sombras: asi es luz y no piel.
-  g.globalCompositeOperation = 'color';
-  g.globalAlpha = .86;
-  g.fillStyle = '#1f9fe6'; g.fillRect(0,0,W,H);
-  g.globalAlpha = 1;
-  g.globalCompositeOperation = 'source-over';
+  const px = g.getImageData(0, 0, W, H), d = px.data;
+  for(let i = 0; i < d.length; i += 4){
+    const k = Math.round(d[i]*.299 + d[i + 1]*.587 + d[i + 2]*.114)*3;
+    d[i] = TABLA[k]; d[i + 1] = TABLA[k + 1]; d[i + 2] = TABLA[k + 2];
+  }
+  g.putImageData(px, 0, 0);
   return lona;
 }
 
@@ -179,20 +190,6 @@ function componer(){
   zona(g, CAPAS.boca2, ZONA_BOCA, (boca - .28) * 1.9);
   cerrado = parpadeo();
   ojos(g, cerrado);
-  // los ojos dan luz propia, y laten muy despacio: va en la cara, para que gire con ella
-  const W = capa.width, H = capa.height, K = W/576;
-  g.globalAlpha = 1; g.globalCompositeOperation = 'lighter';
-  for(const [ox0,oy0] of OJOS){
-    const ox = ox0 + cabeza.ojos*MIRA_X*K/W, oy = oy0 + cabeza.ojos_y*MIRA_Y*K/H;
-    const r = W*(.027 + suave*.010), fuerte = (.34 + Math.sin(t*1.3)*.07 + suave*.3) * (1 - Math.min(1, cerrado*1.3));
-    const luz = g.createRadialGradient(ox*W, oy*H, 0, ox*W, oy*H, r);
-    luz.addColorStop(0,  `rgba(225,250,255,${fuerte})`);
-    luz.addColorStop(.4, `rgba(120,220,255,${fuerte*.45})`);
-    luz.addColorStop(1,  'rgba(77,216,255,0)');
-    g.fillStyle = luz;
-    g.beginPath(); g.arc(ox*W, oy*H, r, 0, 7); g.fill();
-  }
-  g.globalCompositeOperation = 'source-over';
 }
 
 /* La mirada: lo de dentro de cada ojo (el iris, el blanco, los reflejos) se desplaza
@@ -217,30 +214,20 @@ function mirada(g){
   }
 }
 
-/* Sigue un poco al raton: es lo que mas presencia da por menos. */
+/* Atiende un poco a donde esta el raton: es lo que mas presencia da por menos. Se mide
+   desde ella, que esta a un lado de la ventana: con el raton en lo que dice, mira hacia alli. */
 const mira = {x:0, y:0, hx:0, hy:0};
 addEventListener('mousemove', e => {
-  mira.hx = (e.clientX/innerWidth - .5)*2; mira.hy = (e.clientY/innerHeight - .5)*2;
+  const r = lienzo.getBoundingClientRect(), tope = v => Math.max(-1, Math.min(1, v));
+  mira.hx = tope((e.clientX - (r.left + r.width/2))/innerWidth*1.2);
+  mira.hy = tope((e.clientY - (r.top + r.height*.4))/innerHeight*1.6);
 });
 
-const SIGNOS = '01<>/\\|[]{}=+-*#%$&@ΔΣΩλπ∴≡';
-const CAIDA = [];
-for(let i=0;i<40;i++){
-  CAIDA.push({x:Math.random(), y:Math.random(), vel:.0016+Math.random()*.005,
-              signo:SIGNOS[(Math.random()*SIGNOS.length)|0], brillo:.3+Math.random()*.7});
-}
-const CHISPAS = [];
-for(let i=0;i<150;i++){
-  CHISPAS.push({x:Math.random(), y:Math.random(), vel:.0008+Math.random()*.003,
-                tam:.5+Math.random()*1.7, semilla:Math.random()*6.28});
-}
-let LECTURAS = [];                      // [{t:'CEREBRO', v:'NUBE'}, ...]: las pone el puente
-const panel = document.getElementById('sentidos');       // si se ve, las lecturas van ahi y no aqui
-let panel_visto = true, panel_mirado = -9;
+const lista_lecturas = document.getElementById('lecturas');   // solo se lee con la ventana estrecha
 // Quien pide menos movimiento en su sistema: ni interferencias ni vueltas de cabeza por su cuenta.
 const CALMA = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let fase = 'espera', fuerza = 0, t = 0, suave = 0, falla = 0, quieta_falla = false;
+let fase = 'espera', fuerza = 0, t = 0, suave = 0;
 let antes = performance.now(), ritmo = 1;      // ritmo: cuantos cuadros de 60 Hz han pasado
 const hacia = f => 1 - Math.pow(1 - f, ritmo); // un acercamiento que no depende de los hercios
 
@@ -258,13 +245,17 @@ const escena = document.createElement('canvas'), recorte = document.createElemen
   g.fillStyle = '#000'; g.filter = 'blur(7px)';
   g.fillRect(.22*BUSTO.w, .385*BUSTO.h, .66*BUSTO.w, .20*BUSTO.h);
   g.fillRect(.33*BUSTO.w, .615*BUSTO.h, .42*BUSTO.w, .21*BUSTO.h);
-  // Y un velo que apaga el fondo de la foto alli donde no esta ella: lo que brilla es ella, no lo de detras.
+  // Y un velo que tapa el fondo de la foto alli donde no esta ella: detras solo queda el color de la ventana.
   const img = new Image();
   img.onload = () => {
     velo = document.createElement('canvas'); velo.width = escena.width; velo.height = escena.height;
     const v = velo.getContext('2d'); v.drawImage(img, 0, 0, velo.width, velo.height);
     const px = v.getImageData(0, 0, velo.width, velo.height), d = px.data;
-    for(let i = 0; i < d.length; i += 4){ d[i + 3] = (255 - d[i])*.90; d[i] = 2; d[i + 1] = 8; d[i + 2] = 15; }
+    for(let i = 0; i < d.length; i += 4){
+      // Se entra un poco en la silueta: el borde de la foto es claro y dejaria un cerco de luz.
+      const k = Math.min(1, Math.max(0, (d[i]/255 - .45)/.40)), dentro = k*k*(3 - 2*k);
+      d[i + 3] = 255*(1 - dentro); d[i] = FONDO[0]; d[i + 1] = FONDO[1]; d[i + 2] = FONDO[2];
+    }
     v.putImageData(px, 0, 0);
   };
   img.src = '/silueta.png';
@@ -419,24 +410,6 @@ function gesto(dt){
   cabeza.ojos += (ox - cabeza.ojos)*hacia(.42); cabeza.ojos_y += (oy - cabeza.ojos_y)*hacia(.42);
 }
 
-/* La ventana del holograma: quieta. Lo que se mueve es ella, dentro. */
-function ventana(W, H){
-  pincel.globalAlpha = 1;
-  pincel.globalCompositeOperation = 'source-atop';       // lo de detras se hunde: lo que brilla es ella
-  pincel.save(); pincel.translate(W/2, H*.46); pincel.scale(1, 1.25);
-  const hunde = pincel.createRadialGradient(0, 0, W*.26, 0, 0, W*.60);
-  hunde.addColorStop(0, 'rgba(3,10,18,0)'); hunde.addColorStop(.6, 'rgba(3,10,18,.35)'); hunde.addColorStop(1, 'rgba(3,10,18,.95)');
-  pincel.fillStyle = hunde; pincel.fillRect(-W, -W, W*2, W*2); pincel.restore();
-  pincel.globalCompositeOperation = 'destination-in';    // los bordes se funden: una proyeccion no tiene marco
-  pincel.save(); pincel.translate(W/2, H*.50); pincel.scale(1, H/W*1.04);
-  const m = pincel.createRadialGradient(0, 0, W*.10, 0, 0, W*.5);
-  m.addColorStop(0, 'rgba(0,0,0,1)'); m.addColorStop(.55, 'rgba(0,0,0,.97)'); m.addColorStop(.82, 'rgba(0,0,0,.5)'); m.addColorStop(1, 'rgba(0,0,0,0)');
-  pincel.fillStyle = m; pincel.fillRect(-W, -W, W*2, W*2); pincel.restore();
-  const pie = pincel.createLinearGradient(0, H*.80, 0, H*.99);   // y hacia abajo se deshace
-  pie.addColorStop(0, 'rgba(0,0,0,1)'); pie.addColorStop(1, 'rgba(0,0,0,0)');
-  pincel.fillStyle = pie; pincel.fillRect(0, 0, W, H);
-}
-
 let lenta = false, cuesta = 0;
 function pintar(){
   requestAnimationFrame(pintar);
@@ -446,112 +419,27 @@ function pintar(){
   ritmo = dt / .016; t += dt;
   suave += (fuerza - suave)*hacia(.16);
   mira.x += (mira.hx - mira.x)*hacia(.05); mira.y += (mira.hy - mira.y)*hacia(.05);
-  if(Math.random() < (fase==='piensa' ? .035 : .006)*ritmo) falla = 5 + (Math.random()*5|0);
-  if(falla > 0) falla -= ritmo;
-  if(quieta_falla || CALMA) falla = 0;
+  if(!lista) return;
 
   const W = lienzo.width, H = lienzo.height, c = W/2;
+  gesto(dt);
+  componer();
+  // Con el busto, la cabeza gira sobre el cuello. Sin el, el retrato solo, de frente.
+  const cara = CAPAS.busto ? (compone_busto(), girada()) : capa;
   pincel.globalCompositeOperation = 'source-over';
   pincel.globalAlpha = 1;
-  pincel.clearRect(0,0,W,H);
-
-  if(lista){
-    gesto(dt);
-    componer();
-    // Con el busto, la cabeza gira sobre el cuello. Sin el, el retrato solo, de frente.
-    const cara = CAPAS.busto ? (compone_busto(), girada()) : capa;
-    // se acerca un poco al atender. La imagen no se desliza ni se ladea: la que se mueve es ella.
-    const resp = 1 + cabeza.cerca;
-    pincel.save();
-    pincel.translate(c, H*.6); pincel.scale(resp,resp); pincel.translate(-c,-H*.6);
-    pincel.globalAlpha = Math.min(1, .93 + Math.sin(t*11)*.012 + suave*.05);
-
-    if(falla > 0){                       // la interferencia: franjas que se van de sitio
-      let y = 0;
-      while(y < H){
-        const h = 6 + Math.random()*52;
-        const d = Math.random() < .38 ? (Math.random()-.5)*W*.085 : 0;
-        pincel.drawImage(cara, 0, y, W, h, d, y, W, h);
-        y += h;
-      }
-    } else pincel.drawImage(cara, 0, 0);
-
-    // la luz se descompone en los bordes: dos copias tenues, desplazadas
+  pincel.clearRect(0, 0, W, H);
+  // Se acerca un poco al atender. La imagen no se desliza ni se ladea: la que se mueve es ella.
+  const cerca = 1 + cabeza.cerca;
+  pincel.save();
+  pincel.translate(c, H*.6); pincel.scale(cerca, cerca); pincel.translate(-c, -H*.6);
+  pincel.drawImage(cara, 0, 0);
+  if(suave > .02){                       // al hablar le sube un punto la luz, con la voz
     pincel.globalCompositeOperation = 'lighter';
-    pincel.globalAlpha = .07 + suave*.09 + (falla>0 ? .16 : 0);
-    const ab = 2.2 + suave*3 + (falla>0 ? 7 : 0);
-    pincel.drawImage(cara, -ab, 0); pincel.drawImage(cara, ab, 0);
-    // y al hablar, brilla
-    pincel.globalAlpha = suave*.2;
+    pincel.globalAlpha = Math.min(.12, suave*.14);
     pincel.drawImage(cara, 0, 0);
-    pincel.globalAlpha = 1;
-    pincel.restore();
-
-    // las lineas del proyector, solo donde esta ella
-    pincel.globalCompositeOperation = 'source-atop';
-    pincel.globalAlpha = 1;
-    const corre = (t*14) % 4;
-    pincel.fillStyle = `rgba(2,14,30,${.2 - suave*.06})`;
-    for(let y = corre; y < H; y += 4) pincel.fillRect(0, y, W, 1.4);
-    // la banda que la recorre de arriba abajo
-    const by = ((t*.22) % 1.3 - .15) * H;
-    const banda = pincel.createLinearGradient(0, by-H*.07, 0, by+H*.012);
-    banda.addColorStop(0, 'rgba(170,235,255,0)');
-    banda.addColorStop(.85, `rgba(190,242,255,${.13+suave*.1})`);
-    banda.addColorStop(1, 'rgba(230,252,255,.34)');
-    pincel.fillStyle = banda;
-    pincel.fillRect(0, by-H*.07, W, H*.082);
-    if(fase === 'piensa'){               // pensando: dos bandas mas, rapidas, hacia arriba
-      for(let k=0;k<2;k++){
-        const y = (1 - ((t*.8 + k*.5) % 1)) * H;
-        pincel.fillStyle = 'rgba(210,246,255,.22)';
-        pincel.fillRect(0, y, W, 2);
-      }
-    }
   }
-
-  if(lista) ventana(W, H);
-
-  // --- por delante: halo, datos y chispas, que si suman luz ---
-  pincel.globalCompositeOperation = 'lighter';
-  pincel.globalAlpha = 1;
-  const halo = pincel.createRadialGradient(c, H*.42, 0, c, H*.42, W*.56);
-  halo.addColorStop(0,  `rgba(40,150,215,${.05+suave*.07})`);
-  halo.addColorStop(1,  'rgba(20,90,150,0)');
-  pincel.fillStyle = halo; pincel.fillRect(0,0,W,H);
-
-  pincel.font = '12px "Cascadia Mono",Consolas,monospace';
-  pincel.textAlign = 'center';
-  for(const d of CAIDA){
-    d.y += d.vel*(1+suave*2.4)*ritmo;
-    if(d.y > 1){ d.y = 0; d.x = Math.random();
-                 d.signo = SIGNOS[(Math.random()*SIGNOS.length)|0]; }
-    pincel.fillStyle = `rgba(150,225,255,${d.brillo*(.13+suave*.3)})`;
-    pincel.fillText(d.signo, d.x*W, d.y*H);
-  }
-  for(const sp of CHISPAS){
-    sp.y -= sp.vel*(1+suave)*ritmo;
-    if(sp.y < 0){ sp.y = 1; sp.x = Math.random(); }
-    if(fase === 'oye') sp.x += (.5 - sp.x)*hacia(.012);      // la escucha las atrae
-    const titila = .3 + Math.sin(t*2.4 + sp.semilla)*.3;
-    pincel.fillStyle = `rgba(77,216,255,${titila*(.2+suave*.28)})`;
-    pincel.beginPath(); pincel.arc(sp.x*W, sp.y*H, sp.tam, 0, 7); pincel.fill();
-  }
-
-  pincel.globalCompositeOperation = 'source-over';
-  // Las lecturas, solo si el panel «Sentidos» no esta a la vista (ventana estrecha).
-  if(t - panel_mirado > 1){ panel_mirado = t; panel_visto = !!panel && panel.offsetParent !== null; }
-  if(!panel_visto){
-    pincel.font = '9px "Cascadia Mono",Consolas,monospace';
-    pincel.textAlign = 'left';
-    LECTURAS.forEach((l,i)=>{
-      const y = H*(.08 + i*.05);
-      pincel.fillStyle = 'rgba(93,127,148,.5)';
-      pincel.fillText(l.t, W*.89, y);
-      pincel.fillStyle = 'rgba(77,216,255,.55)';
-      pincel.fillText(l.v, W*.89, y + 12);
-    });
-  }
+  pincel.restore();
   // Si pintar un cuadro cuesta de verdad, se baja a 30 por segundo y ya no se sube.
   cuesta += (performance.now() - ahora - cuesta)*.05;
   if(cuesta > 13) lenta = true;
@@ -564,10 +452,16 @@ return Object.freeze({
   cabeza(){ return {giro:cabeza.giro, cabeceo:cabeza.cabeceo, ladeo:cabeza.ladeo, ojos:cabeza.ojos, grados:cabeza.giro*GIRO*57.3}; },
   clava(p){ clavada = p || null; },
   atiende(giro, cabeceo, segundos){ atiende = {giro, cabeceo}; atiende_hasta = t + segundos; },
-  quieta(si){ quieta_falla = !!si; },
   voz(nivel){ fuerza = Math.max(0, Math.min(1, +nivel || 0)); },
   nivel(){ return suave; },
   boca(){ return boca; },                 // cuanto abre ahora, de 0 a 1
-  lecturas(filas){ LECTURAS = (filas || []).map(f => ({t: String(f.t).toUpperCase(), v: String(f.v).toUpperCase()})); },
+  lecturas(filas){
+    if(!lista_lecturas) return;
+    lista_lecturas.replaceChildren(...(filas || []).filter(f => f.t !== 'equipo').map(f => {
+      const li = document.createElement('li');
+      li.textContent = f.t + ' · ' + f.v;
+      return li;
+    }));
+  },
 });
 })();

@@ -1,7 +1,6 @@
 'use strict';
-/* Los paneles de ALPHA: lo que pasa en el equipo, a la izquierda, y lo que ella
-   hace, a la derecha. Tambien el reloj, el aro que la rodea, la onda de su voz y
-   las frases a un clic.
+/* Las tarjetas de ALPHA: tu dia y tu equipo en una columna, y lo que ella hace en
+   la otra. Tambien el reloj, el saludo, la onda de su voz y las frases a un clic.
 
    No habla con el servidor: el puente le trae los datos y le presta las manos.
      AlphaTablero.arranca({abre, tecla, ventanas, di, tiempoBusca, tiempoPon, tiempoQuita,
@@ -186,7 +185,7 @@ function ventanas(v){
   }
   $('nVentanas').textContent = v.cuantas === 1 ? '1 ventana' : (v.cuantas || 0) + ' ventanas';
   if(!v.delante){ caja.replaceChildren(crea('p', 'callado', 'No hay ninguna ventana abierta.')); return; }
-  const activa = crea('div', 'activa'), otras = crea('div', 'fichas');
+  const activa = crea('div', 'delante'), otras = crea('div', 'fichas');
   activa.title = v.delante;
   activa.append(crea('i'), crea('b', '', v.delante));
   for(const t of v.otras || []){ const f = crea('span', 'ficha', t); f.title = t; otras.append(f); }
@@ -481,31 +480,15 @@ function micro(nivel){
   }, 900);
 }
 
-/* ---------- el reloj, el aro y la onda ---------- */
+/* ---------- el reloj, el saludo y la onda ---------- */
 function reloj(){
   const d = new Date();
   $('hora').textContent = dos(d.getHours()) + ':' + dos(d.getMinutes());
   $('fecha').textContent = d.toLocaleDateString('es-ES', {weekday:'long', day:'numeric', month:'long'});
+  $('hola').textContent = saludo(d.getHours());
 }
-function aro(){
-  const s = $('aro'), c = 310;
-  const pon = (tag, at) => { const e = document.createElementNS(NS, tag); for(const k in at) e.setAttribute(k, at[k]); s.append(e); };
-  pon('circle', {cx:c, cy:c, r:300, 'stroke-opacity':.22});
-  pon('circle', {cx:c, cy:c, r:286, 'stroke-opacity':.5, 'stroke-dasharray':'2 9'});
-  pon('circle', {cx:c, cy:c, r:258, 'stroke-opacity':.10});
-  const arco = (r, a, b, ancho, o) => {
-    const en = t => (c + r*Math.cos(t)).toFixed(1) + ' ' + (c + r*Math.sin(t)).toFixed(1);
-    pon('path', {d:`M${en(a)} A${r} ${r} 0 ${b - a > Math.PI ? 1 : 0} 1 ${en(b)}`, 'stroke-width':ancho, 'stroke-opacity':o});
-  };
-  arco(300, -2.5, -1.75, 3, .95); arco(300, -.5, .35, 3, .95); arco(300, 1.15, 2.3, 3, .55);
-  arco(272, 2.7, 3.6, 1.5, .7); arco(272, -.9, -.2, 1.5, .7);
-  for(let i = 0; i < 72; i++){
-    const t = i/72*Math.PI*2, r1 = 306, r2 = r1 + (i % 6 === 0 ? 12 : 5);
-    pon('line', {x1:(c + r1*Math.cos(t)).toFixed(1), y1:(c + r1*Math.sin(t)).toFixed(1),
-                 x2:(c + r2*Math.cos(t)).toFixed(1), y2:(c + r2*Math.sin(t)).toFixed(1), 'stroke-opacity':i % 6 === 0 ? .6 : .25});
-  }
-}
-const BARRAS = 56;
+const saludo = hora => hora < 6 ? 'Buenas noches.' : hora < 13 ? 'Buenos días.' : hora < 21 ? 'Buenas tardes.' : 'Buenas noches.';
+const BARRAS = 28;
 let barras = [], plana = true, onda_antes = 0;
 function onda(ahora){
   requestAnimationFrame(onda);
@@ -519,7 +502,7 @@ function onda(ahora){
   plana = false;
   barras.forEach((b, i) => {
     const x = (i - BARRAS/2)/(BARRAS/2), forma = Math.exp(-x*x*3.2)*Math.abs(Math.sin(i*1.9 + t*7) + .55*Math.sin(i*.7 + t*4));
-    b.style.height = (3 + 36*Math.min(1, nivel*1.6)*forma).toFixed(0) + 'px';
+    b.style.height = (3 + 26*Math.min(1, nivel*1.6)*forma).toFixed(0) + 'px';
   });
 }
 
@@ -527,7 +510,6 @@ function arranca(m){
   if(manos) return;
   manos = m;
   prepara_sistema();
-  aro();
   for(let i = 0; i < BARRAS; i++){ const b = crea('i'); barras.push(b); $('onda').append(b); }
   for(const b of $('sonido').children) if(b.dataset && b.dataset.accion) b.onclick = () => manos.tecla(b.dataset.accion);
   for(const b of $('rapidas').children) b.onclick = () => manos.di(b.textContent);
@@ -539,5 +521,5 @@ function arranca(m){
 const visible = () => !document.hidden && $('izq').offsetParent !== null;
 
 return Object.freeze({arranca, pinta, sentidos, orden, paso, fin, tiempos, mes, micro, visible,
-                      _:{tasa, hace, cita, inicial, tipo, parte, gigas, miles, que_dia}});
+                      _:{tasa, hace, cita, inicial, tipo, parte, gigas, miles, que_dia, saludo}});
 })();

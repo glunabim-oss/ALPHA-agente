@@ -39,6 +39,8 @@ ARCHIVOS = {
     "/busto.jpg": ("busto.jpg", "image/jpeg"), "/relieve.png": ("relieve.png", "image/png"),
     "/silueta.png": ("silueta.png", "image/png"),
     "/icono.svg": ("icono.svg", "image/svg+xml"),
+    # La letra de la ventana (Manrope, con licencia abierta): viaja con ALPHA, no se pide a internet.
+    "/manrope.woff2": ("manrope.woff2", "font/woff2"),
 }
 # La ventana solo habla con este servidor y, en la conversacion fluida, con ElevenLabs.
 NORMA = ("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
@@ -291,7 +293,7 @@ class Puerta(BaseHTTPRequestHandler):
             self._responde(b"No existe.", "text/plain; charset=utf-8", 404)
             return
         nombre, tipo = hallado
-        texto = not tipo.startswith("image/") or tipo == "image/svg+xml"
+        texto = not tipo.startswith(("image/", "font/")) or tipo == "image/svg+xml"
         self._responde((WEB / nombre).read_bytes(), tipo + ("; charset=utf-8" if texto else ""))
 
     def do_POST(self):

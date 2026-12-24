@@ -301,7 +301,15 @@ test('Las teclas de sonido y las frases a un clic piden lo que dicen',()=>{
   assert.deepEqual(v.hecho.map(h=>h[1]),['anterior','pausar_o_reanudar','siguiente','bajar_volumen','silenciar','subir_volumen']);
   assert.equal(v.ids.rapidas.children.length,4);
   v.ids.rapidas.children[0].onclick();
-  assert.deepEqual(v.hecho.at(-1),['di','¿Qué tengo pendiente?']);
+  assert.deepEqual(v.hecho.at(-1),['di','¿Qué tengo hoy?']);
+});
+
+test('El saludo va con la hora, y la onda de su voz tiene sus barras',()=>{
+  const v=abre(), {saludo}=v.T._;
+  assert.deepEqual([0,5,6,12,13,20,21,23].map(saludo),
+    ['Buenas noches.','Buenas noches.','Buenos días.','Buenos días.','Buenas tardes.','Buenas tardes.','Buenas noches.','Buenas noches.']);
+  assert.equal(v.ids.hola.textContent,saludo(new Date().getHours()),'al abrir ya saluda según la hora');
+  assert.equal(v.ids.onda.children.length,28);
 });
 
 test('El micrófono: se ve cuánto entra, y sin nivel dice que está cerrado',()=>{

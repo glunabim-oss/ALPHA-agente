@@ -114,6 +114,7 @@ class QuienEntraTests(Caso):
     def test_a_picture_is_not_labelled_as_text(self):
         self.abre()
         self.assertEqual(self.pide("/rostro.jpg", metodo="GET")[1]["Content-Type"], "image/jpeg")
+        self.assertEqual(self.pide("/manrope.woff2", metodo="GET")[1]["Content-Type"], "font/woff2")
 
     def test_the_key_never_leaves_in_the_state(self):
         self.abre()

@@ -85,6 +85,42 @@ class PaginaTests(unittest.TestCase):
         for ruta in pedidos:
             self.assertIn(ruta, servidor.ARCHIVOS, ruta + " se pide y no se sirve")
 
+    def test_the_portrait_tones_are_the_same_in_the_styles_and_in_the_code(self):
+        # Los tonos del retrato se cambian en la hoja de estilos. Los de serie del código son solo
+        # por si la hoja no carga: si no dicen lo mismo, el retrato cambiaría de color según el día.
+        hoja = re.search(r"--retrato:([^;]+);", (UI / "cara.css").read_text(encoding="utf-8")).group(1)
+        serie = re.search(r"TONOS_DE_SERIE = '([^']+)'", (UI / "cara.js").read_text(encoding="utf-8")).group(1)
+        lee = lambda texto: [(c.lower(), float(k)) for c, k in re.findall(r"(#[0-9a-fA-F]{6})\s+([\d.]+)", texto)]
+        self.assertGreaterEqual(len(lee(hoja)), 2)
+        self.assertEqual(lee(hoja), lee(serie))
+        # La sombra del retrato es el fondo de la ventana: si no, se le vería el marco.
+        fondo = re.search(r"--fondo:(#[0-9a-fA-F]{6})", (UI / "cara.css").read_text(encoding="utf-8")).group(1)
+        self.assertEqual(lee(hoja)[0], (fondo.lower(), 0.0))
+
+    def test_the_state_of_the_whole_window_is_not_also_the_name_of_a_piece(self):
+        # El puente pone en <body> como esta la ventana (activa, hablando, lee...). Hubo una fila de
+        # un panel que se llamaba «activa»: mientras ALPHA escuchaba o hablaba, sus estilos caian
+        # sobre toda la pagina (todo centrado, y cada <i> hecha un punto verde).
+        puente = (UI / "puente.js").read_text(encoding="utf-8")
+        estados = set(re.findall(r"document\.body\.classList\.\w+\('(\w+)'", puente))
+        self.assertGreaterEqual(estados, {"activa", "hablando", "lee", "mucha", "suena"})
+        hoja = re.sub(r"/\*.*?\*/", "", (UI / "cara.css").read_text(encoding="utf-8"), flags=re.S)
+        for estado in estados:
+            for hallado in re.finditer(r"(\S*)\.%s\b" % estado, hoja):
+                self.assertIn(hallado.group(1), ("body", "body:not("), f"«.{estado}» fuera de body: {hallado.group(0)}")
+        for guion in ("puente.js", "tablero.js", "cara.js"):
+            fuente = (UI / guion).read_text(encoding="utf-8")
+            dadas = set(re.findall(r"className\s*=\s*'([\w ]+)'", fuente)) | set(re.findall(r"crea\('\w+',\s*'([\w ]+)'", fuente))
+            for clase in dadas:
+                self.assertEqual(set(clase.split()) & estados, set(), f"{guion} llama «{clase}» a una pieza")
+
+    def test_the_font_travels_with_its_licence(self):
+        # Manrope tiene licencia abierta (OFL), que pide ir acompañada de su texto.
+        self.assertIn("manrope.woff2", (UI / "cara.css").read_text(encoding="utf-8"))
+        licencia = (UI / "manrope-LICENCIA.txt").read_text(encoding="utf-8")
+        self.assertIn("SIL OPEN FONT LICENSE Version 1.1", licencia)
+        self.assertEqual((UI / "manrope.woff2").read_bytes()[:4], b"wOF2")
+
     def test_every_served_file_exists(self):
         for ruta, (nombre, _) in servidor.ARCHIVOS.items():
             self.assertTrue((UI / nombre).is_file(), nombre)

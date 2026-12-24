@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ALPHA">
   <title>ALPHA</title>
-  <rect width="64" height="64" rx="14" fill="#13263a"/>
-  <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="none" stroke="#2f6f86" stroke-width="3"/>
-  <text x="32" y="34" fill="#8ceaf8" font-family="Georgia, 'Times New Roman', serif"
+  <rect width="64" height="64" rx="14" fill="#15110e"/>
+  <rect x="1.5" y="1.5" width="61" height="61" rx="12.5" fill="none" stroke="#4a3d34" stroke-width="3"/>
+  <text x="32" y="34" fill="#f08a6b" font-family="Georgia, 'Times New Roman', serif"
         font-style="italic" font-weight="bold" font-size="48" text-anchor="middle"
         dominant-baseline="central">&#945;</text>
 </svg>

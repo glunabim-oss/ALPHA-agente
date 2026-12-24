@@ -15,14 +15,15 @@ const vm=require('node:vm');
 
 const codigo=fs.readFileSync(path.join(__dirname,'../ui/cara.js'),'utf8');
 
-function abre(){
-  const dibujos=[];                               // cada trozo de imagen que se pinta, con su transparencia
+function abre({tonos,punto,conLista}={}){
+  const dibujos=[], pintados=[], lista={hijos:[],replaceChildren(...k){this.hijos=k}};                               // cada trozo de imagen que se pinta, con su transparencia
   const todo=()=>new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>0:todo(),apply:()=>todo(),set:()=>true});
   const lienzoDe=()=>{
     const c={width:720,height:880,addEventListener(){}};
     const g={globalAlpha:1,lienzo:c,
       drawImage(...a){if(a.length===9)dibujos.push({de:a[0],y:a[2],alfa:g.globalAlpha})},
-      getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(4),width:w,height:h}),
+      getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray(punto||4),width:w,height:h}),
+      putImageData(px){pintados.push([...px.data])},
       createLinearGradient:()=>todo(),createRadialGradient:()=>todo()};
     const pincel=new Proxy(g,{get:(o,k)=>k in o?o[k]:()=>{},set:(o,k,v)=>{o[k]=v;return true}});
     c.getContext=tipo=>tipo==='2d'?pincel:null;   // sin WebGL: la cara de frente
@@ -30,12 +31,14 @@ function abre(){
   };
   const reloj={t:1000,cuadro:null,azar:7};
   const caja={
-    document:{getElementById:id=>id==='nucleo'?lienzoDe():null,createElement:()=>lienzoDe()},
+    document:{getElementById:id=>id==='nucleo'?lienzoDe():id==='lecturas'&&conLista?lista:null,createElement:()=>lienzoDe(),documentElement:{}},
     Image:class{set src(v){queueMicrotask(()=>this.onload&&this.onload())}},
     requestAnimationFrame:fn=>{reloj.cuadro=fn},
     performance:{now:()=>reloj.t},
     addEventListener(){},queueMicrotask,
   };
+  // Los tonos del retrato los pone la hoja de estilos: aquí, lo que la prueba diga.
+  if(tonos!==undefined)caja.getComputedStyle=()=>({getPropertyValue:nombre=>nombre==='--retrato'?tonos:''});
   vm.createContext(caja);
   // Un azar que se repite: la prueba mide lo mismo cada vez.
   caja.azar=()=>{reloj.azar=(reloj.azar*1103515245+12345)%2147483648;return reloj.azar/2147483648};
@@ -53,7 +56,7 @@ function abre(){
     }
     return serie;
   };
-  return {cara,corre};
+  return {cara,corre,pintados,lista};
 }
 const lista=async()=>{const c=abre();await new Promise(r=>setTimeout(r,5));return c};
 // Cuántas veces abre y cierra: sube de .45 y vuelve a bajar de .2.
@@ -161,4 +164,49 @@ test('Un susurro tras una voz fuerte también abre la boca, y un silencio con al
   otra.estado('habla');
   const fondo=corre2(3000,60,()=>.006);
   assert.ok(maximo(fondo)<.05,'un fondo muy bajo no es voz: '+maximo(fondo).toFixed(2));
+});
+
+// ───── Los tonos del retrato y lo que se lee junto a ella ─────
+// El retrato ya no es un holograma azul: cada punto conserva su claridad y toma el color
+// que le toca entre la sombra y la luz, y esos colores los pone la hoja de estilos.
+const espera=()=>new Promise(r=>setTimeout(r,5));
+
+test('Sin hoja de estilos, el retrato toma los tonos de serie: lo oscuro es el fondo de la ventana y lo claro, la luz',async()=>{
+  const negro=abre();await espera();
+  assert.equal(negro.pintados.length,6,'las cinco fotos y el velo de la silueta');
+  for(const p of negro.pintados.slice(0,5))assert.deepEqual(p,[0x15,0x11,0x0e,0],'las cinco fotos pasan por la misma tabla');
+  // El velo: fuera de la silueta (negro) tapa del todo con el color del fondo; dentro (blanco), nada.
+  assert.deepEqual(negro.pintados[5],[0x15,0x11,0x0e,255]);
+  const blanco=abre({punto:[255,255,255,255]});await espera();
+  assert.deepEqual(blanco.pintados[0],[0xfc,0xee,0xde,255]);
+  assert.equal(blanco.pintados[5][3],0);
+});
+
+test('Los tonos los pone la hoja de estilos: con otros colores, el retrato cambia con la ventana',async()=>{
+  const TONOS='#001020 0, #808080 .5, #ffffff 1';
+  const sombra=abre({tonos:TONOS,punto:[0,0,0,255]});await espera();
+  assert.deepEqual(sombra.pintados[0],[0x00,0x10,0x20,255]);
+  const luz=abre({tonos:TONOS,punto:[255,255,255,255]});await espera();
+  assert.deepEqual(luz.pintados[0],[255,255,255,255]);
+  // A media claridad, el color de en medio: gris, sea cual sea el color que traía la foto.
+  const medio=abre({tonos:TONOS,punto:[20,150,255,255]});await espera();
+  const [r,g,b]=medio.pintados[0];
+  assert.ok(r===g&&g===b&&r>110&&r<150,'un azul de claridad media queda gris medio: '+[r,g,b]);
+});
+
+test('Si la hoja de estilos no da tonos que valgan, se quedan los de serie',async()=>{
+  for(const malo of ['','none','#ff0000 1','rojo 0, azul 1']){
+    const v=abre({tonos:malo,punto:[255,255,255,255]});await espera();
+    assert.deepEqual(v.pintados[0],[0xfc,0xee,0xde,255],JSON.stringify(malo));
+  }
+});
+
+test('Con qué piensa, oye y habla se escribe junto a ella; el equipo no, y sin sitio donde escribirlo no rompe',async()=>{
+  const v=abre({conLista:true});await espera();
+  v.cara.lecturas([{t:'cerebro',v:'Haiku'},{t:'oído',v:'en línea'},{t:'equipo',v:'un PC cualquiera'}]);
+  assert.deepEqual(v.lista.hijos.map(h=>h.textContent),['cerebro · Haiku','oído · en línea']);
+  v.cara.lecturas(null);
+  assert.deepEqual(v.lista.hijos,[]);
+  const sin=abre();await espera();
+  sin.cara.lecturas([{t:'cerebro',v:'Haiku'}]);            // la página no tiene la lista: no pasa nada
 });

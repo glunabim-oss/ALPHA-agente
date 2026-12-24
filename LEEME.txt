@@ -106,7 +106,7 @@ Lo que sigue es para el modo "en este PC". Con la ventana ya abierta, ALPHA
 mira qué PC es este (procesador, memoria y tarjeta gráfica) e instala sola el
 oído que le va bien: de 1 a 2,5 GB, unos minutos. Se ve en la pantalla por
 dónde va; mientras, puedes escribirle, y cuando acaba ya puedes hablarle sin
-cerrar nada. En el panel «Sistema» sale el equipo que ha reconocido.
+cerrar nada. En el panel «Tu PC» sale el equipo que ha reconocido.
 - La voz natural son 9 GB: no la baja sin preguntar. Si la tarjeta puede con
   ella, la pantalla la ofrece con un botón.
 - Si la instalación falla, la pantalla dice por qué, y al volver a abrir ALPHA
@@ -284,7 +284,7 @@ Díselo como se lo dirías a una persona:
 Al apuntar te repite el día de la semana y la hora, para que veas que es
 lo que querías, y te avisa si coincide con otra cita.
 
-Lo próximo se ve en el panel «Agenda», a la izquierda. Diez minutos antes
+Lo próximo se ve en el panel «Agenda», a la derecha. Diez minutos antes
 de cada cita con hora, ALPHA te lo dice en voz alta («avísame media hora
 antes» lo cambia). Para eso tiene que estar abierta.
 
@@ -406,8 +406,8 @@ su respuesta; lo que ALPHA redacta para enviar sí pasa por ElevenLabs.
 
 CUÁNTO CUESTA
 -------------
-Se paga por uso, de tu saldo de Claude. Arriba a la derecha se ve lo que ALPHA
-calcula que llevas gastado en Claude en el mes; la cifra buena es la de la
+Se paga por uso, de tu saldo de Claude. En el panel «Este mes» se ve lo que
+ALPHA calcula que llevas gastado en Claude en el mes; la cifra buena es la de la
 Consola de Claude. Arriba puedes cambiar de modelo: Opus es el más capaz,
 Sonnet cuesta la mitad y Haiku muy poco. Con «Auto» conversa con Haiku,
 que contesta al momento, y consulta a Opus solo lo que pide pensar despacio
