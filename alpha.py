@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-from nucleo import VERSION, lugar, pc, tecla, ventana
+from nucleo import VERSION, limpia, lugar, pc, tecla, ventana
 from nucleo.servidor import Alpha, Servidor
 
 SIN_VENTANA = 150          # segundos sin noticias de la ventana para darla por cerrada
@@ -17,6 +17,11 @@ def main() -> int:
             salida.reconfigure(errors="replace")
         except (AttributeError, ValueError):
             pass
+    # Antes de cargar nada: los motores que quedaron vivos de otras veces ocupan la
+    # tarjeta y hacen que la voz no quepa.
+    viejos = limpia.huerfanos()
+    if viejos:
+        print(f"He cerrado {viejos} motor(es) de voz que quedaron abiertos de antes.")
     alpha = Alpha()
     servidor = Servidor(alpha)
     threading.Thread(target=servidor.serve_forever, daemon=True, name="alpha-servidor").start()

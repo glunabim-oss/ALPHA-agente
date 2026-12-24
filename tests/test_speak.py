@@ -412,3 +412,93 @@ class NoSilentFailureTests(unittest.TestCase):
             ultimas = [line for line in trozo.splitlines()[-12:] if line.strip()]
             self.assertTrue(any(re.search(excusas, line) for line in ultimas),
                             "un return None sin motivo tras:\n" + "\n".join(ultimas[-4:]))
+
+
+class AlAbrirTests(unittest.TestCase):
+    """La voz se carga al abrir ALPHA. Quien pide una frase con la carga a medias
+    tiene que ESPERARLA, no arrancar otro motor.
+
+    En el PC pasaba justo eso: dos motores de 3,5 GB cargando a la vez en la
+    tarjeta, la primera frase tardando mucho y saliendo sin voz.
+    """
+
+    def setUp(self):
+        voice.TALK.update(process=None, where="", why="")
+        self.addCleanup(lambda: voice.TALK.update(process=None, where="", why=""))
+        self.addCleanup(_settle)
+
+    def test_a_phrase_that_arrives_while_loading_waits_instead_of_loading_again(self):
+        arrancados, cargando = [], threading.Event()
+
+        class Lento(FakeProcess):
+            def readline(self):
+                if self.boot:
+                    cargando.set()
+                    time.sleep(0.3)               # lo que tarda en cargar el modelo
+                return super().readline()
+
+        def popen(*a, **k):
+            arrancados.append(1)
+            return Lento(answers=[json.dumps({"ok": True, "wav": "x.wav", "seconds": 1}) + "\n"])
+        with mock.patch.object(voice, "speak_ready", return_value=True), \
+                mock.patch.object(subprocess, "Popen", popen):
+            calentando = threading.Thread(target=voice.start_speaking)
+            calentando.start()
+            self.assertTrue(cargando.wait(2))
+            dicho = voice.say("Hola, ya estoy aquí.")   # llega con la carga a medias
+            calentando.join(2)
+        self.assertEqual(len(arrancados), 1, "arrancó un segundo motor de voz")
+        self.assertEqual(dicho["wav"], "x.wav")
+
+    def test_two_phrases_at_once_do_not_mix_their_answers(self):
+        dentro, a_la_vez = [0], []
+
+        class Estricto(FakeProcess):
+            def write(self, text):
+                dentro[0] += 1
+                a_la_vez.append(dentro[0])
+                time.sleep(0.05)
+                super().write(text)
+
+            def readline(self):
+                if self.boot:
+                    return self.boot.pop(0)
+                dentro[0] -= 1
+                return json.dumps({"ok": True, "wav": "x.wav", "seconds": 1}) + "\n"
+        with mock.patch.object(voice, "speak_ready", return_value=True), \
+                mock.patch.object(subprocess, "Popen", lambda *a, **k: Estricto()):
+            hilos = [threading.Thread(target=voice.say, args=(f"Frase número {n}.",)) for n in range(4)]
+            for h in hilos:
+                h.start()
+            for h in hilos:
+                h.join(5)
+        self.assertEqual(max(a_la_vez), 1, "dos frases escribieron a la vez por la misma tubería")
+
+    def test_a_phrase_that_fails_keeps_its_reason_and_a_good_one_clears_it(self):
+        respuestas = [json.dumps({"ok": False, "why": "RuntimeError: CUDA out of memory"}) + "\n",
+                      json.dumps({"ok": True, "wav": "x.wav", "seconds": 1}) + "\n"]
+        with mock.patch.object(voice, "speak_ready", return_value=True), \
+                mock.patch.object(subprocess, "Popen", lambda *a, **k: FakeProcess(answers=respuestas)):
+            self.assertIsNone(voice.say("Primera frase."))
+            self.assertIn("CUDA out of memory", voice.speak_state()["why"])
+            self.assertIsNotNone(voice.say("Segunda frase."))
+            self.assertEqual(voice.speak_state()["why"], "")
+
+
+class OidoAlAbrirTests(unittest.TestCase):
+    def test_the_ear_is_started_under_a_lock(self):
+        # Mientras un hilo lo carga, otro que pregunta espera a que acabe.
+        orden = []
+
+        def lento(device):
+            orden.append("empieza")
+            time.sleep(0.2)
+            orden.append("acaba")
+            return True
+        with mock.patch.object(voice, "_start_hearing", lento):
+            hilos = [threading.Thread(target=voice.start_hearing, args=("cuda",)) for _ in range(2)]
+            for h in hilos:
+                h.start()
+            for h in hilos:
+                h.join(3)
+        self.assertEqual(orden, ["empieza", "acaba", "empieza", "acaba"])

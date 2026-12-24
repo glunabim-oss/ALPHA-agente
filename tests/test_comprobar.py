@@ -50,7 +50,21 @@ class NoSeParaTests(unittest.TestCase):
     def test_every_step_has_a_distinct_name(self):
         nombres = [nombre for nombre, _ in comprobar.PASOS]
         self.assertEqual(len(nombres), len(set(nombres)))
-        self.assertGreaterEqual(len(nombres), 16)
+        self.assertGreaterEqual(len(nombres), 17)
+
+    def test_a_full_card_is_reported_as_the_problem_it_is(self):
+        from nucleo import limpia
+        with mock.patch.object(limpia, "huerfanos", return_value=2), \
+                mock.patch.object(limpia, "grafica", return_value={"usada": 10900, "total": 12288, "libre": 1388}):
+            bien, detalle = comprobar.tarjeta()
+        self.assertFalse(bien)
+        self.assertIn("cerrados 2 motores viejos", detalle)
+        self.assertIn("1388 MB libres de 12288", detalle)
+        with mock.patch.object(limpia, "huerfanos", return_value=0), \
+                mock.patch.object(limpia, "grafica", return_value={"usada": 900, "total": 12288, "libre": 11388}):
+            self.assertEqual(comprobar.tarjeta(), (True, "11388 MB libres de 12288 (en uso 900)"))
+        with mock.patch.object(limpia, "huerfanos", return_value=0), mock.patch.object(limpia, "grafica", return_value=None):
+            self.assertFalse(comprobar.tarjeta()[0])
 
 
 class ContraClaudeTests(unittest.TestCase):

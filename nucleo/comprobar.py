@@ -14,7 +14,7 @@ import platform
 import sys
 import time
 
-from . import VERSION, herramientas, lugar, nube, pc, registro, tecla, ventana
+from . import VERSION, herramientas, limpia, lugar, nube, pc, registro, tecla, ventana
 from .agente import Agente
 from .errores import Fallo
 
@@ -49,6 +49,20 @@ def _turno(pregunta, **kw):
 
 def sistema():
     return True, f"{platform.platform()} · Python {sys.version.split()[0]} · ALPHA {VERSION}"
+
+
+def tarjeta():
+    """Cuanta memoria queda en la grafica, despues de cerrar lo que quedo abierto de antes."""
+    cerrados = limpia.huerfanos()
+    antes = f"cerrados {cerrados} motores viejos · " if cerrados else ""
+    hay = limpia.grafica()
+    if hay is None:
+        return False, antes + "no encuentro una tarjeta NVIDIA (nvidia-smi no responde)"
+    texto = antes + f"{hay['libre']} MB libres de {hay['total']} (en uso {hay['usada']})"
+    # La voz pide unos 3,5 GB y el oido mediano 1,5.
+    if hay["libre"] < 5200:
+        return False, texto + " · poco sitio para la voz y el oido: cierra lo que use la grafica"
+    return True, texto
 
 
 def paquete():
@@ -171,6 +185,7 @@ def voz_va():
 # cortado a medias ya dice algo.
 PASOS = (
     ("Sistema", sistema),
+    ("Memoria de la grafica", tarjeta),
     ("Paquete de Claude", paquete),
     ("Clave de Claude", clave),
     ("Claude contesta", contesta),
@@ -202,6 +217,9 @@ def texto(pasos) -> str:
                f"Gasto de ALPHA este mes, segun su cuenta: {nube.gasto()['usd']:.4f} $"]
     if mal:
         lineas += ["", "Lo que no funciona:"] + [f"  - {p.nombre}: {p.detalle[:400]}" for p in mal]
+    despues = limpia.grafica()
+    if despues:
+        lineas += ["", f"Grafica al terminar: {despues['libre']} MB libres de {despues['total']}."]
     lineas += turnos()
     return "\n".join(lineas)
 
@@ -225,6 +243,13 @@ def turnos(cuantos: int = 12) -> list[str]:
             lineas.append(f"      oyo:  {t['oyo']}")
         if t.get("dijo"):
             lineas.append(f"      dijo: {t['dijo']}")
+        frases = t.get("frases") or []
+        if frases:
+            lineas.append("      voz, frase a frase: " + "  ".join(
+                f"{f.get('s')}s{'' if f.get('ok') else ' FALLO'}" for f in frases))
+        porque = voz.get("porque")
+        if porque:
+            lineas.append(f"      la voz dijo: {porque}")
     return lineas
 
 

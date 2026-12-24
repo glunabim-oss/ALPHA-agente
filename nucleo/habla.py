@@ -9,6 +9,7 @@ from __future__ import annotations
 import queue
 import re
 import threading
+import time
 
 FIN_DE_FRASE = re.compile(r"(?<=[.!?…])[\"»)]?\s+|\n+")
 CORTA = 12                 # una frase mas corta que esto se junta con la siguiente
@@ -88,10 +89,14 @@ class Hablador:
                 continue
             audio = None
             if not self.muda:
+                empezo = time.monotonic()
                 try:
                     audio = self.di(frase)
                 except Exception:                 # noqa: BLE001 - la voz no tumba el turno
                     audio = None
+                # Cuanto tardo esa frase y si salio: para la caja negra, no para la pantalla.
+                self.emite({"t": "_dicha", "s": round(time.monotonic() - empezo, 1),
+                            "ok": audio is not None, "letras": len(frase)})
             if audio is None:
                 # Sin voz natural no se insiste: desde aqui, cada frase se le pasa a la
                 # pantalla para que la diga con la voz del sistema. Solo las que faltan:

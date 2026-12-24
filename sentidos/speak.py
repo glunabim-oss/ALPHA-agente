@@ -95,7 +95,11 @@ def main():
                   flush=True)
         except BaseException as exc:              # noqa: BLE001
             # Una frase que falla no mata la voz: se dice y se sigue.
-            print(json.dumps({"ok": False, "why": type(exc).__name__}), flush=True)
+            # Con el mensaje, no solo el tipo: «RuntimeError» a secas no dice si fue
+            # la memoria de la grafica, el archivo de la voz u otra cosa.
+            print(json.dumps({"ok": False, "why": (type(exc).__name__ + ": "
+                                                   + " ".join(str(exc).split()))[:300]}),
+                  flush=True)
     return 0
 
 

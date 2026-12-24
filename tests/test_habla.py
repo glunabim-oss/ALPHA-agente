@@ -10,6 +10,8 @@ def habla(trozos, di=None, cortes=()):
     dichas, eventos, listo = [], [], threading.Event()
 
     def emite(ev):
+        if ev["t"] == "_dicha":                   # lo de la caja negra se prueba aparte
+            return
         eventos.append(ev)
         if ev["t"] == "_voz_fin":
             listo.set()
@@ -97,7 +99,7 @@ class SinVozTests(unittest.TestCase):
             callar.wait(2)
             return b"wav"
         eventos = []
-        h = Hablador(lambda ev: (eventos.append(ev), ev["t"] == "_voz_fin" and fin.set()), di,
+        h = Hablador(lambda ev: ev["t"] != "_dicha" and (eventos.append(ev), ev["t"] == "_voz_fin" and fin.set()), di,
                      lambda a: 1)
         h.alimenta("Primera frase completa. Segunda frase completa. Tercera frase completa. ")
         self.assertTrue(empezo.wait(2))           # ya está diciendo la primera

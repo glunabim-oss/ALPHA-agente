@@ -365,7 +365,7 @@ class Puerta(BaseHTTPRequestHandler):
         fin, sigue = {}, True
         # Cuánto tarda cada parte: sin esto, «va lento» no dice dónde.
         empezo, oido_s, primera, voz, oyo, fallo = time.monotonic(), 0.0, None, None, "", ""
-        audio_s = None
+        audio_s, acabo, frases = None, None, []
         while True:
             evento = cola.get()
             tipo = evento["t"]
@@ -375,6 +375,9 @@ class Puerta(BaseHTTPRequestHandler):
                 fallo = evento.get("codigo", "")
             elif tipo in ("voz", "muda") and voz is None:
                 voz = time.monotonic()
+            if tipo == "_dicha":
+                frases.append({k: v for k, v in evento.items() if k != "t"})
+                continue
             if tipo == "texto":
                 if primera is None:
                     primera = time.monotonic()
@@ -382,7 +385,7 @@ class Puerta(BaseHTTPRequestHandler):
             elif tipo == "sigue":
                 hablador.corta()
             elif tipo == "_fin":
-                fin = evento["fin"]
+                fin, acabo = evento["fin"], time.monotonic()
                 hablador.cierra()
                 continue
             elif tipo == "_voz_fin":
@@ -394,13 +397,16 @@ class Puerta(BaseHTTPRequestHandler):
                 hablador.calla()
         tiempos = {"audio": audio_s, "oido": round(oido_s, 1),
                    "piensa": round(primera - empezo - oido_s, 1) if primera else None,
+                   # de la primera palabra a la ultima: lo que tarda Claude en escribirlo todo
+                   "escribe": round(acabo - primera, 1) if acabo and primera else None,
                    "voz": round(voz - primera, 1) if voz and primera else None,
+                   "muda": any(not f["ok"] for f in frases),
                    "total": round(time.monotonic() - empezo, 1)}
         if fin or fallo:
             agente = a.agente()
             registro.apunta({"modelo": agente.modelo, **tiempos, "usd": fin.get("usd", 0),
                              "oyo": oyo[:200], "dijo": str(fin.get("dijo", ""))[:200],
-                             "fallo": fallo,
+                             "fallo": fallo, "frases": frases,
                              **{k + "_estado": v for k, v in a.sentidos.estado().items()}})
         if sigue:
             fin = {k: v for k, v in fin.items() if k != "dijo"}

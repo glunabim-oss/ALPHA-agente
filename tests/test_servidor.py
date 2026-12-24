@@ -185,6 +185,8 @@ class TurnoTests(Caso):
         self.assertEqual([e["d"] for e in eventos if e["t"] == "muda"],
                          ["Primera frase.", "Segunda frase larga."])
         self.assertEqual(len(self.sentidos.dichas), 1, "siguió pidiendo una voz que no hay")
+        self.assertIs(eventos[-1]["tiempos"]["muda"], True)
+        self.assertNotIn("_dicha", [e["t"] for e in eventos], "lo de la caja negra salió a la pantalla")
         self.assertEqual([e for e in eventos if e["t"] == "voz"], [])
 
     def test_permission_runs_through_the_same_door(self):
@@ -252,8 +254,10 @@ class TiemposTests(Caso):
     def test_a_turn_reports_how_long_each_part_took(self):
         self.abre(respuesta([{"type": "text", "text": "Son las cinco de la tarde."}]))
         fin = self.turno(audio=b"RIFF-un-wav")[-1]
-        self.assertEqual(sorted(fin["tiempos"]), ["audio", "oido", "piensa", "total", "voz"])
-        for parte in ("oido", "piensa", "voz", "total"):
+        self.assertEqual(sorted(fin["tiempos"]),
+                         ["audio", "escribe", "muda", "oido", "piensa", "total", "voz"])
+        self.assertIs(fin["tiempos"]["muda"], False)
+        for parte in ("oido", "piensa", "escribe", "voz", "total"):
             self.assertIsInstance(fin["tiempos"][parte], float, parte)
         self.assertGreaterEqual(fin["tiempos"]["total"], fin["tiempos"]["piensa"])
 
@@ -270,6 +274,8 @@ class TiemposTests(Caso):
         self.assertIsInstance(ultimo["oido"], float)          # el tiempo no pisa al estado
         self.assertEqual(ultimo["fallo"], "")
         self.assertIn("total", ultimo)
+        # Frase a frase: cuánto tardó cada una y si salió.
+        self.assertEqual([(f["ok"], f["letras"]) for f in ultimo["frases"]], [(True, 26)])
 
     def test_a_failed_turn_is_in_the_black_box_with_its_code(self):
         from nucleo import registro

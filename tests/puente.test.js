@@ -328,11 +328,11 @@ test('Cerrar lo pide al servidor y deja la pantalla diciéndolo',async()=>{
 
 test('Cada turno enseña cuánto tardó cada parte',async()=>{
   const v=await abre({turno:()=>[{t:'oido',d:'hola',s:0.8},{t:'texto',d:'Hola.'},
-    {t:'fin',usd:0.012,mes:1.6,segundos:5,tiempos:{audio:3.5,oido:0.8,piensa:2.1,voz:3,total:6.4}}]});
+    {t:'fin',usd:0.012,mes:1.6,segundos:5,tiempos:{audio:3.5,oido:0.8,piensa:2.1,escribe:1.2,voz:3,muda:false,total:6.4}}]});
   v.caja.AlphaOido.escucha=(()=>{let n=0;return async()=>n++?new Promise(()=>{}):new Blob(['x'])})();
   v.ids.mic.onclick();
   await new Promise(r=>setTimeout(r,40));
-  assert.deepEqual(v.lineas().at(-1),['hace tiempos','te escuché 3,5 s · entenderte 0,8 s · pensar 2,1 s · voz 3,0 s · total 6,4 s · 0,012 $']);
+  assert.deepEqual(v.lineas().at(-1),['hace tiempos','te escuché 3,5 s · entenderte 0,8 s · pensar 2,1 s · escribir 1,2 s · voz 3,0 s · total 6,4 s · 0,012 $']);
 });
 
 test('Un turno escrito no inventa un tiempo de oído',async()=>{
@@ -358,10 +358,62 @@ test('Enseña con qué oído y dónde corre cada cosa, y avisa si algo la hace l
 
 test('Con solo el oído pequeño lo dice',async()=>{
   const sorda={...ESTADO,oido:{listo:true,porque:'',cual:'small',donde:'cuda'}};
+  // Al abrir, sin esperar a que le hables.
   const v=await abre({estado:()=>sorda,turno:()=>[FIN]});
-  await v.escribe('hola');
   await new Promise(r=>setTimeout(r,10));
   assert.match(v.ids.aviso.textContent,/oído pequeño/);
+});
+
+test('Las voces de Windows llegan tarde: las espera en vez de quedarse callada',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Hola, Gabriel.'},{t:'muda',d:'Hola, Gabriel.'},FIN]});
+  // Como en Edge: la primera vez la lista viene vacía, y llega después.
+  let lista=[];
+  v.caja.speechSynthesis.getVoices=()=>lista;
+  vm.runInContext('vocesWin=[]',v.caja);
+  setTimeout(()=>{lista=[{lang:'es-ES'}]},250);
+  await v.escribe('hola');
+  assert.deepEqual(v.dichoSistema,['Hola, Gabriel.']);
+});
+
+test('Sin voz en español usa la que haya, y sin ninguna lo dice',async()=>{
+  const otra=await abre({turno:()=>[{t:'muda',d:'Hola.'},FIN]});
+  otra.caja.speechSynthesis.getVoices=()=>[{lang:'en-US'}];
+  vm.runInContext('vocesWin=[]',otra.caja);
+  await otra.escribe('hola');
+  assert.deepEqual(otra.dichoSistema,['Hola.']);
+
+  const ninguna=await abre({turno:()=>[{t:'muda',d:'Hola.'},FIN]});
+  ninguna.caja.speechSynthesis.getVoices=()=>[];
+  vm.runInContext('vocesWin=[]',ninguna.caja);
+  await ninguna.escribe('hola');
+  assert.deepEqual(ninguna.dichoSistema,[]);
+  assert.match(ninguna.ids.aviso.textContent,/No hay ninguna voz de Windows/);
+  assert.equal(ninguna.ver().etapa,'reposo','se quedó colgada esperando una voz');
+});
+
+test('Si la voz natural falla, dice el motivo con sus palabras',async()=>{
+  const rota={...ESTADO,voz:{instalada:true,viva:true,donde:'cuda',porque:'Esa frase no ha salido (RuntimeError: CUDA out of memory).'}};
+  let veces=0;
+  const v=await abre({estado:()=>veces++?rota:ESTADO,
+    turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},
+               {t:'fin',usd:0,mes:1.5,segundos:1,tiempos:{audio:null,oido:0,piensa:0.6,escribe:0.4,voz:0.1,muda:true,total:1.1}}]});
+  await v.escribe('hola');
+  await new Promise(r=>setTimeout(r,10));
+  assert.match(v.ids.aviso.textContent,/voz natural ha fallado.*CUDA out of memory/);
+  // Y si vuelve a fallar, vuelve a decirlo: no vale con haberlo dicho una vez.
+  await v.escribe('otra vez');
+  await new Promise(r=>setTimeout(r,10));
+  assert.match(v.ids.aviso.textContent,/voz natural ha fallado.*CUDA out of memory/);
+  assert.deepEqual(v.lineas().at(-1),['hace tiempos','pensar 0,6 s · escribir 0,4 s · voz natural: falló · total 1,1 s']);
+});
+
+test('Mientras la voz carga al abrir lo dice, y lo quita cuando está lista',async()=>{
+  const cargando={...ESTADO,voz:{instalada:true,viva:false,donde:'',porque:''}};
+  let veces=0;
+  const v=await abre({estado:()=>veces++<1?cargando:ESTADO});
+  assert.match(v.ids.aviso.textContent,/Cargando la voz y el oído/);
+  await vm.runInContext('esperaVoz(5,20)',v.caja);
+  assert.equal(v.ids.aviso.hidden,true,'el aviso de carga se quedó puesto');
 });
 
 test('Sin la llave de la ventana no llama a nada y dice cómo abrirla',async()=>{

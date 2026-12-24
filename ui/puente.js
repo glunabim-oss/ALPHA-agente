@@ -112,7 +112,9 @@ function tiempos(ev){
   if(t.audio)partes.push('te escuché '+seg(t.audio));
   if(t.oido)partes.push('entenderte '+seg(t.oido));
   if(t.piensa!=null)partes.push('pensar '+seg(t.piensa));
-  if(t.voz!=null)partes.push('voz '+seg(t.voz));
+  if(t.escribe!=null)partes.push('escribir '+seg(t.escribe));
+  if(t.muda)partes.push('voz natural: falló');
+  else if(t.voz!=null)partes.push('voz '+seg(t.voz));
   partes.push('total '+seg(t.total));
   if(ev.usd)partes.push(ev.usd.toFixed(3).replace('.',',')+' $');
   di(partes.join(' · '),'hace').classList.add('tiempos');
@@ -121,6 +123,12 @@ function tiempos(ev){
 let avisado='';
 function lentitud(){
   let msg='';
+  // La voz natural está instalada y no ha hablado: se dice por qué, con sus palabras.
+  // Esto se repite cada vez que pasa: es lo que hay que ver para arreglarlo.
+  if(estado.voz.instalada&&estado.voz.porque){
+    aviso('La voz natural ha fallado y he hablado con la de Windows. Motivo: '+estado.voz.porque,true);
+    return;
+  }
   if(estado.voz.instalada&&estado.voz.donde==='cpu')
     msg='La voz natural está funcionando con el procesador y no con la gráfica: cada frase tarda mucho. Cierra ALPHA y ejecuta ACTIVAR_VOZ_NATURAL.cmd.';
   else if(estado.oido.listo&&estado.oido.donde==='cpu')
@@ -237,11 +245,30 @@ function encola(traeBlob){
     if(b&&!callada)await suena(b);
   });
 }
-function vozSistema(texto){
+// Las voces de Windows llegan un rato después de pedirlas: la primera vez la
+// lista viene vacía. Se piden al abrir, y quien las necesita las espera un poco.
+// Antes, con la lista vacía, se quedaba callada sin decir nada.
+let vocesWin=[];
+function traeVoces(){
+  if(!window.speechSynthesis)return;
+  const hay=speechSynthesis.getVoices();
+  if(hay&&hay.length)vocesWin=Array.from(hay);
+}
+if(window.speechSynthesis){traeVoces();speechSynthesis.onvoiceschanged=traeVoces}
+async function vozDeWindows(){
+  for(let n=0;n<15&&!vocesWin.length;n++){await new Promise(r=>setTimeout(r,100));traeVoces()}
+  // En español si la hay; si no, la que haya: peor acento, pero muda no.
+  return vocesWin.find(v=>/^es/i.test(v.lang))||vocesWin[0]||null;
+}
+let sinVocesDicho=false;
+async function vozSistema(texto){
+  const voz=await vozDeWindows();
+  if(!voz){
+    if(!sinVocesDicho){sinVocesDicho=true;aviso('No hay ninguna voz de Windows instalada, así que no puedo hablar sin la voz natural. Lo que digo está escrito arriba.',true)}
+    return;
+  }
+  if(callada)return;
   return new Promise(resuelve=>{
-    const voces=window.speechSynthesis?speechSynthesis.getVoices():[];
-    const voz=voces.find(v=>/^es/i.test(v.lang));
-    if(!voz){resuelve();return}
     const u=new SpeechSynthesisUtterance(texto.slice(0,3000));
     u.voice=voz;u.lang=voz.lang;
     pon('respondiendo');
@@ -255,6 +282,7 @@ function vozSistema(texto){
       resuelve();
     }
     u.onend=fin;u.onerror=fin;
+    try{speechSynthesis.resume()}catch(e){}       // a veces se queda en pausa y no suena
     speechSynthesis.speak(u);
   });
 }
@@ -438,5 +466,19 @@ async function arranca(){
   pintaEstado();
   pon('reposo');
   setInterval(late,PULSO);
+  esperaVoz();
+}
+// Al abrir, la voz y el oído tardan unos segundos en cargarse en la gráfica. Si
+// hablas antes, esa primera respuesta espera a que acaben: mejor decirlo.
+const CARGANDO='Cargando la voz y el oído en la gráfica… Si me hablas ya, la primera respuesta tarda más.';
+const cargaVoz=()=>estado&&estado.voz.instalada&&!estado.voz.viva&&!estado.voz.porque;
+async function esperaVoz(cada=2000,veces=60){
+  for(let n=0;n<veces&&cargaVoz();n++){
+    if($('aviso').hidden)aviso(CARGANDO,true);
+    await new Promise(r=>setTimeout(r,cada));
+    try{estado=await dame('estado')}catch(e){break}
+  }
+  if($('aviso').textContent===CARGANDO)aviso();
+  lecturas();lentitud();
 }
 arranca();

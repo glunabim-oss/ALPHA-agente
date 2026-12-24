@@ -354,8 +354,19 @@ def retire_hearing(force=False):
     return True
 
 
+# Al abrir ALPHA el oido se carga en segundo plano. Sin este cerrojo, la primera
+# frase llegaba con la carga a medias, no lo veia listo y cargaba OTRO a la vez:
+# dos modelos en la tarjeta y trece segundos para entender una frase.
+HEAR_START = threading.Lock()
+
+
 def start_hearing(device: str):
     """Levanta el oido vivo. Devuelve si quedo listo; si no, se oye como antes."""
+    with HEAR_START:
+        return _start_hearing(device)
+
+
+def _start_hearing(device: str):
     if HEAR["process"] is not None and HEAR["process"].poll() is None:
         return HEAR["where"] == device
     HEAR.update(process=None, where="", why="")
@@ -520,8 +531,20 @@ def speak_state():
             "where": TALK["where"], "why": TALK["why"]}
 
 
+# Lo mismo que con el oido: la voz se carga al abrir, y la primera frase llegaba
+# con la carga a medias y arrancaba un SEGUNDO motor de 3,5 GB. Con el cerrojo,
+# quien llega espera al que ya esta cargando.
+TALK_START = threading.Lock()
+TALK_TURN = threading.Lock()       # una frase cada vez: dos a la vez mezclan sus respuestas
+
+
 def start_speaking():
     """Arranca la voz si no esta en pie. Devuelve si quedo lista."""
+    with TALK_START:
+        return _start_speaking()
+
+
+def _start_speaking():
     if TALK["process"] is not None and TALK["process"].poll() is None:
         return True
     if not speak_ready():
@@ -616,7 +639,14 @@ def say(text):
     None quiere decir "usa la voz del navegador": nunca se queda muda.
     """
     text = " ".join(str(text or "").split())[:600]
-    if not text or not start_speaking():
+    if not text:
+        return None
+    with TALK_TURN:
+        return _say(text)
+
+
+def _say(text):
+    if not start_speaking():
         return None
     process = TALK["process"]
     # Sin reloj, una frase que no vuelve cuelga el turno para siempre: readline
@@ -654,6 +684,7 @@ def say(text):
     if not answer.get("ok"):
         TALK["why"] = "Esa frase no ha salido (" + str(answer.get("why", "?")) + ")."
         return None
+    TALK["why"] = ""                  # hablo: lo que fallara antes ya no es verdad
     return {"wav": answer["wav"], "seconds": answer.get("seconds", 0),
             "where": TALK["where"]}
 
