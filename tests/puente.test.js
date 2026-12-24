@@ -57,11 +57,12 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   // Lo que la página trae oculto, oculto; y lo que el guion crea con id, encontrable.
   for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
   const busca=(en,id)=>{for(const k of en.children){if(typeof k==='string')continue;if(k.id===id)return k;const d=busca(k,id);if(d)return d}return null};
-  const llamadas=[], cara=[], relojes=[], dichoSistema=[];
+  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[];
   const todas={estado:()=>({...ESTADO,...estado}),pulso:()=>({llamada:false,avisos:[]}),calla:()=>({}),
-    voz_consumo:()=>CONSUMO,...rutas};
+    voz_consumo:()=>CONSUMO,fluida_apunta:()=>({apuntado:true}),...rutas};
   const caja={
-    document:{getElementById:id=>ids[id]||busca(ids.hablado,id),createElement:tag=>new El(tag),body:new El('body')},
+    document:{getElementById:id=>ids[id]||busca(ids.hablado,id),createElement:tag=>new El(tag),body:new El('body'),
+      addEventListener:(tipo,fn)=>{teclas.push([tipo,fn])}},
     location:{hash:llave},sessionStorage:{getItem:()=>'',setItem(){}},history:{replaceState(){}},
     navigator:{},performance,console,Blob,TextDecoder,window:{},
     URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},
@@ -99,7 +100,8 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   await new Promise(r=>setTimeout(r,20));
   const lineas=()=>ids.hablado.children.map(k=>[[k.className,...k.nombres].join(' ').trim(),k.textContent]);
   const escribe=async t=>{ids.dicho.value=t;await ids.barra.onsubmit({preventDefault(){}})};
-  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,
+  const tecla=key=>{for(const [tipo,fn] of teclas)if(tipo==='keydown')fn({key})};
+  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,
           ver:()=>({...caja.__.ver()}),llamo:r=>llamadas.filter(c=>c[0]===r)};
 }
 const wav=()=>new Blob(['RIFF'],{type:'audio/wav'});
@@ -280,11 +282,33 @@ test('Callarla mientras habla no cuelga el turno',async()=>{
   const turno=v.escribe('cuéntame');
   await new Promise(r=>setTimeout(r,30));
   assert.equal(v.ver().etapa,'respondiendo');
+  assert.equal(v.ids.estado.textContent,'respondiendo · Esc la calla');
   v.ids.nucleo.onclick();                     // tocar la cara
   await Promise.race([turno,new Promise((_,no)=>setTimeout(()=>no(Error('el turno se quedó colgado')),500))]);
   assert.equal(v.llamo('calla').length,1);
   assert.equal(v.caja.sonidos.length,1,'siguió con la frase siguiente después de callarla');
   assert.equal(v.ver().etapa,'reposo');
+});
+
+test('Esc la calla igual que tocar la cara; y si no está hablando, no hace nada',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Una frase muy larga.'},{t:'voz',n:1},FIN],voz:()=>wav()});
+  v.tecla('Escape');
+  assert.equal(v.llamo('calla').length,0,'en reposo no hay nada que callar');
+  v.caja.autoFin=false;
+  const turno=v.escribe('cuéntame');
+  await new Promise(r=>setTimeout(r,30));
+  v.tecla('Enter');
+  assert.equal(v.llamo('calla').length,0,'solo Esc');
+  v.tecla('Escape');
+  await Promise.race([turno,new Promise((_,no)=>setTimeout(()=>no(Error('el turno se quedó colgado')),500))]);
+  assert.equal(v.llamo('calla').length,1);
+  assert.equal(v.ver().etapa,'reposo');
+});
+
+test('Ninguna función de la ventana está declarada dos veces: la segunda taparía a la primera sin avisar',()=>{
+  const veces={};
+  for(const [,nombre] of ui('puente.js').matchAll(/^(?:async )?function (\w+)\(/gm))veces[nombre]=(veces[nombre]||0)+1;
+  assert.deepEqual(Object.entries(veces).filter(([,n])=>n>1),[]);
 });
 
 test('Sin voz natural dice cada frase con la voz de Windows según llega: muda nunca',async()=>{
@@ -1183,13 +1207,13 @@ const FLUIDA={modo:'fluida',fluida:{clave:true,lista:true,cerebro:'claude-haiku-
   voz_pro:{clave:true,activa:true,voz:'v1',nombre:'Valeria',modelo:'eleven_v4_turbo',porque:''}};
 const PASE={pase:'pase-de-un-uso',manos:['abrir','ejecutar'],fuera:[],nota:'[martes 24 de diciembre de 2026, 09:00] Empieza la conversación.'};
 function agentes(falla=null){
-  const a={abiertas:[],opciones:null,sesion:null};
+  const a={abiertas:[],opciones:null,sesion:null,sale:0,entra:.1};
   a.lib={Conversation:{startSession:async o=>{
     if(falla)throw falla;
     a.opciones=o;
-    a.sesion={notas:[],dichos:[],cerrada:0,
+    a.sesion={notas:[],dichos:[],cerrada:0,volumenes:[],setVolume:({volume})=>a.sesion.volumenes.push(volume),
       sendContextualUpdate:t=>a.sesion.notas.push(t),sendUserMessage:t=>a.sesion.dichos.push(t),
-      endSession:async()=>{a.sesion.cerrada++},getOutputVolume:()=>.2,getInputVolume:()=>.1};
+      endSession:async()=>{a.sesion.cerrada++},getOutputVolume:()=>a.sale,getInputVolume:()=>a.entra};
     a.abiertas.push(a.sesion);
     return a.sesion;
   }}};
@@ -1225,16 +1249,20 @@ test('Fluida: la cara sigue a la conversación y lo que se dice queda escrito',a
   await espera();
   a.opciones.onMessage({message:'¿Qué hora es?',role:'user',source:'user'});
   a.opciones.onModeChange({mode:'speaking'});
-  assert.equal(v.ids.estado.textContent,'respondiendo');
+  assert.equal(v.ids.estado.textContent,'respondiendo · Esc la calla');
   a.opciones.onMessage({message:'Son las nueve y cuarto de la mañana.',role:'agent',source:'ai'});
   a.opciones.onModeChange({mode:'listening'});
   assert.equal(v.ids.estado.textContent,'escuchando');
   assert.deepEqual(v.lineas(),[['pides','¿Qué hora es?'],['dice','Son las nueve y cuarto de la mañana.']]);
-  // La boca se mueve con el sonido de verdad de la conversación.
+  // La boca se mueve con el sonido de verdad de la conversación: el tuyo cuando ella calla, el suyo cuando suena.
   const [late]=v.relojes.find(([,ms])=>ms===50);
   v.cara.length=0;
   late();
   assert.deepEqual(v.cara,[['voz',.1*2.6]]);
+  a.sale=.3;
+  v.cara.length=0;
+  late();
+  assert.deepEqual(v.cara,[['voz',.3*2.6]]);
 });
 
 test('Fluida: si la cortas a media frase, queda escrito solo lo que llegó a decir',async()=>{
@@ -1412,6 +1440,7 @@ test('Fluida: si la conexión directa no pasa por la red, sigue por la otra vía
   await espera(25);
   assert.deepEqual(vias,['webrtc','websocket','websocket']);
   assert.deepEqual(pedidos.at(-1),{via:'websocket'});
+  assert.equal(v.llamo('fluida_apunta')[0][1].via,'otra','en la caja negra queda por dónde fue');
 });
 
 test('Fluida: si tampoco pasa por la otra vía, se dice y no se queda conectando',async()=>{
@@ -1561,4 +1590,137 @@ test('Fluida: si la cuenta falla o no hay identificador que preguntar, queda la 
   w.ids.mic.onclick();
   await espera();
   assert.equal(w.ver().viva,true);
+});
+
+// ───── Cortarla a media frase ─────────────────────
+// Una conversación fluida abierta, con un reloj que la prueba mueve: `pasa(n)` son n latidos de 50 ms.
+const hablando=async(rutas={})=>{
+  const reloj={t:1000}, a=conId(agentes(),'conv_abc12345');
+  const v=await abre({fluida_pase:()=>PASE,...rutas},{estado:FLUIDA,prepara:deprisa(a,reloj)});
+  v.ids.mic.onclick();
+  await espera();
+  const [late]=v.relojes.find(([,ms])=>ms===50);
+  const pasa=(veces=1)=>{for(let i=0;i<veces;i++){reloj.t+=50;late()}};
+  const empieza=()=>{a.opciones.onModeChange({mode:'speaking'});a.sale=.3;a.entra=.05;pasa(8)};   // ella habla; en el micro, solo su eco
+  const apuntado=async()=>{v.ids.mic.onclick();await espera();return v.llamo('fluida_apunta')[0][1]};
+  return {v,a,reloj,pasa,empieza,apuntado};
+};
+
+test('Fluida: si se te oye encima de su voz se le baja para que ElevenLabs te oiga, y al cortarla vuelve a su sitio',async()=>{
+  const {v,a,pasa,empieza,apuntado}=await hablando();
+  empieza();
+  assert.deepEqual(a.sesion.volumenes,[],'con solo su eco en el micrófono no se toca nada');
+  a.entra=.3;                                  // empiezas a hablar encima
+  pasa(2);
+  assert.deepEqual(a.sesion.volumenes,[],'un golpe o una tos no bastan');
+  pasa(1);
+  assert.deepEqual(a.sesion.volumenes,[.15]);
+  assert.equal(v.ids.estado.textContent,'te escucho');
+  assert.equal(a.sesion.cerrada,0,'bajarle la voz no cuelga');
+  a.opciones.onInterruption({event_id:7});     // ElevenLabs te oyó y la cortó
+  assert.deepEqual(a.sesion.volumenes,[.15,1]);
+  a.opciones.onModeChange({mode:'listening'});
+  assert.equal(v.ids.estado.textContent,'escuchando');
+  const dicho=await apuntado();
+  assert.deepEqual({via:dicho.via,cortes:dicho.cortes,manos:dicho.manos,bajadas:dicho.bajadas,falsas:dicho.falsas,
+                    fondo:dicho.fondo,pico:dicho.pico,conversacion:dicho.conversacion},
+    {via:'directa',cortes:1,manos:0,bajadas:1,falsas:0,fondo:.05,pico:.3,conversacion:'conv_abc12345'});
+});
+
+test('Fluida: si le baja la voz y nadie la corta era ruido: vuelve, pide más la próxima vez y a la tercera en falso lo deja',async()=>{
+  const {v,a,reloj,pasa,empieza,apuntado}=await hablando();
+  empieza();
+  const enFalso=()=>{
+    a.entra=.3;pasa(3);                        // algo suena fuerte en el micrófono…
+    reloj.t+=1500;pasa(1);                     // …pero ElevenLabs no la corta
+    a.entra=.05;pasa(32);                      // vuelve la calma
+  };
+  enFalso();
+  assert.deepEqual(a.sesion.volumenes,[.15,1],'no se queda con la voz baja');
+  a.entra=.2;pasa(6);
+  assert.deepEqual(a.sesion.volumenes,[.15,1],'lo que antes bastaba ya no basta: hace falta más');
+  a.entra=.05;pasa(4);
+  enFalso();
+  enFalso();
+  assert.deepEqual(a.sesion.volumenes,[.15,1,.15,1,.15,1]);
+  a.entra=.9;pasa(10);
+  a.opciones.onVadScore({vadScore:.99});
+  assert.equal(a.sesion.volumenes.length,6,'tres veces en falso seguidas: deja de bajarle la voz sola');
+  // A mano se la sigue pudiendo callar.
+  v.tecla('Escape');
+  assert.deepEqual(a.sesion.volumenes.slice(6),[0]);
+  const dicho=await apuntado();
+  assert.deepEqual({cortes:dicho.cortes,manos:dicho.manos,bajadas:dicho.bajadas,falsas:dicho.falsas},{cortes:0,manos:1,bajadas:3,falsas:3});
+});
+
+test('Fluida: un clic en la cara, Esc o la tecla de llamada la callan sin colgar; su voz vuelve con lo siguiente',async()=>{
+  let llama=false;
+  const {v,a,pasa,empieza,apuntado}=await hablando({pulso:()=>({llamada:llama,avisos:[]})});
+  v.ids.nucleo.onclick();
+  assert.deepEqual(a.sesion.volumenes,[],'si no está hablando no hay nada que callar');
+  empieza();
+  v.ids.nucleo.onclick();
+  assert.deepEqual(a.sesion.volumenes,[0]);
+  assert.equal(v.ids.estado.textContent,'callada · te escucho');
+  assert.equal(v.ver().viva,true);
+  assert.equal(a.sesion.cerrada,0,'callarla no cuelga la conversación');
+  assert.equal(v.llamo('calla').length,0);
+  // Sigue callada el tiempo que haga falta, aunque la librería diga que deja de hablar y vuelve en cada pausa.
+  pasa(60);
+  a.opciones.onModeChange({mode:'listening'});
+  a.opciones.onModeChange({mode:'speaking'});
+  assert.deepEqual(a.sesion.volumenes,[0]);
+  assert.equal(v.ids.estado.textContent,'callada · te escucho');
+  // Dices algo: te entiende, y lo que conteste ya se oye.
+  a.opciones.onMessage({message:'espera, otra cosa',role:'user',source:'user'});
+  assert.deepEqual(a.sesion.volumenes,[0,1]);
+  a.opciones.onMessage({message:'Dime.',role:'agent',source:'ai'});
+  pasa(2);
+  v.tecla('Escape');
+  assert.deepEqual(a.sesion.volumenes,[0,1,0]);
+  a.opciones.onInterruption({event_id:9});
+  assert.deepEqual(a.sesion.volumenes,[0,1,0,1]);
+  // La tecla de llamada, con la conversación abierta, la calla en vez de abrir otra.
+  a.opciones.onModeChange({mode:'speaking'});
+  pasa(2);
+  llama=true;
+  await v.relojes.find(([,ms])=>ms===1500)[0]();
+  await espera();
+  assert.deepEqual(a.sesion.volumenes,[0,1,0,1,0]);
+  assert.equal(v.llamo('fluida_pase').length,1,'no abre otra conversación');
+  llama=false;
+  const dicho=await apuntado();
+  assert.deepEqual({cortes:dicho.cortes,manos:dicho.manos,bajadas:dicho.bajadas},{cortes:2,manos:3,bajadas:0});
+});
+
+test('Fluida: si ElevenLabs dice que oye una voz mientras ella suena, también se le baja; en tu turno, no',async()=>{
+  const {v,a,pasa,empieza,apuntado}=await hablando();
+  a.opciones.onVadScore({vadScore:.99});       // hablas tú, en tu turno
+  assert.deepEqual(a.sesion.volumenes,[]);
+  empieza();
+  a.opciones.onVadScore({vadScore:.4});
+  assert.deepEqual(a.sesion.volumenes,[]);
+  a.opciones.onVadScore({vadScore:.9});
+  assert.deepEqual(a.sesion.volumenes,[.15]);
+  assert.equal(v.ids.estado.textContent,'te escucho');
+  a.opciones.onMessage({message:'para',role:'user',source:'user'});
+  assert.deepEqual(a.sesion.volumenes,[.15,1]);
+  const dicho=await apuntado();
+  assert.deepEqual({cortes:dicho.cortes,bajadas:dicho.bajadas,vad:dicho.vad},{cortes:1,bajadas:1,vad:.9},'la nota de tu turno no cuenta: solo lo oído encima de ella');
+});
+
+test('Fluida: la boca sigue a su voz mientras suena de verdad, aunque la librería diga que escucha',async()=>{
+  const {v,a,pasa}=await hablando();
+  a.opciones.onModeChange({mode:'speaking'});
+  a.sale=.3;a.entra=.05;
+  pasa(2);
+  a.opciones.onModeChange({mode:'listening'});     // en la vía directa pasa en cada pausa y cuando hablas más alto
+  v.cara.length=0;
+  pasa(1);
+  assert.deepEqual(v.cara,[['voz',.3*2.6]]);
+  a.sale=0;
+  pasa(9);                                          // 450 ms sin sonido suyo: ya es tu turno
+  v.cara.length=0;
+  pasa(1);
+  assert.deepEqual(v.cara,[['voz',.05*2.6]]);
 });

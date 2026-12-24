@@ -90,6 +90,17 @@ Lo que escribes con la conversación abierta entra en ella como si lo dijeras.
 Si tu red no deja pasar la conexión directa (pasa en algunas oficinas), ALPHA
 espera unos quince segundos la primera vez y sigue sola por otra vía; lo dice
 en la pantalla y ya no vuelve a esperar hasta que la cierres.
+PARA CORTARLA A MEDIA FRASE. Háblale encima. Con auriculares ElevenLabs te
+oye limpio y la corta sola. Con altavoces el micrófono oye también la voz de
+ALPHA y puede que no te oiga: por eso, en cuanto se nota tu voz, ALPHA baja la
+suya un momento (pone "te escucho"). Si aun así sigue hablando, cállala a
+mano: tecla Esc, un clic en su cara o la tecla de llamada. No cuelga: se queda
+callada, te escucha, y lo siguiente que diga ya se oye. Esc y el clic en la
+cara la callan también en los otros dos modos.
+Si le baja la voz tres veces seguidas sin que nadie la corte (era ruido), deja
+de hacerlo hasta que cierres ALPHA. Cómo fue cada conversación (por qué vía,
+cuántas veces la cortaste, cuánto se oía el micrófono) queda en el registro
+de tu PC; COMPROBAR.cmd lo enseña.
 
 Lo que sigue es para el modo "en este PC". Con la ventana ya abierta, ALPHA
 mira qué PC es este (procesador, memoria y tarjeta gráfica) e instala sola el

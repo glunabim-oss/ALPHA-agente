@@ -364,6 +364,8 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "voz_consumo":
             # Lo gastado en ElevenLabs, contado por ElevenLabs: creditos usados y tope del plan.
             self._responde(_json(vozpro.consumo(bool(dato.get("fresco")))))
+        elif ruta == "fluida_apunta":
+            self._responde(_json(fluida.apunta(dato)))
         elif ruta == "fluida_cuenta":
             self._responde(_json(fluida.cuenta(dato.get("conversacion"))))
         elif ruta == "voz_prueba":

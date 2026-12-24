@@ -267,6 +267,15 @@ def turnos(cuantos: int = 12) -> list[str]:
     seg = lambda v: "-" if v is None else f"{v:.1f}"          # noqa: E731
     lineas = ["", "ULTIMOS TURNOS (segundos: audio / entender / pensar / voz / total)"]
     for t in hechos:
+        if t.get("fluida"):
+            # Una conversacion fluida entera: lo que importa es si se la pudo cortar.
+            lineas.append(f"  {str(t.get('cuando', ''))[11:]}  fluida {str(t.get('modelo', '?')).replace('claude-', ''):11}"
+                          f" {t.get('segundos', 0)} s por la via {t.get('via', '?')}"
+                          f"  cortes {t.get('cortes', 0)}  a mano {t.get('manos', 0)}"
+                          f"  bajo la voz {t.get('bajadas', 0)} (en falso {t.get('falsas', 0)})")
+            lineas.append(f"      microfono mientras ella habla: fondo {t.get('fondo', 0)}, pico {t.get('pico', 0)}"
+                          f"  ·  voz encima segun ElevenLabs: {t.get('vad', 0)}")
+            continue
         oido, voz = t.get("oido_estado") or {}, t.get("voz_estado") or {}
         lineas.append(f"  {str(t.get('cuando', ''))[11:]}  {t.get('modelo', '?').replace('claude-', ''):11}"
                       f" {seg(t.get('audio'))} / {seg(t.get('oido'))} / {seg(t.get('piensa'))}"

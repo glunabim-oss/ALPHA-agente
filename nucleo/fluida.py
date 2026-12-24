@@ -35,7 +35,7 @@ import threading
 import urllib.parse
 
 from . import agente as cerebro
-from . import habilidades, herramientas as caja, lugar, memoria, nube, personalidad, vozpro
+from . import habilidades, herramientas as caja, lugar, memoria, nube, personalidad, registro, vozpro
 from .errores import Fallo
 
 NOMBRE = "ALPHA"
@@ -298,7 +298,9 @@ def _voz() -> str:
 def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool) -> dict:
     """El agente, como lo pide la referencia. `entera` lleva los ajustes finos; sin ellos, lo imprescindible."""
     habla = {"voice_id": voz, "model_id": modelo_voz}
-    charla = {"client_events": EVENTOS}
+    # Con los ajustes finos va tambien lo que ElevenLabs cree oir (vad_score): con eso la ventana
+    # le baja la voz cuando la persona habla encima, y queda medido en la caja negra.
+    charla = {"client_events": EVENTOS + (["vad_score"] if entera else [])}
     ficha = {"agent": {"first_message": "", "language": "es",
                        "prompt": {"prompt": instrucciones(), "llm": elegido(), "tool_ids": ids,
                                   "ignore_default_personality": True}},
@@ -416,6 +418,35 @@ def usa(agente, nombre, args) -> dict:
 
 
 CONVERSACION = re.compile(r"conv_[A-Za-z0-9]{6,80}")
+VIAS = {"directa": "directa", "otra": "otra"}
+
+
+def apunta(dato) -> dict:
+    """Una conversacion fluida, a la caja negra: por donde fue y como fue lo de cortarla.
+
+    Lo mide la ventana. `cortes` son las veces que ElevenLabs la corto o entendio a la
+    persona con la voz de ALPHA bajada; `bajadas`, las que ALPHA bajo la voz al oir algo
+    (`falsas`: nadie la corto despues); `manos`, las que se la callo a mano. `fondo` y
+    `pico` son el microfono mientras ella suena (lo de siempre y lo mas alto), y `vad` lo
+    mas seguro que estuvo ElevenLabs de oir una voz encima (de 0 a 1).
+    """
+    dato = dato if isinstance(dato, dict) else {}
+
+    def numero(clave, tope, tipo=int):
+        try:
+            return min(tipo(tope), max(tipo(0), tipo(dato.get(clave) or 0)))
+        except (TypeError, ValueError):
+            return tipo(0)
+
+    cual = str(dato.get("conversacion") or "")
+    linea = {"fluida": True, "modelo": elegido(), "via": VIAS.get(str(dato.get("via")), "?"),
+             "conversacion": cual if CONVERSACION.fullmatch(cual) else "",
+             "segundos": numero("segundos", 86400), "cortes": numero("cortes", 9999),
+             "manos": numero("manos", 9999), "bajadas": numero("bajadas", 9999), "falsas": numero("falsas", 9999),
+             "fondo": round(numero("fondo", 1, float), 2), "pico": round(numero("pico", 1, float), 2),
+             "vad": round(numero("vad", 1, float), 2)}
+    registro.apunta(linea)
+    return {"apuntado": True}
 
 
 def cuenta(cual) -> dict:

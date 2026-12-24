@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from nucleo import agente, fluida, herramientas as caja, lugar, memoria, vozpro
+from nucleo import agente, comprobar, fluida, herramientas as caja, lugar, memoria, registro, vozpro
 from nucleo.errores import Fallo
 from tests.apoyo import casa_de_prueba
 from tests.test_servidor import Caso as CasoServidor
@@ -185,6 +185,8 @@ class PrepararTests(Caso):
         self.assertEqual(charla["agent"]["prompt"]["tool_ids"], ["tool_1", "tool_2", "tool_3", "tool_4"])
         self.assertEqual(charla["tts"], {"voice_id": "v-valeria", "model_id": "eleven_v4_turbo", "speed": 1.15})
         self.assertIn("interruption", charla["conversation"]["client_events"])
+        # Lo que ElevenLabs cree oir: con eso la ventana le baja la voz cuando se le habla encima.
+        self.assertIn("vad_score", charla["conversation"]["client_events"])
         self.assertIn("client_tool_call", charla["conversation"]["client_events"])
         self.assertTrue(ficha["platform_settings"]["auth"]["enable_auth"])
         # Lo que ALPHA es y lo que sabe de la persona va en sus instrucciones.
@@ -290,6 +292,8 @@ class CuandoFallaTests(Caso):
         fluida.pase(self.agente)
         ficha = self.eleven.agentes["agent_1"]["conversation_config"]
         self.assertNotIn("turn", ficha)
+        self.assertNotIn("vad_score", ficha["conversation"]["client_events"])
+        self.assertIn("interruption", ficha["conversation"]["client_events"])
         self.assertEqual(ficha["agent"]["language"], "es")
         self.assertEqual(len(ficha["agent"]["prompt"]["tool_ids"]), 4)
 
@@ -434,6 +438,42 @@ class CuentaTests(Caso):
         self.assertEqual(visto.exception.code, "FLUIDA_SIN_CLAVE")
 
 
+class CajaNegraTests(Caso):
+    def test_a_fluid_conversation_leaves_what_happened_with_interrupting(self):
+        self.assertEqual(fluida.apunta({"conversacion": "conv_abc12345", "via": "directa", "segundos": 66, "cortes": 0,
+                                        "manos": 2, "bajadas": 3, "falsas": 3, "fondo": 0.214, "pico": 0.31, "vad": 0.92}),
+                         {"apuntado": True})
+        (linea,) = registro.ultimos()
+        self.assertEqual({k: linea[k] for k in ("fluida", "via", "conversacion", "segundos", "cortes", "manos",
+                                                "bajadas", "falsas", "fondo", "pico", "vad", "modelo")},
+                         {"fluida": True, "via": "directa", "conversacion": "conv_abc12345", "segundos": 66,
+                          "cortes": 0, "manos": 2, "bajadas": 3, "falsas": 3, "fondo": 0.21, "pico": 0.31,
+                          "vad": 0.92, "modelo": "claude-haiku-5-5"})
+        visto = "\n".join(comprobar.turnos())
+        self.assertIn("fluida haiku-5-5", visto)
+        self.assertIn("66 s por la via directa  cortes 0  a mano 2  bajo la voz 3 (en falso 3)", visto)
+        self.assertIn("microfono mientras ella habla: fondo 0.21, pico 0.31  ·  voz encima segun ElevenLabs: 0.92", visto)
+
+    def test_whatever_the_window_sends_only_numbers_and_known_words_are_written(self):
+        fluida.apunta({"conversacion": "../../etc", "via": "<script>", "segundos": "muchos", "cortes": -4,
+                       "manos": 1e9, "fondo": "x", "pico": 7, "vad": None, "otra": "cosa " * 500})
+        fluida.apunta(None)
+        primera, segunda = registro.ultimos()
+        self.assertEqual({k: primera[k] for k in ("via", "conversacion", "segundos", "cortes", "manos", "fondo", "pico", "vad")},
+                         {"via": "?", "conversacion": "", "segundos": 0, "cortes": 0, "manos": 9999, "fondo": 0.0,
+                          "pico": 1.0, "vad": 0.0})
+        self.assertNotIn("otra", primera)
+        self.assertEqual(segunda["segundos"], 0)
+
+    def test_the_usual_turns_and_the_fluid_ones_are_listed_together(self):
+        registro.apunta({"modelo": "claude-opus-5-6", "audio": 1.0, "oido": 0.5, "piensa": 0.8, "voz": 1.1, "total": 3.0,
+                         "oyo": "hola", "dijo": "Hola."})
+        fluida.apunta({"via": "otra", "segundos": 12})
+        visto = comprobar.turnos()
+        self.assertTrue(any("oyo:  hola" in l for l in visto))
+        self.assertTrue(any("12 s por la via otra" in l for l in visto))
+
+
 class PuertaTests(CasoServidor):
     def setUp(self):
         super().setUp()
@@ -472,6 +512,11 @@ class PuertaTests(CasoServidor):
         self.assertEqual(json.loads(crudo), {"lista": True, "segundos": 66, "creditos": 412, "usd": 0.0931})
         self.assertEqual(self.pide("/api/fluida_cuenta", {"conversacion": "room_1"})[0], 400)
         self.assertNotIn(BUENA, crudo.decode())
+
+    def test_the_window_leaves_the_conversation_in_the_black_box(self):
+        codigo, _, crudo = self.pide("/api/fluida_apunta", {"via": "directa", "segundos": 30, "cortes": 1})
+        self.assertEqual((codigo, json.loads(crudo)), (200, {"apuntado": True}))
+        self.assertEqual(registro.ultimos()[-1]["cortes"], 1)
 
     def test_the_hands_need_the_key_of_the_window_like_everything_else(self):
         self.assertEqual(self.pide("/api/fluida_mano", {"nombre": "recordar", "args": {"dato": "x"}}, llave=False)[0], 403)

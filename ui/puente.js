@@ -16,6 +16,8 @@ history.replaceState(null,'','/');
 
 const PULSO=1500, SILENCIOS=6;
 let estado=null, viva=false, ocupada=false, cerrada=false, etapa='reposo';
+// La conversación fluida abierta: cómo va lo de cortarla. Al colgar se apunta en la caja negra.
+let marcha=null;
 let parrafo=null, callada=false;
 let pista=Promise.resolve(), sonando=null, salida=null, avisoReloj=null;
 
@@ -63,11 +65,17 @@ function enReposo(){
   const tecla=estado&&estado.tecla&&estado.tecla.puesta?' · '+estado.tecla.dicha:'';
   return 'en espera'+tecla;
 }
+// Lo que se lee bajo la cara. Mientras habla, cómo callarla; y si ya se le bajó la voz, que te escucha.
+function rotulo(nombre){
+  if(nombre==='reposo')return enReposo();
+  if(marcha&&marcha.baja)return marcha.baja==='mano'?'callada · te escucho':'te escucho';
+  return nombre==='respondiendo'?'respondiendo · Esc la calla':nombre;
+}
 function pon(nombre){
   etapa=nombre;
   AlphaCara.estado(CARA[nombre]||'espera');
   if(nombre!=='escuchando'&&nombre!=='respondiendo')AlphaCara.voz(nombre==='reposo'?0:.14);
-  $('estado').textContent=nombre==='reposo'?enReposo():nombre;
+  $('estado').textContent=rotulo(nombre);
   $('estado').classList.toggle('vivo',nombre!=='reposo');
   $('mic').classList.toggle('oyendo',viva);
   document.body.classList.toggle('suena',nombre==='respondiendo');
@@ -974,6 +982,80 @@ let sesion=null, abriendo=false, bocaReloj=null, ultimoDicho=null;
 // por la otra vía (WebSocket), y ya no se vuelve a intentar la directa mientras dure la ventana.
 let sinDirecta=false;
 const NOTA='[Nota de ALPHA';
+// ───── Cortarla a media frase ─────────────────────
+// Con altavoces el micrófono oye también su voz, y a ElevenLabs le cuesta oírte encima.
+// Por eso, en cuanto se nota tu voz mientras suena la suya, se le baja: se te oye limpio y
+// ElevenLabs la corta. Si nadie la corta era ruido: se le sube y hace falta más para la próxima;
+// a la tercera en falso seguida ya no se intenta más en esta ventana.
+// Y a mano se la calla siempre: Esc, un clic en la cara o la tecla de llamada.
+// Cuándo «suena» lo dice el sonido que sale, no la librería: en la vía directa su «está
+// hablando» cambia en cada pausa y también cuando hablas tú más alto que ella.
+const BAJA=.15, BAJA_DURA=1500, BAJA_DESCANSO=1200, CALIENTA=6, SUENA=.02, COLA=400, EN_FALSO=3;
+const fino={margen:.10,falsas:0};               // lo aprendido de este micrófono; dura lo que la ventana
+const nuevaMarcha=via=>({via,cortes:0,manos:0,bajadas:0,falsas:0,fondo:0,pico:0,vad:0,
+  baja:'',desde:0,seguidas:0,calienta:CALIENTA,descanso:0,sono:-1e9});
+const ellaSuena=()=>!!marcha&&!marcha.baja&&performance.now()-marcha.sono<COLA;
+function vuelveVoz(){
+  if(!marcha||!marcha.baja)return;
+  marcha.baja='';
+  try{if(sesion)sesion.setVolume({volume:1})}catch(e){}
+  if(etapa!=='reposo')$('estado').textContent=rotulo(etapa);
+}
+function bajaVoz(por){             // por: 'mano', 'nivel' (tu voz en el micrófono) o 'vad' (ElevenLabs oye una voz)
+  const m=marcha;
+  if(!sesion||!m)return false;
+  if(m.baja==='mano'||(m.baja&&por!=='mano'))return true;
+  if(por==='mano')m.manos++;else m.bajadas++;
+  m.baja=por;m.desde=performance.now();m.seguidas=0;
+  try{sesion.setVolume({volume:por==='mano'?0:BAJA})}catch(e){}
+  $('estado').textContent=rotulo(etapa);
+  return true;
+}
+// Cada 50 ms con la conversación abierta: mueve la boca y mira si se te oye encima de ella.
+function oyeLaConversacion(){
+  const m=marcha;
+  if(!sesion||!m)return;
+  let sale=0, entra=0;
+  try{sale=Number(sesion.getOutputVolume())||0;entra=Number(sesion.getInputVolume())||0}catch(e){}
+  const ahora=performance.now();
+  if(!m.baja&&sale>SUENA){
+    if(ahora-m.sono>=COLA){m.calienta=CALIENTA;m.seguidas=0}      // frase nueva: se mide otra vez el fondo
+    m.sono=ahora;
+  }
+  const habla=ellaSuena();
+  // La boca y el aro, con el sonido de verdad: el suyo al hablar, el tuyo al escuchar.
+  AlphaCara.voz(Math.min(1,(habla?sale:entra)*2.6));
+  if(m.baja){
+    if(m.baja!=='mano'&&ahora-m.desde>BAJA_DURA){
+      // Le bajé la voz y nadie la cortó: era ruido, o su propio eco.
+      m.falsas++;fino.falsas++;fino.margen=Math.min(.4,fino.margen+.06);
+      m.descanso=ahora+BAJA_DESCANSO;
+      vuelveVoz();
+    }
+    return;
+  }
+  if(!habla)return;
+  if(entra>m.pico)m.pico=entra;
+  if(m.calienta>0||ahora<m.descanso){
+    // Al empezar cada frase se aprende cuánto suena el micrófono con solo su voz.
+    m.fondo=m.calienta===CALIENTA?entra:m.fondo*.8+entra*.2;
+    if(m.calienta>0)m.calienta--;
+    m.seguidas=0;
+    return;
+  }
+  if(entra>Math.max(.12,m.fondo+fino.margen)){
+    if(++m.seguidas>=3&&fino.falsas<EN_FALSO)bajaVoz('nivel');
+  }else{
+    m.seguidas=0;
+    m.fondo=m.fondo*.92+entra*.08;
+  }
+}
+function callaYa(){                 // el gesto de callarla, en cualquier modo
+  if(sesion)return (etapa==='respondiendo'||ellaSuena())&&bajaVoz('mano');
+  if(etapa!=='respondiendo')return false;
+  calla();
+  return true;
+}
 function cargaAgentes(){
   if(window.ElevenLabsAgents)return Promise.resolve(window.ElevenLabsAgents);
   return new Promise((si,no)=>{
@@ -1053,8 +1135,11 @@ function cuelgaFluida(como){
   else if(como&&como.reason==='agent')di('conversación cerrada · pulsa el micrófono para seguir','hace');
   dame('estado').then(e=>{estado=e;lecturas()}).catch(()=>{});
   if(empezoFluida!==null){
-    const segundos=Math.round((performance.now()-empezoFluida)/1000);
-    empezoFluida=null;
+    const segundos=Math.round((performance.now()-empezoFluida)/1000), m=marcha, dos=n=>Math.round(n*100)/100;
+    empezoFluida=null;marcha=null;
+    // Para no adivinar: por dónde fue, cuántas veces la cortaste y cuánto se oía el micrófono mientras hablaba.
+    if(m)dame('fluida_apunta',{conversacion:cual,via:m.via,segundos,cortes:m.cortes,manos:m.manos,bajadas:m.bajadas,
+      falsas:m.falsas,fondo:dos(m.fondo),pico:dos(m.pico),vad:dos(m.vad)}).catch(()=>{});
     cuentaFluida(cual,segundos);
   }
 }
@@ -1083,10 +1168,27 @@ async function conversaFluida(){
       onDisconnect:como=>cuelgaFluida(como),
       onError:dicho=>aviso('ElevenLabs: '+dicho,true),
       onModeChange:({mode})=>{if(sesion)pon(mode==='speaking'?'respondiendo':'escuchando')},
+      // La cortó ElevenLabs: te oyó. Su voz vuelve a su sitio para lo siguiente que diga.
+      onInterruption:()=>{
+        if(!marcha)return;
+        marcha.cortes++;
+        if(marcha.baja&&marcha.baja!=='mano')fino.falsas=0;         // bajarle la voz sirvió
+        vuelveVoz();
+      },
+      // Lo que ElevenLabs cree que oye: si mientras ella suena oye una voz, se le baja la suya.
+      onVadScore:v=>{
+        const m=marcha, nota=Number(v&&v.vadScore)||0;
+        if(!m||!ellaSuena())return;
+        if(nota>m.vad)m.vad=nota;
+        if(nota>=.6&&fino.falsas<EN_FALSO&&m.calienta<=0&&performance.now()>=m.descanso)bajaVoz('vad');
+      },
       onMessage:m=>{
         const texto=String(m&&m.message||'').trim();
         if(!texto||texto.startsWith(NOTA))return;
         const suyo=(m.role||m.source)==='user';
+        // Te entendió con su voz bajada: cuenta como haberla cortado, aunque ElevenLabs no lo llame así.
+        if(suyo&&marcha&&marcha.baja){marcha.cortes++;if(marcha.baja!=='mano')fino.falsas=0}
+        vuelveVoz();                                    // te entendió, o empieza a decir otra cosa
         const linea=di(texto,suyo?'pides':'dice');
         ultimoDicho=suyo?null:linea;
       },
@@ -1097,28 +1199,22 @@ async function conversaFluida(){
       },
       onUnhandledClientToolCall:c=>di(((c&&c.tool_name)||'?')+' · no sé hacer eso','hace').classList.add('falla'),
     });
-    let abierta;
-    try{abierta=await con(dado)}
+    let abierta, via='directa';
+    try{abierta=await con(dado);if(dado.firmada)via='otra'}
     catch(e){
       // Sin micrófono no hay vía que valga, y lo que dice ALPHA ya viene explicado: eso no se reintenta.
       if(dado.firmada||(e&&e.codigo)||/^(NotAllowedError|NotFoundError|SecurityError)$/.test((e&&e.name)||''))throw e;
       sinDirecta=true;
       $('estado').textContent='conectando por otra vía';
       abierta=await con(await dame('fluida_pase',{via:'websocket'}));
+      via='otra';
       di('por esta red no pasa la conexión directa: sigo por la otra vía','hace');
     }
     if(cerrada){try{abierta.endSession()}catch(e){}return}
-    sesion=abierta;viva=true;empezoFluida=performance.now();
+    sesion=abierta;viva=true;empezoFluida=performance.now();marcha=nuevaMarcha(via);
     if(dado.nota){try{sesion.sendContextualUpdate(dado.nota)}catch(e){}}
     pon('escuchando');
-    // La boca y el aro se mueven con el sonido de verdad: el suyo al hablar, el tuyo al escuchar.
-    bocaReloj=setInterval(()=>{
-      if(!sesion)return;
-      try{
-        const nivel=etapa==='respondiendo'?sesion.getOutputVolume():sesion.getInputVolume();
-        AlphaCara.voz(Math.min(1,(Number(nivel)||0)*2.6));
-      }catch(e){}
-    },50);
+    bocaReloj=setInterval(oyeLaConversacion,50);
   }catch(e){
     cuelgaFluida();
     pon('reposo');
@@ -1158,7 +1254,8 @@ function cuelga(){
 }
 $('mic').onclick=()=>{viva?cuelga():conversa()};
 // Tocar la cara mientras habla la hace callar.
-$('nucleo').onclick=()=>{if(etapa==='respondiendo')calla()};
+$('nucleo').onclick=()=>{callaYa()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')callaYa()});
 
 // ───── Conversar escribiendo ─────────────────────
 $('barra').onsubmit=async e=>{
@@ -1223,6 +1320,7 @@ async function late(){
     }
   }
   if(d.llamada&&!viva)conversa();
+  else if(d.llamada&&sesion)callaYa();                // con la conversación abierta, la tecla de llamada la calla
 }
 
 async function arranca(){
