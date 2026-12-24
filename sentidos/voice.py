@@ -191,6 +191,7 @@ def _attempt(data: bytes, mode: str, device: str):
 # lado de Qwen, pero en una 3060 de 12 GB, con el modelo de la vista tambien
 # cargado, el sitio no sobra. Por eso se retira solo tras un rato sin usarse.
 HEAR = {"process": None, "where": "", "why": "", "used": 0.0}
+STRAY = 40             # Lineas ajenas que se saltan buscando una respuesta antes de rendirse.
 LIVING = {"on": True}          # Se puede apagar: lo decides tu, en Equipo.
 HEAR_WAIT = 120        # Lo que se le da para cargar el modelo.
 HEAR_PHRASE = 180      # Lo que se le da por frase.
@@ -429,20 +430,32 @@ def _drain_hearing(process):
 def _ask_living(data: bytes, dictate: bool):
     """Una frase al oido vivo. None quiere decir «oyelo como antes»."""
     process = HEAR["process"]
-    head = json.dumps({"bytes": len(data), "dictate": bool(dictate)}) + "\n"
+    HEAR["asked"] = ident = HEAR.get("asked", 0) + 1
+    head = json.dumps({"id": ident, "bytes": len(data), "dictate": bool(dictate)}) + "\n"
+    answer, said = None, ""
     try:
         process.stdin.write(head.encode("utf-8") + data)
         process.stdin.flush()
-        said = process.stdout.readline().decode("utf-8", "replace")
+        # Igual que con la voz: se salta lo que no sea la respuesta a ESTA frase.
+        for _ in range(STRAY):
+            said = process.stdout.readline().decode("utf-8", "replace")
+            if not said:
+                break
+            try:
+                heard = json.loads(said)
+            except ValueError:
+                continue
+            if isinstance(heard, dict) and heard.get("id") == ident:
+                answer = heard
+                break
     except (OSError, ValueError):
         HEAR.update(process=None, why="El oido se ha caido.")
         return None
     if not said:
         HEAR.update(process=None, why="El oido ha dejado de contestar.")
         return None
-    try:
-        answer = json.loads(said)
-    except ValueError:
+    if answer is None:
+        process.kill()
         HEAR.update(process=None, why="El oido ha contestado algo ilegible.")
         return None
     HEAR["used"] = time.monotonic()
@@ -655,31 +668,46 @@ def _say(text):
     alarm = threading.Timer(PHRASE, process.kill)
     alarm.daemon = True
     alarm.start()
+    TALK["asked"] = ident = TALK.get("asked", 0) + 1
+    answer, said, stray = None, "", ""
     try:
-        process.stdin.write(json.dumps({"text": text}) + "\n")
+        process.stdin.write(json.dumps({"id": ident, "text": text}) + "\n")
         process.stdin.flush()
-        said = process.stdout.readline()
+        # Se lee hasta dar con la respuesta a ESTA frase. Lo que no sea suyo se
+        # salta: una linea de una biblioteca, o la respuesta a una frase vieja.
+        # Tomar la primera linea que llegara dejaba la voz una frase por detras.
+        for _ in range(STRAY):
+            said = process.stdout.readline()
+            if not said:
+                break
+            try:
+                heard = json.loads(said)
+            except ValueError:
+                stray = said
+                continue
+            if isinstance(heard, dict) and heard.get("id") == ident:
+                answer = heard
+                break
+            stray = said
     except (OSError, ValueError):
         TALK.update(process=None, why="El motor de voz se ha caido.")
         return None
     finally:
         alarm.cancel()
-    if not said:
+    if answer is None and stray:
+        # Ruido y ninguna respuesta: ese motor no es de fiar. Se cierra y la
+        # proxima frase arranca uno limpio, sin restos en la tuberia.
+        process.kill()
+        TALK.update(process=None,
+                    why=("El motor de voz ha contestado algo que no entiendo: "
+                         + " ".join(stray.split())[:120]))
+        return None
+    if answer is None:
         TALK.update(process=None,
                     why=("El motor de voz ha tardado mas de " + str(PHRASE)
                          + " segundos en decir una frase, hablando en "
                          + (TALK["where"] or "?")
                          + ". Cierra lo que este usando la grafica y vuelve a hablar."))
-        return None
-    try:
-        answer = json.loads(said)
-    except ValueError:
-        # El motor siempre contesta JSON, asi que esto es algo que no es suyo:
-        # una biblioteca que escribe por donde no debe, o media linea de un
-        # proceso al que se mato a mitad. Hasta ahora se devolvia None sin
-        # apuntar nada, y el informe decia "No ha salido audio." sin mas.
-        TALK["why"] = ("El motor de voz ha contestado algo que no entiendo: "
-                       + " ".join(said.split())[:120])
         return None
     if not answer.get("ok"):
         TALK["why"] = "Esa frase no ha salido (" + str(answer.get("why", "?")) + ")."

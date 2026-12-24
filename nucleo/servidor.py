@@ -396,7 +396,7 @@ class Puerta(BaseHTTPRequestHandler):
                 sigue = False
                 hablador.calla()
         tiempos = {"audio": audio_s, "oido": round(oido_s, 1),
-                   "piensa": round(primera - empezo - oido_s, 1) if primera else None,
+                   "piensa": round(max(0.0, primera - empezo - oido_s), 1) if primera else None,
                    # de la primera palabra a la ultima: lo que tarda Claude en escribirlo todo
                    "escribe": round(acabo - primera, 1) if acabo and primera else None,
                    "voz": round(voz - primera, 1) if voz and primera else None,

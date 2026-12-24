@@ -39,8 +39,17 @@ class Fake:
                 pass
 
             def readline(self):
-                return (self.outer.answers.pop(0).encode("utf-8")
-                        if self.outer.answers else b"")
+                if not self.outer.answers:
+                    return b""
+                line = self.outer.answers.pop(0)
+                try:                              # como el de verdad: devuelve el número
+                    said = json.loads(line)
+                    if isinstance(said, dict) and "id" not in said:
+                        said["id"] = voice.HEAR.get("asked")
+                        line = json.dumps(said) + "\n"
+                except ValueError:
+                    pass
+                return line.encode("utf-8")
         self.stdin = Pipe(self)
         self.stdout = Pipe(self)
         self.stderr = Pipe(self)
@@ -315,3 +324,24 @@ class EarMissingTests(unittest.TestCase):
             with self.assertRaises(Problem) as caught:
                 self.voice.Ear().pull("medium")
         self.assertEqual(caught.exception.status, 409)
+
+
+class NoStrayAnswersTests(unittest.TestCase):
+    """El oído vivo, igual que la voz: solo vale la respuesta a ESTA frase."""
+
+    def setUp(self):
+        self.addCleanup(voice.HEAR.update, dict(voice.HEAR))
+
+    def test_noise_and_an_old_answer_are_skipped(self):
+        voice.HEAR["asked"] = 4
+        fake = Fake(["una biblioteca escribiendo donde no debe\n",
+                     json.dumps({"ok": True, "id": 4, "said": "[00:00:00] lo de antes"}) + "\n",
+                     json.dumps({"ok": True, "id": 5, "said": "[00:00:00] lo de ahora"}) + "\n"])
+        voice.HEAR.update(process=fake, where="cuda", why="")
+        self.assertEqual(voice._ask_living(b"x" * 10, False), "[00:00:00] lo de ahora")
+
+    def test_only_noise_closes_that_ear_so_the_next_one_starts_clean(self):
+        fake = Fake(["ruido\n"] * 3)
+        voice.HEAR.update(process=fake, where="cuda", why="")
+        self.assertIsNone(voice._ask_living(b"x" * 10, False))
+        self.assertIsNone(voice.HEAR["process"])

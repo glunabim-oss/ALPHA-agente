@@ -28,12 +28,40 @@ LOOSE = 0.3                         # Cuanto se deja llevar: mas bajo, mas suelt
 VARIED = 0.8
 
 
+def own_channel():
+    """Un canal de respuestas que solo usa este guion.
+
+    Las respuestas van por la salida estandar, una linea de JSON cada una. Pero
+    las bibliotecas tambien escriben ahi cuando les parece: el motor de voz
+    suelta «loaded PerthNet (Implicit) at step 250,000» al cargar. Quien escucha
+    tomaba esa linea por la respuesta a la primera frase, la daba por fallida, y
+    la respuesta de verdad se quedaba en la tuberia: desde ahi cada frase sonaba
+    con el audio de la anterior. La voz iba una frase por detras del texto.
+
+    Asi que la salida de verdad se guarda aparte para las respuestas, y lo que
+    cualquier otro escriba «por la salida» se desvia a la de errores.
+    """
+    try:
+        mine = os.fdopen(os.dup(1), "wb", buffering=0)
+        os.dup2(2, 1)
+    except (OSError, ValueError):
+        return sys.stdout.buffer
+    sys.stdout = sys.stderr
+    return mine
+
+
 def mark(stage, detail=""):
     print("ALPHA_STEP", stage, *([detail] if detail else []),
           file=sys.stderr, flush=True)
 
 
 def main():
+    channel = own_channel()                       # antes de importar nada que pueda escribir
+
+    def answer(said):
+        channel.write((json.dumps(said) + "\n").encode("utf-8"))
+        channel.flush()
+
     stage = "IMPORT"
     try:
         mark(stage)
@@ -65,7 +93,7 @@ def main():
                               temperature=VARIED)
         seconds = round(wav.shape[-1] / engine.sr, 2)
         print("ALPHA_SPEAK_OK", where, seconds, file=sys.stderr, flush=True)
-        print(json.dumps({"ok": True, "where": where, "seconds": seconds}), flush=True)
+        answer({"ok": True, "where": where, "seconds": seconds})
         return 0
 
     folder = Path(tempfile.mkdtemp(prefix="alpha-voz-"))
@@ -74,8 +102,12 @@ def main():
         line = line.strip()
         if not line:
             continue
+        ident = None
         try:
             said = json.loads(line)
+            # Cada respuesta lleva el numero de su peticion: quien escucha no
+            # puede confundir la de esta frase con la de otra.
+            ident = said.get("id")
             text = str(said.get("text", "")).strip()[:MOST]
             if not text:
                 raise ValueError("sin texto")
@@ -90,16 +122,14 @@ def main():
             old = folder / f"{count - 1}.wav"
             if old.exists():
                 os.unlink(old)
-            print(json.dumps({"ok": True, "wav": str(path),
-                              "seconds": round(wav.shape[-1] / engine.sr, 2)}),
-                  flush=True)
+            answer({"ok": True, "id": ident, "wav": str(path),
+                    "seconds": round(wav.shape[-1] / engine.sr, 2)})
         except BaseException as exc:              # noqa: BLE001
             # Una frase que falla no mata la voz: se dice y se sigue.
             # Con el mensaje, no solo el tipo: «RuntimeError» a secas no dice si fue
             # la memoria de la grafica, el archivo de la voz u otra cosa.
-            print(json.dumps({"ok": False, "why": (type(exc).__name__ + ": "
-                                                   + " ".join(str(exc).split()))[:300]}),
-                  flush=True)
+            answer({"ok": False, "id": ident,
+                    "why": (type(exc).__name__ + ": " + " ".join(str(exc).split()))[:300]})
     return 0
 
 

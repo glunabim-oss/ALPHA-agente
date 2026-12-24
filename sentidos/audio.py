@@ -109,6 +109,31 @@ def kind(device: str, wanted: str) -> str:
     return wanted
 
 
+def own_channel():
+    """Un canal de respuestas que solo usa este guion.
+
+    Las respuestas van por la salida estandar, una linea de JSON cada una. Pero
+    las bibliotecas tambien escriben ahi cuando les parece: el motor de voz
+    suelta «loaded PerthNet (Implicit) at step 250,000» al cargar. Quien escucha
+    tomaba esa linea por la respuesta a la primera frase, la daba por fallida, y
+    la respuesta de verdad se quedaba en la tuberia: desde ahi cada frase sonaba
+    con el audio de la anterior. La voz iba una frase por detras del texto.
+
+    Asi que la salida de verdad se guarda aparte para las respuestas, y lo que
+    cualquier otro escriba «por la salida» se desvia a la de errores.
+    """
+    try:
+        mine = os.fdopen(os.dup(1), "wb", buffering=0)
+        os.dup2(2, 1)
+    except (OSError, ValueError):
+        return sys.stdout.buffer
+    sys.stdout = sys.stderr
+    return mine
+
+
+ASKED = {"id": None}                # el numero de la peticion que se esta atendiendo
+
+
 def listen(engine, np, dictate):
     """Una peticion del modo vivo: cabecera JSON, luego los bytes del audio.
 
@@ -119,7 +144,9 @@ def listen(engine, np, dictate):
     head = sys.stdin.buffer.readline()
     if not head:
         return False, ""                      # Se cerro la entrada: a casa.
+    ASKED["id"] = None
     order = json.loads(head.decode("utf-8"))
+    ASKED["id"] = order.get("id")
     size = int(order["bytes"])
     if not 0 <= size <= MOST_AUDIO:
         raise ValueError("tamano de audio fuera de rango")
@@ -145,6 +172,12 @@ def listen(engine, np, dictate):
 
 
 def main():
+    channel = own_channel()                       # antes de importar nada que pueda escribir
+
+    def tell(said):
+        channel.write((json.dumps(said) + "\n").encode("utf-8"))
+        channel.flush()
+
     setup = sys.argv[1:] == ["--preparar"]
     dictate = sys.argv[1:] == ["--dictar"]
     probe = sys.argv[1:] == ["--probar"]
@@ -218,15 +251,14 @@ def main():
                     more, said = listen(engine, np, dictate)
                 except BaseException as exc:          # noqa: BLE001
                     # Una frase que falla no mata el oido: se dice y se sigue.
-                    print(json.dumps({"ok": False, "why": type(exc).__name__}),
-                          flush=True)
+                    tell({"ok": False, "id": ASKED["id"], "why": type(exc).__name__})
                     continue
                 if not more:
                     return 0
                 if said.startswith("\x00"):
-                    print(json.dumps({"ok": False, "why": said[1:]}), flush=True)
+                    tell({"ok": False, "id": ASKED["id"], "why": said[1:]})
                     continue
-                print(json.dumps({"ok": True, "said": said}), flush=True)
+                tell({"ok": True, "id": ASKED["id"], "said": said})
         stage = "INFER"
         mark(stage)
         pieces, _ = engine.transcribe(audio, language="es", vad_filter=not (dictate or probe),
@@ -239,12 +271,12 @@ def main():
             if text:
                 h, rest = divmod(int(part.start), 3600)
                 m, s = divmod(rest, 60)
-                sys.stdout.buffer.write(f"[{h:02}:{m:02}:{s:02}] {text}\n".encode("utf-8"))
+                channel.write(f"[{h:02}:{m:02}:{s:02}] {text}\n".encode("utf-8"))
         stage = "OUTPUT"
         mark(stage)
         if probe:
-            sys.stdout.buffer.write(b"ALPHA_PROBE_OK " + (b"cuda" if cuda else b"cpu") + b"\n")
-        sys.stdout.buffer.flush()
+            channel.write(b"ALPHA_PROBE_OK " + (b"cuda" if cuda else b"cpu") + b"\n")
+        channel.flush()
         return 0
     except Exception as exc:
         if setup:

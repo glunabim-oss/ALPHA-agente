@@ -17,6 +17,19 @@ from unittest import mock
 from sentidos import voice
 
 
+def con_numero(linea, pedido):
+    """El motor de verdad devuelve con cada respuesta el numero de su peticion.
+    El de mentira tambien: a la que no lo traiga se le pone el de la ultima."""
+    try:
+        dato = json.loads(linea)
+    except ValueError:
+        return linea
+    if isinstance(dato, dict) and "id" not in dato:
+        dato["id"] = pedido.get("asked")
+        return json.dumps(dato) + "\n"
+    return linea
+
+
 def _settle():
     """Esperar al hilo que vacia stderr: si sobrevive, escribe en la prueba
     siguiente y la hace fallar por algo que no es suyo."""
@@ -55,7 +68,7 @@ class FakeProcess:
         if self.boot:
             return self.boot.pop(0)
         if self.answers:
-            return self.answers.pop(0)
+            return con_numero(self.answers.pop(0), voice.TALK)
         return ""
 
     def read(self):
@@ -269,7 +282,9 @@ class PhraseClockTests(unittest.TestCase):
         class Fake:
             def __init__(self):
                 self.stdin = io.StringIO()
-                self.stdout = io.StringIO(answer)
+                lines = io.StringIO(answer)
+                self.stdout = SimpleNamespace(
+                    readline=lambda: con_numero(lines.readline(), voice.TALK))
             def kill(self):
                 killed.append(True)
             def poll(self):
@@ -367,7 +382,7 @@ class NoSilentFailureTests(unittest.TestCase):
                                               __iter__=lambda s: iter(()))
 
             def _next(inner):
-                return inner.lines.pop(0) if inner.lines else ""
+                return con_numero(inner.lines.pop(0), voice.TALK) if inner.lines else ""
 
             def poll(self):
                 return None
@@ -376,6 +391,25 @@ class NoSilentFailureTests(unittest.TestCase):
                 pass
 
         return Fake()
+
+    def test_a_line_from_a_library_is_skipped_and_the_phrase_is_still_said(self):
+        # Lo que pasaba de verdad: el motor de voz escribe esta línea al cargar,
+        # por el mismo sitio que las respuestas. La primera frase salía muda.
+        voice.TALK.update(process=self._engine([
+            "loaded PerthNet (Implicit) at step 250,000\n",
+            json.dumps({"ok": True, "wav": "uno.wav", "seconds": 1}) + "\n"]), where="cuda")
+        self.assertEqual(voice.say("Sí, te escucho bien.")["wav"], "uno.wav")
+        self.assertEqual(voice.TALK["why"], "")
+
+    def test_an_answer_to_an_older_phrase_is_never_played_for_this_one(self):
+        # Y lo que venía después: la respuesta de la frase anterior se quedaba en
+        # la tubería y sonaba con la siguiente. La voz iba una frase por detrás.
+        voice.TALK["asked"] = 7
+        voice.TALK.update(process=self._engine([
+            json.dumps({"ok": True, "id": 7, "wav": "la-de-antes.wav", "seconds": 1}) + "\n",
+            json.dumps({"ok": True, "id": 8, "wav": "la-de-ahora.wav", "seconds": 1}) + "\n"]),
+            where="cuda")
+        self.assertEqual(voice.say("Son las cinco y diez.")["wav"], "la-de-ahora.wav")
 
     def test_something_that_is_not_json_says_what_came_back(self):
         # Una biblioteca que escribe por donde no debe, o media línea de un
@@ -464,7 +498,7 @@ class AlAbrirTests(unittest.TestCase):
                 if self.boot:
                     return self.boot.pop(0)
                 dentro[0] -= 1
-                return json.dumps({"ok": True, "wav": "x.wav", "seconds": 1}) + "\n"
+                return con_numero(json.dumps({"ok": True, "wav": "x.wav", "seconds": 1}) + "\n", voice.TALK)
         with mock.patch.object(voice, "speak_ready", return_value=True), \
                 mock.patch.object(subprocess, "Popen", lambda *a, **k: Estricto()):
             hilos = [threading.Thread(target=voice.say, args=(f"Frase número {n}.",)) for n in range(4)]
