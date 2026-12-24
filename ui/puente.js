@@ -84,10 +84,16 @@ function di(texto,clase='dice'){
   hilo.scrollTop=hilo.scrollHeight;
   return p;
 }
-function aviso(msg='',fijo=false){
+function aviso(msg='',fijo=false,botones=[]){
   clearTimeout(avisoReloj);
   $('aviso').hidden=!msg;
   $('aviso').textContent=msg;
+  // Un aviso puede ofrecer algo: entonces lleva sus botones.
+  for(const b of msg?botones:[]){
+    const boton=document.createElement('button');
+    boton.type='button';boton.textContent=b.texto;boton.onclick=b.hace;
+    $('aviso').append(' ',boton);
+  }
   if(msg&&!fijo)avisoReloj=setTimeout(()=>aviso(),12000);
 }
 const fallo=e=>aviso((e&&e.message)||String(e),true);
@@ -143,6 +149,16 @@ function lentitud(){
   // Lo que este PC podría usar y no está usando. Qué puede lo dice el plan del
   // equipo: en un PC sin tarjeta NVIDIA, ir con el procesador no es un fallo.
   const eq=estado.equipo||{plan:{},falta:[]}, puede=eq.plan.donde==='cuda';
+  if(instalando()){sigueInstalacion();return}
+  // Solo falta la voz natural: son 9 GB, así que se ofrece en vez de bajarla sin preguntar.
+  if(!roto&&estado.oido.listo&&eq.falta.length===1&&eq.falta[0]==='la voz natural'){
+    if(avisado!=='voz'){
+      avisado='voz';
+      aviso('Este PC puede con la voz natural, que suena como una persona en vez de como la de Windows. Son unos 9 GB y tarda un buen rato.',true,
+        [{texto:'instalarla',hace:ponVoz},{texto:'ahora no',hace:()=>aviso()}]);
+    }
+    return;
+  }
   if(roto)
     msg='El conector «'+roto.nombre+'» no ha arrancado ('+roto.porque+'). El error del programa está en la ventana negra de ALPHA. El resto funciona.';
   else if(eq.falta.length&&estado.oido.listo)
@@ -168,10 +184,44 @@ function pintaEstado(){
   pideLlave();
   // Lo que impide funcionar se dice al abrir, no al primer intento.
   if(!estado.paquete)aviso('Falta el paquete de Claude. Cierra ALPHA y abre INICIAR_ALPHA.cmd con internet: lo instala solo.',true);
+  else if(instalando())sigueInstalacion();
+  else if(estado.instalando&&estado.instalando.error)aviso(estado.instalando.error+REINTENTA,true);
   else if(!estado.oido.listo)aviso('Para hablarme falta instalar el oído: de momento puedes escribirme. Cierra ALPHA y ejecuta PREPARAR_VOZ.cmd: reconoce este PC e instala lo que le va bien.');
   lecturas();
 }
 const gasto=usd=>{$('gasto').textContent=(usd||0).toFixed(2).replace('.',',')+' $ este mes'};
+
+// ───── Lo que ALPHA se instala sola ─────────────────────
+// Al abrirse en un PC nuevo instala el oído sin que nadie abra nada. Aquí se ve
+// que lo está haciendo, por dónde va, y cuándo acaba: entonces ya se le puede hablar.
+const REINTENTA=' Para reintentarlo, cierra ALPHA y vuelve a abrirla. Mientras, puedes escribirme.';
+const instalando=()=>!!(estado&&estado.instalando&&estado.instalando.activa);
+let siguiendo=false;
+async function sigueInstalacion(cada=2000){
+  if(siguiendo)return;
+  siguiendo=true;
+  while(instalando()){
+    const i=estado.instalando;
+    aviso('Estoy instalando '+i.que+' para este PC. Tarda unos minutos y no hay que hacer nada: mientras, puedes escribirme.'
+      +(i.minutos>=1?' · van '+Math.round(i.minutos)+' min':'')+(i.linea?' · '+i.linea:''),true);
+    await new Promise(r=>setTimeout(r,cada));
+    try{estado=await dame('estado')}catch(e){break}
+  }
+  siguiendo=false;
+  const i=estado.instalando||{};
+  if(i.error)aviso(i.error+REINTENTA,true);
+  else{
+    aviso();
+    if(i.acabo)di('He instalado '+i.acabo+'.'+(estado.oido.listo?' Ya puedes hablarme.':''),'hace');
+  }
+  avisado='';
+  lecturas();
+  if(!i.error)lentitud();
+}
+async function ponVoz(){
+  try{estado=await dame('instala',{voz:true})}catch(e){fallo(e);return}
+  if(instalando())sigueInstalacion();else aviso();
+}
 
 // ───── La clave ─────────────────────
 function pideLlave(){
@@ -199,7 +249,7 @@ function pideLlave(){
       campo.value='';
       aviso();
       pintaEstado();
-      di('Clave guardada. Ya puedes hablarme.','hace');
+      di('Clave guardada. Ya puedes '+(estado.oido.listo?'hablarme':'escribirme')+'.','hace');
     }catch(err){fallo(err)}
     finally{boton.disabled=false}
   };

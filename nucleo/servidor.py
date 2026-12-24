@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import VERSION, avisos, conectores, habilidades, lugar, maquina, nube, registro, tecla
+from . import VERSION, avisos, conectores, habilidades, instala, lugar, maquina, nube, registro, tecla
 from .agente import Agente
 from .errores import Fallo
 from .habla import Hablador
@@ -127,6 +127,12 @@ class Sentidos:
         voice.stop_speaking()
         voice.retire_hearing(force=True)
 
+    def recarga(self) -> None:
+        """Tras instalar algo: volver a elegir el oído y cargarlo, sin cerrar ALPHA."""
+        self._elegido = False
+        self._sin_filtro = False
+        threading.Thread(target=self.calienta, daemon=True, name="alpha-recarga").start()
+
 
 class Alpha:
     """Lo que vive mientras ALPHA esta abierta: el agente, los audios listos y la tecla."""
@@ -172,6 +178,7 @@ class Alpha:
                "internet": agente.internet, "ocupada": agente.cerrojo.locked(),
                "conectores": conectores.ACTIVOS.estado(),
                "equipo": maquina.estado(),
+               "instalando": instala.estado(),
                "habilidades": sorted(habilidades.todas())}
         out.update(self.sentidos.estado())
         return out
@@ -299,6 +306,10 @@ class Puerta(BaseHTTPRequestHandler):
             if a.hablador is not None:
                 a.hablador.calla()
             self._responde(_json({"callada": True}))
+        elif ruta == "instala":
+            # Lo pide la persona con un clic: aquí sí entra la voz natural.
+            instala.empieza(bool(dato.get("voz")), a.sentidos.cierra, a.sentidos.recarga)
+            self._responde(_json(a.estado()))
         elif ruta == "clave":
             nube.guarda_clave(dato.get("clave"))
             self._responde(_json(a.estado()))

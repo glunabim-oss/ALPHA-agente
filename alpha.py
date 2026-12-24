@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-from nucleo import VERSION, conectores, limpia, lugar, pc, personalidad, tecla, ventana
+from nucleo import VERSION, conectores, instala, limpia, lugar, pc, personalidad, tecla, ventana
 from nucleo.servidor import Alpha, Servidor
 
 SIN_VENTANA = 150          # segundos sin noticias de la ventana para darla por cerrada
@@ -39,6 +39,12 @@ def main() -> int:
         pass
     proceso = ventana.abre(servidor.enlace, lugar.VENTANA)
     print(f"ALPHA {VERSION} en marcha.")
+    # Si a este PC le falta el oido, se instala solo, con la ventana ya abierta.
+    try:
+        instala.automatica(alpha.sentidos.cierra, alpha.sentidos.recarga,
+                           lambda texto: print(texto, flush=True))
+    except Exception as exc:                      # noqa: BLE001
+        print(f"No he podido empezar la instalacion del oido: {exc!r}")
     if proceso is None:
         # No se imprime el enlace con su clave salvo que no quede otra.
         print("No encuentro Edge ni Chrome. Abre esta direccion en tu navegador:")

@@ -40,6 +40,9 @@ class Falsos:
     def cierra(self):
         pass
 
+    def recarga(self):
+        self.recargas = getattr(self, "recargas", 0) + 1
+
 
 class Caso(unittest.TestCase):
     def setUp(self):
@@ -221,6 +224,21 @@ class PulsoTests(Caso):
         self.turno(dato={"texto": "¿me avisaste?"})
         self.assertIn("llamar a Hidrotec",
                       self.red.pedidos[0]["messages"][0]["content"][0]["text"])
+
+    def test_the_window_can_ask_for_the_natural_voice_and_sees_the_install(self):
+        from nucleo import instala
+        pedidos = []
+        self.abre()
+        with mock.patch.object(instala, "empieza", lambda *a: pedidos.append(a) or True):
+            codigo, _, crudo = self.pide("/api/instala", {"voz": True})
+        self.assertEqual(codigo, 200, crudo)
+        con_voz, antes, despues = pedidos[0]
+        self.assertTrue(con_voz)
+        self.assertTrue(callable(antes) and callable(despues), "no suelta ni recarga el oído")
+        dicho = json.loads(crudo)["instalando"]
+        self.assertEqual(sorted(dicho), ["acabo", "activa", "error", "linea", "minutos", "que"])
+        self.assertFalse(dicho["activa"])
+        self.assertEqual(self.pide("/api/instala", {"voz": True}, llave=False)[0], 403)
 
     def test_the_state_says_what_is_missing(self):
         self.abre()

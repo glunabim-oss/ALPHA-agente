@@ -15,6 +15,8 @@ call "instalar\plan.cmd"
 if errorlevel 1 goto mal
 if "%ALPHA_FALTA_ALGO%"=="0" goto nada
 set "ALPHA_PONER_VOZ=%ALPHA_FALTA_VOZ%"
+rem ALPHA, cuando instala sola al abrirse, no baja la voz natural (9 GB) sin que se lo pidan.
+if defined ALPHA_SIN_VOZ_NATURAL set "ALPHA_PONER_VOZ=0"
 if defined ALPHA_SIN_PREGUNTAS goto adelante
 choice /C SN /M "Instalar ahora lo que falta"
 if errorlevel 2 exit /b 0

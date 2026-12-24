@@ -371,6 +371,56 @@ test('Si el PC puede con más de lo instalado, dice qué falta y con qué archiv
   assert.match(v.ids.aviso.textContent,/Falta instalar el oído mediano y la voz natural\. Cierra ALPHA y ejecuta PREPARAR_VOZ\.cmd/);
 });
 
+test('En un PC nuevo enseña que está instalando el oído, por dónde va, y avisa al acabar',async()=>{
+  const sin={...ESTADO,oido:{listo:false,porque:'',cual:'',donde:''},voz:{instalada:false,viva:false,donde:'',porque:''},
+    equipo:{...SIN_TARJETA,falta:['el oído']}};
+  const pasos=[
+    {...sin,instalando:{activa:true,que:'el oído',linea:'Collecting faster-whisper==1.2.1',minutos:0.1,error:'',acabo:''}},
+    {...sin,instalando:{activa:true,que:'el oído',linea:'bajando el modelo',minutos:2.2,error:'',acabo:''}},
+    {...sin,oido:{listo:true,porque:'',cual:'small',donde:'cpu'},equipo:SIN_TARJETA,
+      instalando:{activa:false,que:'el oído',linea:'',minutos:0,error:'',acabo:'el oído'}}];
+  const vistos=[];
+  const v=await abre({estado:()=>pasos.length>1?pasos.shift():pasos[0]});
+  // No manda a abrir ningún archivo: lo está haciendo ella.
+  assert.match(v.ids.aviso.textContent,/Estoy instalando el oído para este PC.*no hay que hacer nada.*Collecting faster-whisper/);
+  assert.doesNotMatch(v.ids.aviso.textContent,/PREPARAR_VOZ/);
+  for(let n=0;n<60&&v.ids.aviso.hidden===false;n++){vistos.push(v.ids.aviso.textContent);await new Promise(r=>setTimeout(r,100))}
+  assert.ok(vistos.some(t=>/van 2 min · bajando el modelo/.test(t)),vistos.join('|'));
+  assert.equal(v.ids.aviso.hidden,true);
+  assert.deepEqual(v.lineas().at(-1),['hace','He instalado el oído. Ya puedes hablarme.']);
+});
+
+test('Si la instalación falla dice por qué y cómo reintentarla',async()=>{
+  const rota={...ESTADO,oido:{listo:false,porque:'',cual:'',donde:''},equipo:{...SIN_TARJETA,falta:['el oído']},
+    instalando:{activa:false,que:'el oído',linea:'',minutos:0,acabo:'',
+      error:'No se ha podido instalar el oído: Could not find a version that satisfies faster-whisper'}};
+  const v=await abre({estado:()=>rota});
+  assert.match(v.ids.aviso.textContent,/No se ha podido instalar el oído: Could not find.*cierra ALPHA y vuelve a abrirla/);
+});
+
+test('La voz natural se ofrece con un botón, y un clic la instala',async()=>{
+  const capaz={...ESTADO,voz:{instalada:false,viva:false,donde:'',porque:''},equipo:{...ESTADO.equipo,falta:['la voz natural']}};
+  let pedido=null;
+  const v=await abre({estado:()=>capaz,
+    instala:c=>{pedido=c;return {...capaz,instalando:{activa:false,que:'',linea:'',minutos:0,error:'',acabo:''}}}});
+  await new Promise(r=>setTimeout(r,10));
+  assert.match(v.ids.aviso.textContent,/puede con la voz natural.*9 GB/);
+  const botones=v.ids.aviso.children.filter(k=>typeof k!=='string');
+  assert.deepEqual(botones.map(b=>b.textContent),['instalarla','ahora no']);
+  assert.equal(v.llamo('instala').length,0,'la bajó sin preguntar');
+  await botones[0].onclick();
+  assert.deepEqual(pedido,{voz:true});
+});
+
+test('«Ahora no» quita la oferta de la voz natural',async()=>{
+  const capaz={...ESTADO,voz:{instalada:false,viva:false,donde:'',porque:''},equipo:{...ESTADO.equipo,falta:['la voz natural']}};
+  const v=await abre({estado:()=>capaz});
+  await new Promise(r=>setTimeout(r,10));
+  v.ids.aviso.children.filter(k=>typeof k!=='string')[1].onclick();
+  assert.equal(v.ids.aviso.hidden,true);
+  assert.equal(v.llamo('instala').length,0);
+});
+
 test('En un PC sin tarjeta NVIDIA, ir con el procesador no es un aviso',async()=>{
   const modesto={...ESTADO,oido:{listo:true,porque:'',cual:'small',donde:'cpu'},voz:{instalada:false,viva:false,donde:'',porque:''},
     equipo:SIN_TARJETA};

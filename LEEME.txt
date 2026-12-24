@@ -14,15 +14,17 @@ PARA EMPEZAR
 4. Pulsa el micrófono, o Ctrl + Alt + Espacio desde cualquier programa, y habla.
    También puedes escribirle.
 
-Con eso ya puedes escribirle y te contesta con la voz de Windows. Para hablarle:
-   PREPARAR_VOZ.cmd
-ALPHA mira qué PC es este (procesador, memoria y tarjeta gráfica), te dice qué
-le va bien e instala solo eso: el oído, y si la tarjeta puede, que lo use y la
-voz natural. No hay que saber qué tarjeta lleva el PC. Lo que ya estuviera
-instalado no se toca. En la pantalla de ALPHA, junto a la cara, sale el equipo
-que ha reconocido, y avisa si puede con más de lo que tiene instalado.
-(Las piezas sueltas siguen ahí por si quieres una sola: ACTIVAR_AUDIO.cmd,
-ACTIVAR_GRAFICA.cmd y ACTIVAR_VOZ_NATURAL.cmd.)
+No hay que abrir nada más. La primera vez, con la ventana ya abierta, ALPHA
+mira qué PC es este (procesador, memoria y tarjeta gráfica) e instala sola el
+oído que le va bien: de 1 a 2,5 GB, unos minutos. Se ve en la pantalla por
+dónde va; mientras, puedes escribirle, y cuando acaba ya puedes hablarle sin
+cerrar nada. Junto a la cara sale el equipo que ha reconocido.
+- La voz natural son 9 GB: no la baja sin preguntar. Si la tarjeta puede con
+  ella, la pantalla la ofrece con un botón.
+- Si la instalación falla, la pantalla dice por qué, y al volver a abrir ALPHA
+  lo reintenta. Lo que dijo el instalador queda en
+  %LOCALAPPDATA%\GELA\ALPHA\agente\instalacion.txt
+- A mano también se puede: PREPARAR_VOZ.cmd hace lo mismo desde fuera.
 
 EN QUÉ PC FUNCIONA
 ------------------

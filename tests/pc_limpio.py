@@ -1,7 +1,7 @@
 """Lo que se mira en un Windows recién estrenado, sin gráfica y sin nada instalado.
 
 No es una prueba de unittest: la lanza el CI en un Windows de GitHub después de
-INICIAR_ALPHA.cmd y PREPARAR_VOZ.cmd, con el Python que ALPHA se trajo sola.
+INICIAR_ALPHA.cmd, con el Python que ALPHA se trajo sola y el oído que se instaló sola.
 Oye de verdad: transcribe con el procesador la voz que viene en el ZIP.
 """
 import sys
@@ -34,7 +34,7 @@ def main() -> int:
     mira("Ve que no hay tarjeta NVIDIA y planea en consecuencia",
          (quiere["oido"], quiere["donde"], quiere["voz_natural"]) == ("small", "cpu", False),
          quiere["frase"] + " (" + quiere["porque"] + ")")
-    mira("Tras PREPARAR_VOZ.cmd no falta nada de lo que este PC puede usar",
+    mira("ALPHA se instaló sola todo lo que este PC puede usar",
          maquina.estado()["falta"] == [], maquina.estado()["falta"])
     estado = Alpha().estado()
     mira("La ventana recibe qué equipo es", estado["equipo"]["texto"] == maquina.texto(equipo))
