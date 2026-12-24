@@ -31,7 +31,7 @@ class HuerfanosTests(unittest.TestCase):
         otro_python = self.lanza("mi-programa.py")
         mismo_nombre = self.lanza(r"C:\otra\carpeta", "speak.py")       # un speak.py que no es de ALPHA
         time.sleep(1.0)
-        self.assertEqual(limpia.huerfanos(), 3)
+        self.assertEqual(limpia.huerfanos(), 3, f"PowerShell contestó: {limpia.ULTIMO}")
         self.assertTrue(self.muerto(sin_carpeta), "dejó vivo el motor que no nombra la carpeta de voz")
         self.assertTrue(self.muerto(voz), "dejó vivo un motor de voz viejo")
         self.assertTrue(self.muerto(oido), "dejó vivo un oído viejo")
