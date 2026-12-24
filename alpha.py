@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-from nucleo import VERSION, conectores, instala, limpia, lugar, pc, personalidad, tecla, ventana
+from nucleo import VERSION, conectores, instala, limpia, lugar, nube, pc, personalidad, tecla, ventana
 from nucleo.servidor import Alpha, Servidor
 
 SIN_VENTANA = 150          # segundos sin noticias de la ventana para darla por cerrada
@@ -34,15 +34,19 @@ def main() -> int:
         pc.al_frente("ALPHA")
     tecla.pon(llamada)
     try:
+        # El paquete de Claude, cargado antes de la primera frase y sin retrasar la ventana.
+        threading.Thread(target=nube.calienta, daemon=True, name="alpha-nube").start()
         alpha.sentidos.calienta()                 # la voz tarda en cargar: que no lo pague la primera frase
     except Exception:                             # noqa: BLE001
         pass
     proceso = ventana.abre(servidor.enlace, lugar.VENTANA)
     print(f"ALPHA {VERSION} en marcha.")
-    # Si a este PC le falta el oido, se instala solo, con la ventana ya abierta.
+    # Solo si se ha elegido oir y hablar con los motores de este PC: si falta el
+    # oido, se instala solo, con la ventana ya abierta. En linea no se instala nada.
     try:
-        instala.automatica(alpha.sentidos.cierra, alpha.sentidos.recarga,
-                           lambda texto: print(texto, flush=True))
+        if lugar.modo() == "local":
+            instala.automatica(alpha.sentidos.cierra, alpha.sentidos.recarga,
+                               lambda texto: print(texto, flush=True))
     except Exception as exc:                      # noqa: BLE001
         print(f"No he podido empezar la instalacion del oido: {exc!r}")
     if proceso is None:

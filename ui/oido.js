@@ -1,7 +1,10 @@
 'use strict';
-/* El oído, del lado de la ventana: abrir el micrófono, saber cuándo acabó una
-   frase y dejarla en un WAV de 16 kHz, que es lo que entiende el motor de tu PC.
-   El audio va de aquí al servidor local y no sale de la máquina. */
+/* El oído, del lado de la ventana. Tiene dos maneras de oír:
+   - en este PC: abre el micrófono, sabe cuándo acabó una frase y la deja en un
+     WAV de 16 kHz para el motor local. Ese audio no sale de la máquina.
+   - en línea (`dicta`): el reconocimiento de voz del propio navegador. No carga
+     el PC ni necesita instalar nada; lo que se dice pasa por el servicio de voz
+     del navegador (el de Microsoft en Edge, el de Google en Chrome). */
 const AlphaOido=(()=>{
   const RITMO=16000;
   const NIVEL=0.018;      // volumen que ya cuenta como voz
@@ -114,5 +117,55 @@ const AlphaOido=(()=>{
       graba.start();
     });
   }
-  return Object.freeze({frase,abre,suelta,escucha,get abierto(){return !!flujo}});
+  // ───── En línea ─────
+  const Dictado=window.SpeechRecognition||window.webkitSpeechRecognition||null;
+  const NO_DICTA={
+    'not-allowed':'Permite el micrófono en Windows (Privacidad → Micrófono) y en la ventana.',
+    'service-not-allowed':'Este navegador no deja usar su reconocimiento de voz.',
+    'audio-capture':'No encuentro ningún micrófono conectado.',
+    'network':'El reconocimiento de voz en línea no responde: no hay conexión con el servicio.',
+    'language-not-supported':'El reconocimiento de voz en línea no admite el español en este navegador.'};
+  let dictando=null;
+  // Una frase, ya en texto: resuelve con lo dicho, o con '' si no se dijo nada o
+  // se dejó de escuchar. `a_medias(texto)` recibe lo que va entendiendo.
+  function dicta(sigue,nivel,a_medias=()=>{},idioma='es-ES'){
+    return new Promise((resuelve,rechaza)=>{
+      let r;
+      try{r=new Dictado()}catch(e){rechaza(falla('Este navegador no trae reconocimiento de voz.'));return}
+      r.lang=idioma;r.continuous=false;r.interimResults=true;r.maxAlternatives=1;
+      let dicho='', acabado=false, late=0;
+      const acaba=hace=>{
+        if(acabado)return;
+        acabado=true;dictando=null;
+        clearInterval(vigila);nivel(0);
+        hace();
+      };
+      // Si se deja de querer oír (cuelgas, o ALPHA empieza a hablar), se corta.
+      const vigila=setInterval(()=>{
+        if(!sigue()){try{r.abort()}catch(e){}acaba(()=>resuelve(''));return}
+        // El navegador no da el volumen: la cara late mientras hay voz, y se apaga sola.
+        late=Math.max(0,late-0.12);nivel(late);
+      },100);
+      r.onspeechstart=()=>{late=0.8};
+      r.onresult=e=>{
+        let firme='', suelto='';
+        for(const trozo of e.results)(trozo.isFinal?(firme+=trozo[0].transcript):(suelto+=trozo[0].transcript));
+        dicho=(firme||suelto).trim();
+        late=0.9;
+        a_medias(dicho);
+      };
+      r.onerror=e=>{
+        // «No se oyó nada» y «se cortó» no son fallos: se vuelve a escuchar.
+        if(e.error==='no-speech'||e.error==='aborted'){acaba(()=>resuelve(''));return}
+        acaba(()=>rechaza(falla(NO_DICTA[e.error]||('El reconocimiento de voz en línea ha fallado ('+e.error+').'))));
+      };
+      r.onend=()=>acaba(()=>resuelve(dicho));
+      dictando=r;
+      try{r.start()}catch(e){acaba(()=>rechaza(falla('No se ha podido empezar a escuchar en línea.')))}
+    });
+  }
+  const falla=texto=>Object.assign(Error(texto),{codigo:'DICTADO'});
+  function suelta_dictado(){if(dictando){try{dictando.abort()}catch(e){}}}
+  return Object.freeze({frase,abre,suelta,escucha,dicta,suelta_dictado,
+    get abierto(){return !!flujo},get dictable(){return !!Dictado}});
 })();

@@ -109,6 +109,7 @@ class OtroEquipoTests(Caso):
     def test_a_new_card_makes_alpha_try_the_graphics_card_again(self):
         from sentidos import voice
         olvidos, sin_tarjeta, con_tarjeta = [], equipo(SERVIDOR, ""), equipo()
+        lugar.ajusta(modo="local")                          # en línea no se carga nada de este PC
         with mock.patch.object(voice, "forget_device", lambda: olvidos.append(1)), \
                 mock.patch.object(voice, "warm_voice", lambda: None), mock.patch.object(voice, "audio_ready", lambda: False):
             with mock.patch.object(maquina, "mira", lambda de_nuevo=False: sin_tarjeta):

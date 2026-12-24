@@ -522,7 +522,13 @@ def _run(data: bytes, mode: str) -> str:
 # y ALPHA habla muchas veces por minuto: arrancarlo en cada frase seria pagar
 # esa carga entera cada vez. Asi que se arranca una vez y se vigila.
 
-TALK = {"process": None, "where": "", "why": ""}
+TALK = {"process": None, "where": "", "why": "", "spoke": False, "tired": False}
+# Despues de la primera frase el modelo ya esta caliente: una frase son segundos.
+# Si pasa de esto, la grafica esta ahogada y no merece la pena esperar.
+PHRASE_WARM = 40
+# La primera frase en la grafica: si en este tiempo no ha salido, no va a salir.
+# Esperar PHRASE entero dejaba la respuesta escrita y tres minutos de silencio.
+PHRASE_COLD_GPU = 60
 WAIT = 90          # Lo que se le da para cargar el modelo.
 # Lo que se le da por frase. Estuvo en 60 y era poco: en MOONBIM, con Ollama y
 # el modelo de vista ocupando la grafica, una frase tardo mas de eso y ALPHA
@@ -655,6 +661,11 @@ def say(text):
     if not text:
         return None
     with TALK_TURN:
+        if TALK.get("tired"):
+            # Ya se colgo una vez en esta sesion: no se espera otra vez por cada
+            # frase. Habla la ventana hasta que se cierre y abra ALPHA.
+            TALK["why"] = TALK["why"] or "El motor de voz se colgo antes y no se ha vuelto a intentar."
+            return None
         return _say(text)
 
 
@@ -665,7 +676,11 @@ def _say(text):
     # Sin reloj, una frase que no vuelve cuelga el turno para siempre: readline
     # espera sin limite. En el procesador una frase tarda decenas de segundos,
     # asi que PHRASE no es una formalidad. Estaba declarado y sin usar.
-    alarm = threading.Timer(PHRASE, process.kill)
+    if TALK.get("spoke"):
+        limit = PHRASE_WARM
+    else:
+        limit = PHRASE_COLD_GPU if TALK.get("where") == "cuda" else PHRASE
+    alarm = threading.Timer(limit, process.kill)
     alarm.daemon = True
     alarm.start()
     TALK["asked"] = ident = TALK.get("asked", 0) + 1
@@ -703,8 +718,8 @@ def _say(text):
                          + " ".join(stray.split())[:120]))
         return None
     if answer is None:
-        TALK.update(process=None,
-                    why=("El motor de voz ha tardado mas de " + str(PHRASE)
+        TALK.update(process=None, spoke=False, tired=True,
+                    why=("El motor de voz ha tardado mas de " + str(limit)
                          + " segundos en decir una frase, hablando en "
                          + (TALK["where"] or "?")
                          + ". Cierra lo que este usando la grafica y vuelve a hablar."))
@@ -713,6 +728,7 @@ def _say(text):
         TALK["why"] = "Esa frase no ha salido (" + str(answer.get("why", "?")) + ")."
         return None
     TALK["why"] = ""                  # hablo: lo que fallara antes ya no es verdad
+    TALK["spoke"] = True
     return {"wav": answer["wav"], "seconds": answer.get("seconds", 0),
             "where": TALK["where"]}
 
@@ -720,7 +736,7 @@ def _say(text):
 def stop_speaking():
     """Al cerrar ALPHA. Un proceso que vive hay que enterrarlo."""
     process = TALK["process"]
-    TALK.update(process=None)
+    TALK.update(process=None, spoke=False, tired=False)
     if process is None or process.poll() is not None:
         return False
     try:

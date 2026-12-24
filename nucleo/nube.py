@@ -41,6 +41,17 @@ def _con_carpeta() -> None:
         importlib.invalidate_caches()
 
 
+def calienta() -> None:
+    """Cargar el paquete de Claude al abrir: tarda uno o dos segundos, y si no
+    los paga la primera frase. No llama a Claude ni gasta nada."""
+    try:
+        _sdk()
+        if hay_clave():
+            cliente()
+    except Fallo:
+        pass
+
+
 def paquete_listo() -> bool:
     """Si el paquete de Claude se puede cargar. Mira, no carga."""
     _con_carpeta()

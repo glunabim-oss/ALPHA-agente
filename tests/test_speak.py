@@ -90,7 +90,7 @@ class FakeProcess:
 
 class SpeakTests(unittest.TestCase):
     def setUp(self):
-        voice.TALK.update(process=None, where="", why="", drain=None)
+        voice.TALK.update(process=None, where="", why="", spoke=False, tired=False, drain=None)
         self.old_popen = subprocess.Popen
         self.old_ready = voice.speak_ready
 
@@ -98,7 +98,7 @@ class SpeakTests(unittest.TestCase):
         subprocess.Popen = self.old_popen
         voice.speak_ready = self.old_ready
         _settle()
-        voice.TALK.update(process=None, where="", why="", drain=None)
+        voice.TALK.update(process=None, where="", why="", spoke=False, tired=False, drain=None)
 
     def _engine(self, fake):
         voice.speak_ready = lambda: True
@@ -161,7 +161,7 @@ class BootTests(unittest.TestCase):
     """Arrancar el motor: lo que tarda y lo que se le dice al usuario."""
 
     def setUp(self):
-        voice.TALK.update(process=None, where="", why="")
+        voice.TALK.update(process=None, where="", why="", spoke=False, tired=False)
         self.old_popen, self.old_ready = subprocess.Popen, voice.speak_ready
         voice.speak_ready = lambda: True
 
@@ -169,7 +169,7 @@ class BootTests(unittest.TestCase):
         subprocess.Popen = self.old_popen
         voice.speak_ready = self.old_ready
         _settle()
-        voice.TALK.update(process=None, where="", why="", drain=None)
+        voice.TALK.update(process=None, where="", why="", spoke=False, tired=False, drain=None)
 
     def test_a_silent_engine_does_not_spin_for_ninety_seconds(self):
         # Un motor que sigue vivo pero deja de hablar tenia a ALPHA leyendo
@@ -199,7 +199,7 @@ class DrainTests(unittest.TestCase):
     """Vaciar stderr. Sin esto el motor se bloquea escribiendo y ALPHA enmudece."""
 
     def setUp(self):
-        voice.TALK.update(process=None, where="", why="", drain=None)
+        voice.TALK.update(process=None, where="", why="", spoke=False, tired=False, drain=None)
         self.old_popen, self.old_ready = subprocess.Popen, voice.speak_ready
         voice.speak_ready = lambda: True
 
@@ -207,7 +207,7 @@ class DrainTests(unittest.TestCase):
         subprocess.Popen = self.old_popen
         voice.speak_ready = self.old_ready
         _settle()
-        voice.TALK.update(process=None, where="", why="", drain=None)
+        voice.TALK.update(process=None, where="", why="", spoke=False, tired=False, drain=None)
 
     def test_the_progress_bar_is_turned_off_when_launching(self):
         seen = {}
@@ -276,6 +276,7 @@ class PhraseClockTests(unittest.TestCase):
     def setUp(self):
         from sentidos import voice
         self.voice = voice
+        voice.TALK.update(spoke=False, tired=False)
         self.addCleanup(voice.TALK.update, dict(voice.TALK))
 
     def _engine(self, answer, killed):
@@ -366,7 +367,7 @@ class NoSilentFailureTests(unittest.TestCase):
     """
 
     def setUp(self):
-        voice.TALK.update(process=None, where="", why="")
+        voice.TALK.update(process=None, where="", why="", spoke=False, tired=False)
         self.addCleanup(voice.TALK.update, process=None, where="", why="")
 
     def _engine(self, answers):
@@ -448,6 +449,58 @@ class NoSilentFailureTests(unittest.TestCase):
                             "un return None sin motivo tras:\n" + "\n".join(ultimas[-4:]))
 
 
+class NoEsperaDosVecesTests(unittest.TestCase):
+    """Una voz colgada se espera una vez, no en cada frase.
+
+    En el PC la respuesta salía escrita y luego venían tres minutos de silencio
+    por frase: 192 segundos para decir «Hola, y adiós».
+    """
+
+    def setUp(self):
+        voice.TALK.update(process=None, where="", why="", spoke=False, tired=False)
+        self.addCleanup(lambda: voice.TALK.update(process=None, where="", why="", spoke=False, tired=False))
+
+    def _motor(self, lineas):
+        vivo = iter(lineas)
+        return SimpleNamespace(stdin=io.StringIO(), kill=lambda: None, poll=lambda: None,
+                               stdout=SimpleNamespace(readline=lambda: con_numero(next(vivo, ""), voice.TALK)))
+
+    def test_on_the_graphics_card_the_first_phrase_waits_a_minute_not_three(self):
+        self.assertLessEqual(voice.PHRASE_COLD_GPU, 60)
+        self.assertLess(voice.PHRASE_WARM, voice.PHRASE_COLD_GPU + 1)
+        voice.TALK.update(process=self._motor([]), where="cuda")
+        with mock.patch.object(voice, "start_speaking", lambda: True):
+            self.assertIsNone(voice.say("hola"))
+        self.assertIn(str(voice.PHRASE_COLD_GPU), voice.TALK["why"])
+
+    def test_after_hanging_once_it_is_not_asked_again_this_session(self):
+        arranques = []
+        voice.TALK.update(process=self._motor([]), where="cuda")
+        with mock.patch.object(voice, "start_speaking", lambda: arranques.append(1) or True):
+            self.assertIsNone(voice.say("uno"))
+            self.assertIsNone(voice.say("dos"))
+            self.assertIsNone(voice.say("tres"))
+        self.assertEqual(arranques, [1], "volvió a esperar al motor colgado en cada frase")
+        self.assertTrue(voice.TALK["why"], "se calló el motivo")
+
+    def test_closing_alpha_gives_the_voice_another_chance(self):
+        voice.TALK.update(tired=True, spoke=True)
+        voice.stop_speaking()
+        self.assertFalse(voice.TALK["tired"] or voice.TALK["spoke"])
+
+    def test_once_it_has_spoken_a_phrase_gets_less_time(self):
+        buena = json.dumps({"ok": True, "wav": "x.wav", "seconds": 1})
+        voice.TALK.update(process=self._motor([buena + "\n"]), where="cuda")
+        relojes = []
+        real = voice.threading.Timer
+        with mock.patch.object(voice, "start_speaking", lambda: True), \
+                mock.patch.object(voice.threading, "Timer", lambda s, f: relojes.append(s) or real(s, f)):
+            voice.say("uno")
+            voice.TALK.update(process=self._motor([buena + "\n"]))
+            voice.say("dos")
+        self.assertEqual(relojes, [voice.PHRASE_COLD_GPU, voice.PHRASE_WARM])
+
+
 class AlAbrirTests(unittest.TestCase):
     """La voz se carga al abrir ALPHA. Quien pide una frase con la carga a medias
     tiene que ESPERARLA, no arrancar otro motor.
@@ -457,8 +510,8 @@ class AlAbrirTests(unittest.TestCase):
     """
 
     def setUp(self):
-        voice.TALK.update(process=None, where="", why="")
-        self.addCleanup(lambda: voice.TALK.update(process=None, where="", why=""))
+        voice.TALK.update(process=None, where="", why="", spoke=False, tired=False)
+        self.addCleanup(lambda: voice.TALK.update(process=None, where="", why="", spoke=False, tired=False))
         self.addCleanup(_settle)
 
     def test_a_phrase_that_arrives_while_loading_waits_instead_of_loading_again(self):

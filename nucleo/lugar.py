@@ -45,6 +45,18 @@ def ajustes() -> dict:
     return got if isinstance(got, dict) else {}
 
 
+# Cómo oye y habla ALPHA. «linea»: con el servicio de voz del navegador; no
+# instala nada ni carga el PC, y lo que se dice pasa por ese servicio. «local»:
+# con los motores de este PC; nada de la voz sale de él, pero pesan y tardan.
+# Vacío: la persona todavía no ha elegido, y la pantalla se lo pregunta.
+MODOS = ("linea", "local")
+
+
+def modo() -> str:
+    dicho = os.environ.get("ALPHA_MODO") or ajustes().get("modo") or ""
+    return dicho if dicho in MODOS else ""
+
+
 def ajusta(**cambios) -> dict:
     now = ajustes()
     now.update(cambios)

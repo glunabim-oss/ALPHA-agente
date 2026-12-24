@@ -9,7 +9,7 @@ Para usarla, descarga el ZIP, extráelo y abre `INICIAR_ALPHA.cmd`. No hay que i
 - **El cerebro** es Claude, por la API de mensajes (`nucleo/agente.py`). La conversación solo crece: nada de lo ya enviado se reescribe, así que cada turno paga de nuevo solo lo nuevo y el resto se lee de caché.
 - **Las manos** son herramientas que corren en tu PC (`nucleo/herramientas.py`): abrir, teclas de medios, ver la pantalla, archivos, memoria, avisos y ejecutar una orden. Lo que no se deshace no se ejecuta sin un clic tuyo.
 - **Internet** es la búsqueda web de la propia API.
-- **El oído y la voz** corren en tu PC (`sentidos/`): faster-whisper y Chatterbox. La respuesta se dice frase a frase mientras el modelo todavía escribe.
+- **El oído y la voz**, a elegir en la pantalla (botón «voz»): **en línea**, con el reconocimiento de voz y la voz del navegador, que no instala nada ni carga el PC; o **en este PC** (`sentidos/`), con faster-whisper y Chatterbox, donde la voz no sale de la máquina. La respuesta se dice frase a frase mientras el modelo todavía escribe.
 - **La pantalla** es una página servida en local (`ui/`), abierta como ventana de aplicación.
 - **Su carácter** es un archivo de texto del usuario; **sus habilidades** son carpetas con un `SKILL.md` (el formato de las Agent Skills); **sus conectores** son servidores MCP declarados en `mcp.json` (`nucleo/personalidad.py`, `habilidades.py`, `conectores.py`).
 - **Reconoce el equipo** (`nucleo/maquina.py`): mira el procesador, la memoria y las tarjetas gráficas, y de ahí decide con qué oído escuchar, si usar la gráfica y si merece la pena la voz natural. `PREPARAR_VOZ.cmd` instala solo lo que ese plan pide.

@@ -102,8 +102,8 @@ function lecturas(){
   const nombre=(estado.modelos.find(m=>m.id===estado.modelo)||{}).nombre||estado.modelo;
   AlphaCara.lecturas([
     {t:'cerebro',v:nombre},
-    {t:'oído',v:(NOMBRE_OIDO[estado.oido.cual]||'—')+donde(estado.oido.donde)},
-    {t:'voz',v:estado.voz.instalada?'natural'+donde(estado.voz.donde):'de Windows'},
+    {t:'oído',v:estado.modo==='linea'?'en línea':(NOMBRE_OIDO[estado.oido.cual]||'—')+donde(estado.oido.donde)},
+    {t:'voz',v:estado.modo==='linea'?'en línea':estado.voz.instalada?'natural'+donde(estado.voz.donde):'de Windows'},
     {t:'internet',v:estado.internet?'sí':'no'},
     ...extras(),
     ...(estado.equipo?[{t:'equipo',v:estado.equipo.texto}]:[]),
@@ -129,7 +129,7 @@ function tiempos(ev){
   if(t.oido)partes.push('entenderte '+seg(t.oido));
   if(t.piensa!=null)partes.push('pensar '+seg(t.piensa));
   if(t.escribe!=null)partes.push('escribir '+seg(t.escribe));
-  if(t.muda)partes.push('voz natural: falló');
+  if(t.muda&&estado.modo==='local')partes.push('voz natural: falló');   // en línea habla la ventana: no es un fallo
   else if(t.voz!=null)partes.push('voz '+seg(t.voz));
   partes.push('total '+seg(t.total));
   if(ev.usd)partes.push(ev.usd.toFixed(3).replace('.',',')+' $');
@@ -139,6 +139,14 @@ function tiempos(ev){
 let avisado='';
 function lentitud(){
   let msg='';
+  if(estado.modo!=='local'){
+    // En línea nada corre en este PC: no hay nada suyo que pueda ir lento o faltar.
+    // Lo único que puede estar roto es un conector.
+    const cae=(estado.conectores||[]).find(c=>c.estado==='fallo');
+    if(cae)msg='El conector «'+cae.nombre+'» no ha arrancado ('+cae.porque+'). El error del programa está en la ventana negra de ALPHA. El resto funciona.';
+    if(msg&&msg!==avisado){avisado=msg;aviso(msg,true)}
+    return;
+  }
   // La voz natural está instalada y no ha hablado: se dice por qué, con sus palabras.
   // Esto se repite cada vez que pasa: es lo que hay que ver para arreglarlo.
   if(estado.voz.instalada&&estado.voz.porque){
@@ -180,10 +188,16 @@ function pintaEstado(){
   }
   lista.value=estado.modelo;
   gasto(estado.gasto.usd);
-  $('pie').textContent='tu voz no sale de este PC · a Claude va el texto, y lo marcado con ↗';
+  $('pie').textContent=(estado.modo==='linea'?'tu voz pasa por el servicio de voz del navegador':'tu voz no sale de este PC')
+    +' · a Claude va el texto, y lo marcado con ↗';
   pideLlave();
+  if(estado.clave&&!estado.modo)pideModo();
   // Lo que impide funcionar se dice al abrir, no al primer intento.
   if(!estado.paquete)aviso('Falta el paquete de Claude. Cierra ALPHA y abre INICIAR_ALPHA.cmd con internet: lo instala solo.',true);
+  else if(estado.modo!=='local'){
+    if(estado.modo==='linea'&&!AlphaOido.dictable)
+      aviso('Este navegador no trae reconocimiento de voz en línea: puedes escribirme, o elegir «en este PC» con el botón «voz».',true);
+  }
   else if(instalando())sigueInstalacion();
   else if(estado.instalando&&estado.instalando.error)aviso(estado.instalando.error+REINTENTA,true);
   else if(!estado.oido.listo)aviso('Para hablarme falta instalar el oído: de momento puedes escribirme. Cierra ALPHA y ejecuta PREPARAR_VOZ.cmd: reconoce este PC e instala lo que le va bien.');
@@ -263,10 +277,45 @@ function pideLlave(motivo=''){
       pintaEstado();
       di((estado.clave_comprobada?'Clave guardada: Claude la acepta.'
           :'Clave guardada, pero no he podido comprobarla: no hay conexión con Claude.')
-        +' Ya puedes '+(estado.oido.listo?'hablarme':'escribirme')+'.','hace');
+        +(estado.modo?' Ya puedes '+(estado.modo==='linea'||estado.oido.listo?'hablarme':'escribirme')+'.':''),'hace');
     }catch(err){fallo(err)}
     finally{boton.disabled=false}
   };
+  $('hablado').append(caja);
+  document.body.classList.add('hablando');
+}
+
+// ───── Cómo oye y habla: en línea o en este PC ─────────────────────
+// Se pregunta la primera vez, y el botón «voz» deja cambiarlo. No se elige por
+// la persona: en línea su voz pasa por un servicio de fuera, y eso lo decide ella.
+function pideModo(){
+  const vieja=$('modos');
+  if(vieja)vieja.remove();
+  const caja=document.createElement('div');
+  caja.className='llave';caja.id='modos';
+  const texto=document.createElement('p');
+  const fuerte=document.createElement('b');
+  fuerte.textContent='¿Cómo quieres que te escuche y te hable?';
+  texto.append(fuerte,' «En línea» usa la voz y el reconocimiento del navegador: no instala nada, no carga el PC '
+    +'y responde al momento; lo que dices pasa por el servicio de voz del navegador (el de Microsoft, en Edge). '
+    +'«En este PC» no saca tu voz de la máquina, pero instala de 1 a 9 GB y usa el procesador o la gráfica: va más lenta y pesada.');
+  caja.append(texto);
+  for(const [modo,nombre] of [['linea','rápida · en línea'],['local','privada · en este PC']]){
+    const b=document.createElement('button');
+    b.type='button';b.textContent=nombre+(estado.modo===modo?' ✓':'');
+    b.onclick=async()=>{
+      if(ocupada||viva){aviso('Espera a que termine lo que estoy haciendo.');return}
+      try{estado=await dame('modo',{modo})}catch(e){fallo(e);return}
+      caja.remove();
+      if(!$('hablado').childElementCount)document.body.classList.remove('hablando');
+      sinDictado=false;avisado='';
+      aviso();
+      pintaEstado();
+      di(modo==='linea'?'Te escucho y te hablo en línea. Ya puedes hablarme.'
+        :'Te escucho y te hablo con este PC.'+(estado.oido.listo?' Ya puedes hablarme.':''),'hace');
+    };
+    caja.append(b);
+  }
   $('hablado').append(caja);
   document.body.classList.add('hablando');
 }
@@ -336,37 +385,70 @@ function traeVoces(){
   if(hay&&hay.length)vocesWin=Array.from(hay);
 }
 if(window.speechSynthesis){traeVoces();speechSynthesis.onvoiceschanged=traeVoces}
+// Cuánto vale una voz para ALPHA. Las «Natural» de Edge suenan como una persona
+// y corren en línea, sin cargar el PC: van primero. Luego, que sea de mujer y de
+// un español neutro. La voz de siempre de Windows (Helena, Sabina) es la robótica.
+const MUJERES=/dalia|paloma|elvira|salome|ximena|catalina|elena|camila|karla|lorena|marta|sabina|helena|laura|monica|paulina/i;
+function vale(v){
+  if(!/^es/i.test(v.lang))return 0;
+  if(vocesRotas.has(v.name))return -1;
+  let n=10;
+  if(/natural/i.test(v.name))n+=100;
+  if(v.localService===false||/online/i.test(v.name))n+=40;
+  if(/^es[-_](MX|US|419|CO)/i.test(v.lang))n+=20;
+  if(MUJERES.test(v.name))n+=8;
+  return n;
+}
+const vocesRotas=new Set();
+let vocesEsperadas=false;
 async function vozDeWindows(){
-  for(let n=0;n<15&&!vocesWin.length;n++){await new Promise(r=>setTimeout(r,100));traeVoces()}
+  // Las voces tardan en aparecer al abrir: se las espera una vez, no en cada frase.
+  if(!vocesWin.length&&!vocesEsperadas){
+    vocesEsperadas=true;
+    for(let n=0;n<15&&!vocesWin.length;n++){await new Promise(r=>setTimeout(r,100));traeVoces()}
+  }
+  const buenas=vocesWin.filter(v=>vale(v)>0).sort((a,b)=>vale(b)-vale(a));
   // En español si la hay; si no, la que haya: peor acento, pero muda no.
-  return vocesWin.find(v=>/^es/i.test(v.lang))||vocesWin[0]||null;
+  return buenas[0]||vocesWin.find(v=>!vocesRotas.has(v.name))||null;
 }
 let sinVocesDicho=false;
 async function vozSistema(texto){
   const voz=await vozDeWindows();
   if(!voz){
-    if(!sinVocesDicho){sinVocesDicho=true;aviso('No hay ninguna voz de Windows instalada, así que no puedo hablar sin la voz natural. Lo que digo está escrito arriba.',true)}
+    if(!sinVocesDicho){sinVocesDicho=true;aviso('Este navegador no tiene ninguna voz instalada, así que no puedo hablar en voz alta. Lo que digo está escrito arriba.',true)}
     return;
   }
   if(callada)return;
-  return new Promise(resuelve=>{
+  const sono=await new Promise(resuelve=>{
     const u=new SpeechSynthesisUtterance(texto.slice(0,3000));
     u.voice=voz;u.lang=voz.lang;
     pon('respondiendo');
     const late=setInterval(()=>AlphaCara.voz(ritmo()),90);
-    const rescate=setTimeout(fin,Math.min(90000,5000+120*texto.length));
-    let hecho=false;
-    function fin(){
+    let hecho=false, empezo=false;
+    function fin(bien){
       if(hecho)return;
       hecho=true;
-      clearTimeout(rescate);clearInterval(late);AlphaCara.voz(0);
-      resuelve();
+      clearTimeout(arranque);clearTimeout(rescate);clearInterval(late);AlphaCara.voz(0);
+      resuelve(bien);
     }
-    u.onend=fin;u.onerror=fin;
+    // Una voz que no ha empezado a sonar en seis segundos no va a sonar: antes
+    // se esperaba hasta minuto y medio por cada frase, con ALPHA parada.
+    const arranque=setTimeout(()=>{if(!empezo){try{speechSynthesis.cancel()}catch(e){}fin(false)}},ARRANCA);
+    const rescate=setTimeout(()=>fin(true),Math.min(60000,4000+110*texto.length));
+    u.onstart=()=>{empezo=true};
+    u.onboundary=()=>{empezo=true};
+    u.onend=()=>fin(true);
+    u.onerror=e=>fin(e&&(e.error==='interrupted'||e.error==='canceled'));
     try{speechSynthesis.resume()}catch(e){}       // a veces se queda en pausa y no suena
     speechSynthesis.speak(u);
   });
+  if(sono||callada)return;
+  // Esa voz no suena en este PC: se aparta y se prueba con la siguiente, una vez por voz.
+  vocesRotas.add(voz.name);
+  if(vocesWin.some(v=>!vocesRotas.has(v.name)))return vozSistema(texto);
+  if(!sinVocesDicho){sinVocesDicho=true;aviso('Ninguna voz de este PC consigue sonar. Lo que digo está escrito arriba.',true)}
 }
+const ARRANCA=window.ALPHA_ARRANCA||6000;
 function calla(){
   callada=true;
   if(window.speechSynthesis)speechSynthesis.cancel();
@@ -452,9 +534,60 @@ async function turno(ruta,cuerpo,audio=false){
 }
 
 // ───── Conversar hablando ─────────────────────
+// En línea se oye con el reconocimiento de voz del navegador: no carga el PC.
+// Si ese servicio no responde y este PC tiene su propio oído, se sigue con él.
+let sinDictado=false;
+const enLinea=()=>estado.modo==='linea'&&AlphaOido.dictable&&!sinDictado;
+const IDIOMA=/^es/i.test(navigator.language||'')?navigator.language:'es-ES';
+async function conversaEnLinea(){
+  viva=true;
+  let callada_desde=performance.now();
+  try{
+    while(viva&&enLinea()){
+      if(ocupada){await new Promise(r=>setTimeout(r,120));callada_desde=performance.now();continue}
+      pon('escuchando');
+      let texto;
+      try{
+        texto=await AlphaOido.dicta(()=>viva&&!ocupada,AlphaCara.voz,
+          medio=>{$('dicho').placeholder=medio||'habla, o escribe'},IDIOMA);
+      }catch(e){
+        $('dicho').placeholder='habla, o escribe';
+        if(e.codigo==='DICTADO'&&estado.oido.listo){
+          // El servicio en línea no va: se sigue con el oído de este PC, sin colgar.
+          sinDictado=true;
+          aviso(e.message+' Te escucho con el oído de este PC.',true);
+          viva=false;
+          return conversa();
+        }
+        fallo(Error(e.message+(e.codigo==='DICTADO'?' Puedes escribirme, o elegir «en este PC» con el botón «voz».':'')));
+        break;
+      }
+      $('dicho').placeholder='habla, o escribe';
+      if(!viva)break;
+      if(!texto){
+        // Dos minutos sin oír nada: cuelga sola, para no dejar el micrófono abierto.
+        if(!ocupada&&performance.now()-callada_desde>=SILENCIOS*20000){di('micrófono cerrado por silencio','hace');break}
+        continue;
+      }
+      di(texto,'pides');
+      await turno('turno',{texto});
+      callada_desde=performance.now();
+    }
+  }catch(e){fallo(e)}
+  viva=false;
+  AlphaOido.suelta_dictado();
+  pon('reposo');
+}
 async function conversa(){
   if(viva||cerrada)return;
   despierta();
+  if(!estado.modo){pideModo();return}
+  if(enLinea())return conversaEnLinea();
+  if(estado.modo==='linea'&&!estado.oido.listo){
+    // Ni el servicio en línea ni un oído en este PC: no hay con qué escuchar.
+    aviso('El reconocimiento de voz en línea no está disponible en esta ventana. Puedes escribirme, o elegir «en este PC» con el botón «voz».',true);
+    return;
+  }
   try{await AlphaOido.abre()}
   catch(e){fallo(e);return}
   viva=true;
@@ -481,6 +614,7 @@ async function conversa(){
 }
 function cuelga(){
   viva=false;
+  AlphaOido.suelta_dictado();
   if(etapa==='respondiendo')calla();
 }
 $('mic').onclick=()=>{viva?cuelga():conversa()};
@@ -509,6 +643,7 @@ $('nueva').onclick=async()=>{
   catch(e){fallo(e)}
 };
 $('clave').onclick=()=>{if(estado)pideLlave('Cambiar la clave de Claude.')};
+$('voz').onclick=()=>{if(estado)pideModo()};
 $('salir').onclick=async()=>{
   if(cerrada)return;
   cuelga();calla();

@@ -87,6 +87,8 @@ class Sentidos:
         return voice.transcribe(audio, dictate=True)
 
     def di(self, texto: str):
+        if lugar.modo() != "local":
+            return None                            # habla la ventana, con la voz en línea
         from sentidos import voice
         hecho = voice.say(texto)
         if not hecho:
@@ -108,6 +110,8 @@ class Sentidos:
 
     def calienta(self) -> None:
         """Cargar la voz y el oído al abrir, para que no lo pague la primera frase."""
+        if lugar.modo() != "local":
+            return                                 # en línea no se carga nada en este PC
         from sentidos import voice
         if maquina.cambio():
             # Otra tarjeta u otro procesador que la ultima vez: lo que se apunto de
@@ -178,6 +182,7 @@ class Alpha:
                "internet": agente.internet, "ocupada": agente.cerrojo.locked(),
                "conectores": conectores.ACTIVOS.estado(),
                "equipo": maquina.estado(),
+               "modo": lugar.modo(),
                "instalando": instala.estado(),
                "habilidades": sorted(habilidades.todas())}
         out.update(self.sentidos.estado())
@@ -306,6 +311,18 @@ class Puerta(BaseHTTPRequestHandler):
             if a.hablador is not None:
                 a.hablador.calla()
             self._responde(_json({"callada": True}))
+        elif ruta == "modo":
+            elegido = str(dato.get("modo") or "")
+            if elegido not in lugar.MODOS:
+                raise Fallo("Ese modo no existe.", "MODO_RARO", 400)
+            lugar.ajusta(modo=elegido)
+            if elegido == "local":
+                # Con los motores de este PC: se instala lo que falte y se cargan.
+                if not instala.automatica(a.sentidos.cierra, a.sentidos.recarga):
+                    a.sentidos.recarga()
+            else:
+                a.sentidos.cierra()                # se sueltan: dejan libre el procesador y la gráfica
+            self._responde(_json(a.estado()))
         elif ruta == "instala":
             # Lo pide la persona con un clic: aquí sí entra la voz natural.
             instala.empieza(bool(dato.get("voz")), a.sentidos.cierra, a.sentidos.recarga)

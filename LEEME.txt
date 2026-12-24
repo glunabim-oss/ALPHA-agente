@@ -17,7 +17,18 @@ PARA EMPEZAR
 4. Pulsa el micrófono, o Ctrl + Alt + Espacio desde cualquier programa, y habla.
    También puedes escribirle.
 
-No hay que abrir nada más. La primera vez, con la ventana ya abierta, ALPHA
+No hay que abrir nada más. La primera vez, la pantalla pregunta cómo quieres
+que te escuche y te hable. Se cambia cuando quieras con el botón "voz", arriba
+a la derecha:
+
+- RÁPIDA, EN LÍNEA. Usa el reconocimiento de voz y la voz del navegador. No
+  instala nada, no carga el PC y responde al momento. Lo que dices pasa por el
+  servicio de voz del navegador (el de Microsoft, en Edge). Si ese servicio no
+  responde y el PC tiene su propio oído instalado, ALPHA sigue con él.
+- PRIVADA, EN ESTE PC. Tu voz no sale de la máquina. A cambio instala de 1 a
+  9 GB y usa el procesador o la gráfica: tarda más en abrir y en contestar.
+
+Lo que sigue es para el modo "en este PC". Con la ventana ya abierta, ALPHA
 mira qué PC es este (procesador, memoria y tarjeta gráfica) e instala sola el
 oído que le va bien: de 1 a 2,5 GB, unos minutos. Se ve en la pantalla por
 dónde va; mientras, puedes escribirle, y cuando acaba ya puedes hablarle sin
@@ -32,7 +43,8 @@ cerrar nada. Junto a la cara sale el equipo que ha reconocido.
 EN QUÉ PC FUNCIONA
 ------------------
 En cualquier Windows 10 u 11 de 64 bits con Edge o Chrome e internet.
-ALPHA reconoce el equipo y se ajusta sola:
+En línea funciona igual en todos. En el modo "en este PC", ALPHA reconoce el
+equipo y se ajusta sola:
 - Sin tarjeta NVIDIA (o con una AMD o Intel, que estos motores no saben usar):
   el oído pequeño con el procesador y la voz de Windows. Funciona entera.
 - NVIDIA de menos de 4 GB: el oído pequeño en la gráfica y la voz de Windows.
@@ -61,7 +73,9 @@ QUÉ SABE HACER
 
 QUÉ SALE DE TU PC
 -----------------
-Tu voz, no: el oído y la voz natural funcionan dentro de tu PC.
+Tu voz, según lo que elijas con el botón "voz": en el modo "en este PC" no
+sale de la máquina; en el modo "en línea" pasa por el servicio de voz del
+navegador, que es quien la convierte en texto y quien pone la voz de ALPHA.
 A Claude (Anthropic) va el texto de lo que dices y lo que ALPHA le enseña para
 contestarte: una captura de pantalla cuando le pides que mire, o un archivo
 cuando le pides que lo lea. Cuando pasa, en la pantalla sale marcado con una

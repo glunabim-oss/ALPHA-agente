@@ -67,6 +67,8 @@ jobs:
           "LOCALAPPDATA=$casa" >> $env:GITHUB_ENV
           "ALPHA_PYTHON_PROPIO=1" >> $env:GITHUB_ENV
           "ALPHA_SIN_PREGUNTAS=1" >> $env:GITHUB_ENV
+          # Aqui se prueba oir con los motores del PC; en linea no se instala nada.
+          "ALPHA_MODO=local" >> $env:GITHUB_ENV
       - name: INICIAR_ALPHA.cmd se trae Python, abre la ventana e instala el oido ella sola
         shell: pwsh
         run: |

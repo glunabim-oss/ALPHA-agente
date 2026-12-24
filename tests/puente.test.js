@@ -33,7 +33,7 @@ class El{
   get firstElementChild(){return this.children[0]}
 }
 
-const ESTADO={clave:true,paquete:true,modelo:'claude-opus-5-6',esfuerzo:'low',internet:true,ocupada:false,
+const ESTADO={clave:true,paquete:true,modo:'local',modelo:'claude-opus-5-6',esfuerzo:'low',internet:true,ocupada:false,
   modelos:[{id:'claude-opus-5-6',nombre:'Opus'},{id:'claude-sonnet-5-6',nombre:'Sonnet'}],
   gasto:{usd:1.5,mes:'2026-12'},tecla:{puesta:true,dicha:'Ctrl + Alt + Espacio',porque:''},
   voz:{instalada:true,viva:true,donde:'cuda',porque:''},oido:{listo:true,porque:'',cual:'medium',donde:'cuda'},
@@ -51,7 +51,7 @@ function flujo(eventos){
 }
 
 // rutas: {ruta: cuerpo => objeto | lista de eventos | Blob | Error}
-async function abre(rutas={},{llave='#llave',estado={}}={}){
+async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   const ids=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([,id])=>[id,new El()]));
   // Lo que la página trae oculto, oculto; y lo que el guion crea con id, encontrable.
   for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
@@ -66,7 +66,7 @@ async function abre(rutas={},{llave='#llave',estado={}}={}){
     setTimeout,clearTimeout,
     setInterval:(fn,ms)=>{relojes.push([fn,ms]);return relojes.length},clearInterval(){},
     AlphaCara:{estado:f=>cara.push(['estado',f]),voz:v=>cara.push(['voz',v]),lecturas:f=>cara.push(['lecturas',f])},
-    AlphaOido:{abre:async()=>{},suelta(){},escucha:async()=>null},
+    AlphaOido:{abre:async()=>{},suelta(){},escucha:async()=>null,dicta:async()=>'',suelta_dictado(){},dictable:false},
     speechSynthesis:{getVoices:()=>[{lang:'es-ES'}],cancel(){},
       speak:u=>{dichoSistema.push(u.text);setTimeout(()=>u.onend(),1)}},
     SpeechSynthesisUtterance:class{constructor(t){this.text=t}},
@@ -91,6 +91,7 @@ async function abre(rutas={},{llave='#llave',estado={}}={}){
   };
   caja.autoFin=true;
   caja.globalThis=caja;caja.window=caja;               // como en un navegador
+  prepara(caja);
   vm.createContext(caja);
   vm.runInContext(ui('puente.js')+'\n;globalThis.__=({ver:()=>({etapa,ocupada,viva,cerrada})})',caja);
   await new Promise(r=>setTimeout(r,20));
@@ -521,7 +522,7 @@ test('Sin voz en español usa la que haya, y sin ninguna lo dice',async()=>{
   vm.runInContext('vocesWin=[]',ninguna.caja);
   await ninguna.escribe('hola');
   assert.deepEqual(ninguna.dichoSistema,[]);
-  assert.match(ninguna.ids.aviso.textContent,/No hay ninguna voz de Windows/);
+  assert.match(ninguna.ids.aviso.textContent,/no tiene ninguna voz instalada/);
   assert.equal(ninguna.ver().etapa,'reposo','se quedó colgada esperando una voz');
 });
 
@@ -566,4 +567,135 @@ test('Sin la llave de la ventana no llama a nada y dice cómo abrirla',async()=>
   const v=await abre({},{llave:''});
   assert.equal(v.llamadas.length,0);
   assert.match(v.ids.aviso.textContent,/INICIAR_ALPHA\.cmd/);
+});
+
+// ───── En línea o en este PC ─────────────────────
+const LINEA={modo:'linea',voz:{instalada:false,viva:false,donde:'',porque:''},oido:{listo:false,porque:'',cual:'',donde:''}};
+const dictable=dicta=>caja=>{Object.assign(caja.AlphaOido,{dictable:true,dicta})};
+
+test('La primera vez pregunta cómo oír y hablar, y lo elegido se guarda',async()=>{
+  const pedidos=[];
+  const v=await abre({modo:c=>{pedidos.push(c.modo);return {...ESTADO,...LINEA}}},{estado:{modo:''}});
+  const caja=v.ids.hablado.children[0];
+  assert.match(caja.textContent,/¿Cómo quieres que te escuche y te hable\?/);
+  // Dice lo que cuesta cada una: en línea la voz sale del PC; en el PC pesa.
+  assert.match(caja.textContent,/pasa por el servicio de voz del navegador/);
+  assert.match(caja.textContent,/instala de 1 a 9 GB/);
+  const botones=caja.children.filter(k=>k.tag==='button');
+  assert.deepEqual(botones.map(b=>b.textContent),['rápida · en línea','privada · en este PC']);
+  await botones[0].onclick();
+  assert.deepEqual(pedidos,['linea']);
+  assert.ok(!v.ids.hablado.children.includes(caja));
+  assert.match(v.lineas().at(-1)[1],/en línea\. Ya puedes hablarme/);
+});
+
+test('Sin haber elegido, el micrófono pregunta en vez de escuchar',async()=>{
+  let abierto=0;
+  const v=await abre({},{estado:{modo:''},prepara:c=>{c.AlphaOido.abre=async()=>{abierto++}}});
+  v.ids.hablado.replaceChildren();
+  v.ids.mic.onclick();
+  await new Promise(r=>setTimeout(r,10));
+  assert.equal(abierto,0);
+  assert.equal(v.ids.hablado.children[0].id,'modos');
+});
+
+test('El botón «voz» deja cambiar de modo, y marca el que está puesto',async()=>{
+  const v=await abre({modo:()=>({...ESTADO,...LINEA})});
+  v.ids.voz.onclick();
+  const botones=v.ids.hablado.children[0].children.filter(k=>k.tag==='button');
+  assert.deepEqual(botones.map(b=>b.textContent),['rápida · en línea','privada · en este PC ✓']);
+});
+
+test('En línea lo que dices llega ya en texto: no se manda audio ni se usa el oído del PC',async()=>{
+  let veces=0, micro=0;
+  const v=await abre({turno:c=>{assert.deepEqual(c,{texto:'¿Qué hora es?'});return [{t:'texto',d:'Las cinco.'},{t:'muda',d:'Las cinco.'},FIN]}},
+    {estado:LINEA,prepara:c=>{
+      c.AlphaOido.abre=async()=>{micro++};
+      dictable(async(sigue,nivel,medias)=>{veces++;if(veces===1){medias('¿Qué hora');return '¿Qué hora es?'}return new Promise(()=>{})})(c);
+    }});
+  v.ids.mic.onclick();
+  await new Promise(r=>setTimeout(r,60));
+  assert.equal(micro,0,'abrió el micrófono para el oído del PC');
+  assert.deepEqual(v.lineas().slice(0,2),[['pides','¿Qué hora es?'],['dice','Las cinco.']]);
+  assert.deepEqual(v.dichoSistema,['Las cinco.']);
+  assert.ok(!v.lineas().some(l=>/voz natural: falló/.test(l[1])),'llamó fallo a hablar en línea');
+  assert.equal(veces,2,'no volvió a escuchar después de contestar');
+  assert.equal(v.ids.aviso.hidden,true);
+});
+
+test('En línea no avisa de que falta instalar nada',async()=>{
+  const v=await abre({},{estado:{...LINEA,equipo:{...SIN_TARJETA,falta:['el oído']}},prepara:dictable(async()=>'')});
+  assert.equal(v.ids.aviso.hidden,true);
+  assert.equal(v.ids.hablado.children.length,0);
+  assert.match(v.ids.pie.textContent,/servicio de voz del navegador/);
+  const filas=v.cara.filter(c=>c[0]==='lecturas').at(-1)[1];
+  assert.equal(filas.filter(f=>f.t==='oído'||f.t==='voz').map(f=>f.v).join(' | '),'en línea | en línea');
+});
+
+test('Si el servicio en línea no responde y este PC tiene oído, sigue con él y lo dice',async()=>{
+  let locales=0;
+  const mal=Object.assign(Error('El reconocimiento de voz en línea no responde: no hay conexión con el servicio.'),{codigo:'DICTADO'});
+  const v=await abre({},{estado:{modo:'linea'},prepara:c=>{
+    dictable(async()=>{throw mal})(c);
+    c.AlphaOido.escucha=()=>{locales++;return new Promise(()=>{})};
+  }});
+  v.ids.mic.onclick();
+  await new Promise(r=>setTimeout(r,40));
+  assert.equal(locales,1,'no pasó al oído de este PC');
+  assert.match(v.ids.aviso.textContent,/no responde.*Te escucho con el oído de este PC/);
+  assert.equal(v.ver().viva,true);
+});
+
+test('Si el servicio en línea no responde y no hay oído en el PC, lo dice y no se queda escuchando',async()=>{
+  const mal=Object.assign(Error('Este navegador no deja usar su reconocimiento de voz.'),{codigo:'DICTADO'});
+  const v=await abre({},{estado:LINEA,prepara:dictable(async()=>{throw mal})});
+  v.ids.mic.onclick();
+  await new Promise(r=>setTimeout(r,40));
+  assert.match(v.ids.aviso.textContent,/no deja usar.*escribirme.*«voz»/);
+  assert.deepEqual(v.ver(),{etapa:'reposo',ocupada:false,viva:false,cerrada:false});
+});
+
+test('En línea sin reconocimiento de voz en la ventana, lo dice al abrir',async()=>{
+  const v=await abre({},{estado:LINEA});
+  assert.match(v.ids.aviso.textContent,/no trae reconocimiento de voz en línea/);
+  v.ids.mic.onclick();
+  await new Promise(r=>setTimeout(r,10));
+  assert.equal(v.ver().viva,false);
+});
+
+const VOCES=[
+  {name:'Microsoft Helena - Spanish (Spain)',lang:'es-ES',localService:true},
+  {name:'Microsoft David - English (United States)',lang:'en-US',localService:true},
+  {name:'Microsoft Alvaro Online (Natural) - Spanish (Spain)',lang:'es-ES',localService:false},
+  {name:'Microsoft Dalia Online (Natural) - Spanish (Mexico)',lang:'es-MX',localService:false}];
+const conVoces=(usadas,habla)=>c=>{
+  c.speechSynthesis={getVoices:()=>VOCES,cancel(){},resume(){},speak:u=>{usadas.push(u.voice.name);habla(u)}};
+};
+
+test('Habla con la voz natural en línea del navegador antes que con la robótica de Windows',async()=>{
+  const usadas=[];
+  const v=await abre({turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},FIN]},
+    {estado:LINEA,prepara:conVoces(usadas,u=>setTimeout(()=>{u.onstart();u.onend()},1))});
+  await v.escribe('hola');
+  assert.deepEqual(usadas,['Microsoft Dalia Online (Natural) - Spanish (Mexico)']);
+});
+
+test('Una voz que no arranca no cuelga el turno: se aparta y habla la siguiente',async()=>{
+  const usadas=[];
+  const v=await abre({turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},FIN]},
+    {estado:LINEA,prepara:c=>{
+      c.ALPHA_ARRANCA=30;
+      // Las «Online» no suenan (sin conexión con su servicio): nunca dan señal.
+      conVoces(usadas,u=>{if(!/Online/.test(u.voice.name))setTimeout(()=>{u.onstart();u.onend()},1)})(c);
+    }});
+  const empieza=Date.now();
+  await v.escribe('hola');
+  assert.deepEqual(usadas,['Microsoft Dalia Online (Natural) - Spanish (Mexico)',
+    'Microsoft Alvaro Online (Natural) - Spanish (Spain)','Microsoft Helena - Spanish (Spain)']);
+  assert.ok(Date.now()-empieza<1500,'esperó demasiado a una voz que no arranca');
+  assert.deepEqual(v.ver(),{etapa:'reposo',ocupada:false,viva:false,cerrada:false});
+  // Y la siguiente frase ya no vuelve a probar las que no suenan.
+  usadas.length=0;
+  await v.escribe('otra');
+  assert.deepEqual(usadas,['Microsoft Helena - Spanish (Spain)']);
 });
