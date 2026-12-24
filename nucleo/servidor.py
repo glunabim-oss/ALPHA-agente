@@ -188,6 +188,7 @@ class Alpha:
                "equipo": maquina.estado(),
                "modo": lugar.modo(),
                "voz_pro": vozpro.estado(),
+               "voz_navegador": str(lugar.ajustes().get("voz_navegador") or ""),
                "instalando": instala.estado(),
                "habilidades": sorted(habilidades.todas())}
         out.update(self.sentidos.estado())
@@ -298,6 +299,10 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "voz":
             audio = a.audio(dato.get("n"))
             self._responde(audio, _tipo(audio))
+        elif ruta == "voz_navegador":
+            # Que voz del navegador prefiere la persona. Vacio: la que ALPHA elija.
+            lugar.ajusta(voz_navegador=str(dato.get("nombre") or "")[:160])
+            self._responde(_json(a.estado()))
         elif ruta == "voz_clave":
             lista = vozpro.guarda_clave(dato.get("clave"))
             self._responde(_json({**a.estado(), **lista}))

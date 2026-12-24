@@ -28,6 +28,12 @@ a la derecha:
 - PRIVADA, EN ESTE PC. Tu voz no sale de la máquina. A cambio instala de 1 a
   9 GB y usa el procesador o la gráfica: tarda más en abrir y en contestar.
 
+LA VOZ GRATIS, A ELEGIR. En el botón "voz" sale la lista de voces en español
+del navegador. Con Microsoft Edge hay varias "naturales": en línea, gratis y
+sin límite, de distintos países. Elige una, pulsa "oír" para escucharla, y
+ALPHA la recuerda. Si solo sale la de Windows (la que suena a robot), es que
+ALPHA no se ha abierto con Edge o no hay internet.
+
 LA VOZ PROFESIONAL (OPCIONAL, DE PAGO). En el mismo botón "voz". Es una voz
 de estudio de ElevenLabs que sustituye a la del navegador o a la del PC, en
 cualquiera de los dos modos. Se pone así:

@@ -784,7 +784,7 @@ test('Sin clave de voz profesional explica qué es, qué cuesta y qué sale del 
   // La caja se vuelve a pintar, ya con las voces: sin volver a pedirlas.
   caja=v.ids.hablado.children.find(k=>k.id==='modos');
   assert.equal(dentro(caja,'input').length,0);
-  const lista=dentro(caja,'select')[0];
+  const lista=dentro(caja,'select').at(-1);
   assert.equal(lista.children.map(o=>o.textContent).join(' | '),'Valeria — mujer · en español | Mateo — hombre · en español');
   assert.equal(lista.value,'v-valeria');
   assert.equal(v.llamo('voz_voces').length,0);
@@ -819,7 +819,7 @@ test('Con la voz puesta: se elige otra, se prueba y se quita',async()=>{
   v.ids.voz.onclick();
   await new Promise(r=>setTimeout(r,10));                 // las voces se piden al abrir la caja
   let caja=v.ids.hablado.children[0];
-  const lista=dentro(caja,'select')[0];
+  const lista=dentro(caja,'select').at(-1);
   assert.equal(lista.children.length,2);
   lista.value='v-mateo';
   await lista.onchange();
@@ -831,7 +831,7 @@ test('Con la voz puesta: se elige otra, se prueba y se quita',async()=>{
   assert.equal(v.ver().etapa,'reposo');
   await boton(caja,'quitar voz profesional').onclick();
   caja=v.ids.hablado.children.find(k=>k.id==='modos');
-  assert.equal(dentro(caja,'select').length,0);
+  assert.equal(dentro(caja,'select').length,1,'tras quitarla sigue la lista de voces profesionales');
   assert.equal(dentro(caja,'input').length,1,'tras quitarla no deja poner otra');
   assert.doesNotMatch(v.ids.pie.textContent,/ElevenLabs/);
 });
@@ -841,7 +841,7 @@ test('Si la voz elegida no se puede cambiar, lo dice y deja la que estaba',async
   const v=await abre({voz_voces:()=>({voces:VOCES_PRO}),voz_elige:()=>{throw mal}},{estado:{voz_pro:CON_PRO}});
   v.ids.voz.onclick();
   await new Promise(r=>setTimeout(r,10));
-  const lista=dentro(v.ids.hablado.children[0],'select')[0];
+  const lista=dentro(v.ids.hablado.children[0],'select').at(-1);
   lista.value='v-mateo';
   await lista.onchange();
   assert.equal(lista.value,'v-valeria');
@@ -873,4 +873,81 @@ test('Si la voz profesional falla lo dice con el motivo, una vez, y habla la otr
   await v.escribe('otra');
   await new Promise(r=>setTimeout(r,10));
   assert.equal(v.ids.aviso.hidden,true,'repitió el mismo aviso en cada turno');
+});
+
+// ───── La voz gratis del navegador, a elegir ─────────────────────
+const conLista=(usadas,voces=VOCES)=>c=>{
+  c.speechSynthesis={getVoices:()=>voces,cancel(){},resume(){},
+    speak:u=>{usadas.push([u.voice.name,u.text]);setTimeout(()=>{u.onstart();u.onend()},1)}};
+};
+
+test('El botón «voz» enseña las voces gratis del navegador, deja oírlas y guarda la elegida',async()=>{
+  const usadas=[], guardadas=[];
+  const v=await abre({voz_navegador:c=>{guardadas.push(c.nombre);return {...ESTADO,...LINEA,voz_navegador:c.nombre}},
+                      turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},FIN]},
+    {estado:LINEA,prepara:c=>{conLista(usadas)(c);dictable(async()=>'')(c)}});
+  v.ids.voz.onclick();
+  const caja=v.ids.hablado.children[0];
+  assert.match(caja.textContent,/Voz del navegador \(gratis\)\. Edge trae 2 voces naturales en español: en línea, gratis y sin límite/);
+  const lista=dentro(caja,'select')[0];
+  // Solo las que hablan español, y las naturales primero.
+  assert.equal(lista.children.map(o=>o.textContent).join(' | '),
+    'Dalia (Natural) · es-MX · natural, en línea | Alvaro (Natural) · es-ES · natural, en línea | Helena · es-ES · de Windows');
+  assert.equal(lista.value,'Microsoft Dalia Online (Natural) - Spanish (Mexico)');
+  lista.value='Microsoft Alvaro Online (Natural) - Spanish (Spain)';
+  await boton(caja,'oír').onclick();
+  assert.equal(usadas.length,1);
+  assert.equal(usadas[0][0],'Microsoft Alvaro Online (Natural) - Spanish (Spain)');
+  assert.match(usadas[0][1],/Así sueno con esta voz/);
+  assert.equal(v.ver().etapa,'reposo');
+  assert.equal(guardadas.length,0,'oírla no es elegirla');
+  await lista.onchange();
+  assert.equal(guardadas.join(),'Microsoft Alvaro Online (Natural) - Spanish (Spain)');
+  assert.equal(v.cara.filter(c=>c[0]==='lecturas').at(-1)[1].find(f=>f.t==='voz').v,'Alvaro (Natural) · es-ES · natural, en línea');
+  // Y desde ahí habla con ella.
+  boton(caja,'cerrar').onclick();
+  usadas.length=0;
+  await v.escribe('hola');
+  assert.equal(usadas.map(u=>u[0]).join(),'Microsoft Alvaro Online (Natural) - Spanish (Spain)');
+});
+
+test('La voz elegida se recuerda al abrir; si este PC no la tiene, habla la que mejor encaja',async()=>{
+  const fila=v=>v.cara.filter(c=>c[0]==='lecturas').at(-1)[1].find(f=>f.t==='voz').v;
+  const suya=await abre({},{estado:{...LINEA,voz_navegador:'Microsoft Helena - Spanish (Spain)'},prepara:c=>{conLista([])(c);dictable(async()=>'')(c)}});
+  assert.equal(fila(suya),'Helena · es-ES · de Windows');
+  const otra=await abre({},{estado:{...LINEA,voz_navegador:'Microsoft Catalina Online (Natural) - Spanish (Chile)'},prepara:c=>{conLista([])(c);dictable(async()=>'')(c)}});
+  assert.equal(fila(otra),'Dalia (Natural) · es-MX · natural, en línea');
+});
+
+test('Sin voces naturales en el navegador lo dice, y dónde están las gratis',async()=>{
+  const v=await abre({},{estado:LINEA,prepara:c=>{conLista([],VOCES.slice(0,2))(c);dictable(async()=>'')(c)}});
+  v.ids.voz.onclick();
+  const caja=v.ids.hablado.children[0];
+  assert.match(caja.textContent,/solo está la voz de Windows, la que suena a robot\. Las naturales gratis vienen con Microsoft Edge/);
+  assert.equal(dentro(caja,'select')[0].children.length,1);
+});
+
+test('Una voz que no suena al oírla se dice, sin dejar la pantalla colgada',async()=>{
+  const v=await abre({},{estado:LINEA,prepara:c=>{
+    c.ALPHA_ARRANCA=20;dictable(async()=>'')(c);
+    c.speechSynthesis={getVoices:()=>VOCES,cancel(){},resume(){},speak(){}};      // nunca da señal
+  }});
+  v.ids.voz.onclick();
+  const caja=v.ids.hablado.children[0];
+  await boton(caja,'oír').onclick();
+  assert.match(v.ids.aviso.textContent,/Esa voz no ha sonado en este PC/);
+  assert.equal(boton(caja,'oír').disabled,false);
+  assert.equal(v.ver().etapa,'reposo');
+});
+
+test('Si el navegador rechaza la voz al ir a hablar, se dice en vez de quedarse colgada',async()=>{
+  const v=await abre({},{estado:LINEA,prepara:c=>{
+    dictable(async()=>'')(c);
+    c.speechSynthesis={getVoices:()=>VOCES,cancel(){},resume(){},speak(){throw new TypeError('no es una voz')}};
+  }});
+  v.ids.voz.onclick();
+  const caja=v.ids.hablado.children[0];
+  await boton(caja,'oír').onclick();
+  assert.match(v.ids.aviso.textContent,/Esa voz no ha sonado en este PC/);
+  assert.equal(boton(caja,'oír').disabled,false,'el botón se quedó apagado');
 });

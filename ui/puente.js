@@ -328,6 +328,7 @@ function pideModo(){
   }
   // La voz profesional se ofrece una vez elegido el modo: la primera pregunta, sola.
   if(estado.modo){
+    vozGratis(caja);
     vozPro(caja);
     const cierra=document.createElement('button');
     cierra.type='button';cierra.textContent='cerrar';
@@ -336,6 +337,48 @@ function pideModo(){
   }
   $('hablado').append(caja);
   document.body.classList.add('hablando');
+}
+// La voz del navegador: gratis. Edge trae voces naturales en línea; aquí se
+// elige cuál y se oye antes. Lo elegido se guarda en este PC.
+const MUESTRA='Hola. Así sueno con esta voz. ¿Te gusta?';
+function vozGratis(caja){
+  const texto=document.createElement('p');
+  const fuerte=document.createElement('b');
+  fuerte.textContent='Voz del navegador (gratis).';
+  const hay=vocesEnEspanol(), naturales=hay.filter(v=>/natural/i.test(v.name)).length;
+  if(!hay.length){
+    texto.append(fuerte,' Este navegador no tiene ninguna voz en español. Las naturales gratis vienen con Microsoft Edge.');
+    caja.append(texto);
+    return;
+  }
+  texto.append(fuerte,naturales
+    ?' Edge trae '+naturales+' voces naturales en español: en línea, gratis y sin límite. Elige la que más te guste y pulsa «oír».'
+    :' Aquí solo está la voz de Windows, la que suena a robot. Las naturales gratis vienen con Microsoft Edge: si ALPHA se abre con Edge y no salen, comprueba que hay internet.');
+  const lista=document.createElement('select');
+  for(const v of hay){
+    const o=document.createElement('option');
+    o.value=v.name;o.textContent=etiqueta(v);
+    lista.append(o);
+  }
+  lista.value=(mejorVoz()||hay[0]).name;
+  lista.onchange=async()=>{
+    try{estado=await dame('voz_navegador',{nombre:lista.value});lecturas()}
+    catch(e){fallo(e)}
+  };
+  const oye=document.createElement('button');
+  oye.type='button';oye.textContent='oír';
+  oye.onclick=async()=>{
+    if(ocupada||viva){aviso('Espera a que termine lo que estoy haciendo.');return}
+    const voz=vocesWin.find(v=>v.name===lista.value);
+    if(!voz)return;
+    oye.disabled=true;
+    callada=false;
+    const sono=await suenaCon(voz,MUESTRA);
+    oye.disabled=false;
+    if(!viva&&!ocupada)pon('reposo');
+    if(!sono)aviso('Esa voz no ha sonado en este PC. Si es de las naturales, necesita internet. Prueba otra.',true);
+  };
+  caja.append(texto,lista,oye);
 }
 // La voz profesional: de pago y opcional. Sin clave, dónde pegarla; con clave,
 // qué voz, oírla y quitarla. La clave no vuelve del servidor ni se queda escrita.
@@ -481,13 +524,23 @@ function traeVoces(){
 if(window.speechSynthesis){traeVoces();speechSynthesis.onvoiceschanged=()=>{traeVoces();if(estado)lecturas()}}
 // Con qué voz habla la ventana, dicho para que se entienda: su nombre, su idioma,
 // y si es de las naturales en línea o la de Windows de siempre.
-function vozDicha(){
-  const buenas=vocesWin.filter(v=>vale(v)>0).sort((a,b)=>vale(b)-vale(a));
-  const v=buenas[0]||vocesWin.find(x=>!vocesRotas.has(x.name));
-  if(!v||!v.name)return '';
-  const nombre=v.name.replace(/^(Microsoft|Google)\s+/i,'').replace(/\s+-\s+.*$/,'').replace(/\s*Online\s*/i,' ').replace(/\s+/g,' ').trim();
-  const clase=/natural/i.test(v.name)?'natural, en línea':v.localService===false?'en línea':'de Windows';
+function etiqueta(v){
+  const nombre=String(v.name||'voz sin nombre').replace(/^(Microsoft|Google)\s+/i,'').replace(/\s+-\s+.*$/,'').replace(/\s*Online\s*/i,' ').replace(/\s+/g,' ').trim();
+  const clase=/natural/i.test(v.name||'')?'natural, en línea':v.localService===false?'en línea':'de Windows';
   return nombre+' · '+v.lang+' · '+clase;
+}
+// Las voces en español de este navegador, la que mejor encaja primero.
+const vocesEnEspanol=()=>vocesWin.filter(v=>vale(v)>0).sort((a,b)=>vale(b)-vale(a));
+// Con cuál se habla: la que la persona eligió, si este PC la tiene y suena; si
+// no, la que mejor encaja; y si no hay ninguna en español, la que haya.
+function mejorVoz(){
+  const pedida=estado&&estado.voz_navegador;
+  const suya=pedida?vocesWin.find(v=>v.name===pedida&&!vocesRotas.has(v.name)):null;
+  return suya||vocesEnEspanol()[0]||vocesWin.find(v=>!vocesRotas.has(v.name))||null;
+}
+function vozDicha(){
+  const v=mejorVoz();
+  return v&&v.name?etiqueta(v):'';
 }
 // Cuánto vale una voz para ALPHA. Las «Natural» de Edge suenan como una persona
 // y corren en línea, sin cargar el PC: van primero. Luego, que sea de mujer y de
@@ -511,9 +564,8 @@ async function vozDeWindows(){
     vocesEsperadas=true;
     for(let n=0;n<15&&!vocesWin.length;n++){await new Promise(r=>setTimeout(r,100));traeVoces()}
   }
-  const buenas=vocesWin.filter(v=>vale(v)>0).sort((a,b)=>vale(b)-vale(a));
   // En español si la hay; si no, la que haya: peor acento, pero muda no.
-  return buenas[0]||vocesWin.find(v=>!vocesRotas.has(v.name))||null;
+  return mejorVoz();
 }
 let sinVocesDicho=false;
 async function vozSistema(texto){
@@ -523,9 +575,20 @@ async function vozSistema(texto){
     return;
   }
   if(callada)return;
-  const sono=await new Promise(resuelve=>{
-    const u=new SpeechSynthesisUtterance(texto.slice(0,3000));
-    u.voice=voz;u.lang=voz.lang;
+  const sono=await suenaCon(voz,texto);
+  if(sono||callada)return;
+  // Esa voz no suena en este PC: se aparta y se prueba con la siguiente, una vez por voz.
+  vocesRotas.add(voz.name);
+  if(vocesWin.some(v=>!vocesRotas.has(v.name)))return vozSistema(texto);
+  if(!sinVocesDicho){sinVocesDicho=true;aviso('Ninguna voz de este PC consigue sonar. Lo que digo está escrito arriba.',true)}
+}
+// Dice un texto con una voz concreta del navegador. Resuelve con si sonó.
+function suenaCon(voz,texto){
+  return new Promise(resuelve=>{
+    let u;
+    // Si el navegador no acepta esa voz, no ha sonado: se dice, no se cuelga.
+    try{u=new SpeechSynthesisUtterance(texto.slice(0,3000));u.voice=voz;u.lang=voz.lang}
+    catch(e){resuelve(false);return}
     pon('respondiendo');
     const late=setInterval(()=>AlphaCara.voz(ritmo()),90);
     let hecho=false, empezo=false;
@@ -544,13 +607,8 @@ async function vozSistema(texto){
     u.onend=()=>fin(true);
     u.onerror=e=>fin(e&&(e.error==='interrupted'||e.error==='canceled'));
     try{speechSynthesis.resume()}catch(e){}       // a veces se queda en pausa y no suena
-    speechSynthesis.speak(u);
+    try{speechSynthesis.speak(u)}catch(e){fin(false)}
   });
-  if(sono||callada)return;
-  // Esa voz no suena en este PC: se aparta y se prueba con la siguiente, una vez por voz.
-  vocesRotas.add(voz.name);
-  if(vocesWin.some(v=>!vocesRotas.has(v.name)))return vozSistema(texto);
-  if(!sinVocesDicho){sinVocesDicho=true;aviso('Ninguna voz de este PC consigue sonar. Lo que digo está escrito arriba.',true)}
 }
 const ARRANCA=window.ALPHA_ARRANCA||6000;
 function calla(){

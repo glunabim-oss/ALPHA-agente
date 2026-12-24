@@ -83,6 +83,16 @@ class RutaTests(CasoServidor):
             self.pide("/api/modo", {"modo": "local"})
         self.assertEqual(cargas, [1])
 
+    def test_the_browser_voice_the_person_chose_is_remembered(self):
+        self.abre()
+        self.assertEqual(json.loads(self.pide("/api/estado")[2])["voz_navegador"], "")
+        nombre = "Microsoft Catalina Online (Natural) - Spanish (Chile)"
+        dicho = json.loads(self.pide("/api/voz_navegador", {"nombre": nombre})[2])
+        self.assertEqual(dicho["voz_navegador"], nombre)
+        self.assertEqual(lugar.ajustes()["voz_navegador"], nombre)
+        self.pide("/api/voz_navegador", {"nombre": ""})          # vacío: vuelve a elegir ALPHA
+        self.assertEqual(json.loads(self.pide("/api/estado")[2])["voz_navegador"], "")
+
     def test_a_mode_that_does_not_exist_is_refused(self):
         self.abre()
         codigo, _, crudo = self.pide("/api/modo", {"modo": "nube"})
