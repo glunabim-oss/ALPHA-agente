@@ -703,6 +703,31 @@ test('Habla con la voz natural en línea del navegador antes que con la robótic
   assert.deepEqual(usadas,['Microsoft Dalia Online (Natural) - Spanish (Mexico)']);
 });
 
+test('Junto a la cara pone con qué voz habla: cuál, en qué idioma y de qué clase',async()=>{
+  const fila=v=>v.cara.filter(c=>c[0]==='lecturas').at(-1)[1].find(f=>f.t==='voz').v;
+  const natural=await abre({},{estado:LINEA,prepara:c=>{conVoces([],()=>{})(c);dictable(async()=>'')(c)}});
+  assert.equal(fila(natural),'Dalia (Natural) · es-MX · natural, en línea');
+  // Un PC sin las naturales: se ve que es la de Windows, la que suena a robot.
+  const robot=await abre({},{estado:LINEA,prepara:c=>{
+    dictable(async()=>'')(c);
+    c.speechSynthesis={getVoices:()=>VOCES.slice(0,2),cancel(){},speak(){}};
+  }});
+  assert.equal(fila(robot),'Helena · es-ES · de Windows');
+});
+
+test('Si las voces llegan después de abrir, la fila se pone al día',async()=>{
+  let hay=[];
+  const v=await abre({},{estado:LINEA,prepara:c=>{
+    dictable(async()=>'')(c);
+    c.speechSynthesis={getVoices:()=>hay,cancel(){},speak(){}};
+  }});
+  const fila=()=>v.cara.filter(c=>c[0]==='lecturas').at(-1)[1].find(f=>f.t==='voz').v;
+  assert.equal(fila(),'en línea');
+  hay=VOCES;
+  v.caja.speechSynthesis.onvoiceschanged();
+  assert.equal(fila(),'Dalia (Natural) · es-MX · natural, en línea');
+});
+
 test('Una voz que no arranca no cuelga el turno: se aparta y habla la siguiente',async()=>{
   const usadas=[];
   const v=await abre({turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},FIN]},

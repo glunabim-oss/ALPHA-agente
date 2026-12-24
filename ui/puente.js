@@ -103,7 +103,7 @@ function lecturas(){
   AlphaCara.lecturas([
     {t:'cerebro',v:nombre},
     {t:'oído',v:estado.modo==='linea'?'en línea':(NOMBRE_OIDO[estado.oido.cual]||'—')+donde(estado.oido.donde)},
-    {t:'voz',v:estado.modo==='linea'?'en línea':estado.voz.instalada?'natural'+donde(estado.voz.donde):'de Windows'},
+    {t:'voz',v:estado.modo==='linea'?(vozDicha()||'en línea'):estado.voz.instalada?'natural'+donde(estado.voz.donde):'de Windows'},
     {t:'internet',v:estado.internet?'sí':'no'},
     ...extras(),
     ...(estado.equipo?[{t:'equipo',v:estado.equipo.texto}]:[]),
@@ -386,7 +386,18 @@ function traeVoces(){
   const hay=speechSynthesis.getVoices();
   if(hay&&hay.length)vocesWin=Array.from(hay);
 }
-if(window.speechSynthesis){traeVoces();speechSynthesis.onvoiceschanged=traeVoces}
+// Las voces llegan un poco después de abrir: cuando llegan, se enseña cuál se usa.
+if(window.speechSynthesis){traeVoces();speechSynthesis.onvoiceschanged=()=>{traeVoces();if(estado)lecturas()}}
+// Con qué voz habla la ventana, dicho para que se entienda: su nombre, su idioma,
+// y si es de las naturales en línea o la de Windows de siempre.
+function vozDicha(){
+  const buenas=vocesWin.filter(v=>vale(v)>0).sort((a,b)=>vale(b)-vale(a));
+  const v=buenas[0]||vocesWin.find(x=>!vocesRotas.has(x.name));
+  if(!v||!v.name)return '';
+  const nombre=v.name.replace(/^(Microsoft|Google)\s+/i,'').replace(/\s+-\s+.*$/,'').replace(/\s*Online\s*/i,' ').replace(/\s+/g,' ').trim();
+  const clase=/natural/i.test(v.name)?'natural, en línea':v.localService===false?'en línea':'de Windows';
+  return nombre+' · '+v.lang+' · '+clase;
+}
 // Cuánto vale una voz para ALPHA. Las «Natural» de Edge suenan como una persona
 // y corren en línea, sin cargar el PC: van primero. Luego, que sea de mujer y de
 // un español neutro. La voz de siempre de Windows (Helena, Sabina) es la robótica.
