@@ -7,7 +7,6 @@
 param([Parameter(Mandatory = $true)][string]$Destino)
 
 $ErrorActionPreference = 'Stop'
-$ProgressPreference = 'SilentlyContinue'      # la barra de progreso hace la descarga diez veces mas lenta
 $Version = '3.12.10'
 $Huella = '0EB85C2DFCCCCF1B17352DE4C397F69194035B7D37149EACC16F1147D93DE3B8'
 $Origen = "https://www.nuget.org/api/v2/package/python/$Version"
@@ -21,9 +20,15 @@ $Obra = Join-Path $Padre ('python-obra-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $Obra | Out-Null
 try {
     $Zip = Join-Path $Obra 'python.zip'
-    Invoke-WebRequest -Uri $Origen -OutFile $Zip -UseBasicParsing
+    # Descarga y huella con .NET, no con las ordenes de PowerShell: en algunos PC
+    # (y siempre que lo lanza un PowerShell 7) Get-FileHash no se encuentra.
+    $Red = New-Object System.Net.WebClient
+    try { $Red.DownloadFile($Origen, $Zip) } finally { $Red.Dispose() }
     # Se comprueba que es exactamente el archivo esperado antes de ejecutar nada suyo.
-    $Sale = (Get-FileHash -Algorithm SHA256 -Path $Zip).Hash
+    $Cuenta = [System.Security.Cryptography.SHA256]::Create()
+    $Lee = [System.IO.File]::OpenRead($Zip)
+    try { $Sale = [System.BitConverter]::ToString($Cuenta.ComputeHash($Lee)).Replace('-', '') }
+    finally { $Lee.Dispose(); $Cuenta.Dispose() }
     if ($Sale -ne $Huella) { throw "La descarga de Python no es la esperada (huella $Sale)." }
 
     $Nuevo = Join-Path $Obra 'python'
