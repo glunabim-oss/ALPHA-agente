@@ -1528,6 +1528,9 @@ const MANOS={
   rutinaQuita:async n=>{try{AlphaTablero.pinta(await dame('rutina_quita',{n}))}catch(e){fallo(e)}},
   // Las tareas: añadir una, marcarla hecha o borrarla con un clic. Se guardan en este PC; no pasa por Claude.
   tarea:async cuerpo=>{try{const d=await dame('tarea',cuerpo);AlphaTablero.pinta(d);AlphaEscenas.pinta(d)}catch(e){fallo(e)}},
+  // Los contactos: añadir a alguien, cambiar sus datos o borrarlo. Se guardan en este PC; no pasa por Claude.
+  // Lo que falle se devuelve, para que la ficha lo diga junto al dato que no vale.
+  contacto:cuerpo=>dame('contacto',cuerpo),
   // Un clic en una cita de la agenda: se abre en el programa de calendario de este PC, para guardarla allí.
   cita:async n=>{try{await dame('agenda_abre',{n});di('cita n.º '+n+' · abierta en tu calendario','hace')}catch(e){fallo(e)}},
   // Lo que pide el panel de un tema: el mes de la agenda o el buzón. Va del PC a la ventana, no al modelo.

@@ -612,6 +612,10 @@ def _criterios(de="", para="", asunto="", texto="", desde="", hasta="", no_leido
         valor = " ".join(str(valor or "").replace("\x00", " ").split())[:120]
         if not valor:
             continue
+        if clave in ("FROM", "TO") and "@" not in valor:
+            # El nombre entero de un contacto se busca por su direccion: salen sus correos aunque firme de otra manera.
+            from . import contactos
+            valor = contactos.de_quien(valor) or valor
         if valor.isascii():
             simples += [clave, _cita(valor)]
         else:
@@ -1131,13 +1135,48 @@ def guarda_adjunto(numero, adjunto="", carpeta="", al_tocar=None) -> str:
 
 # ───── Escribir ───────────────────────────────────────────────────────────
 
+def _trozos(texto: str) -> list[str]:
+    """Un campo de destinatarios, partido por las comas que los separan: no por las que van entre
+    comillas o entre picos, que son parte de un nombre."""
+    out, actual, comillas, picos = [], [], False, 0
+    for letra in texto:
+        if letra == '"':
+            comillas = not comillas
+        elif letra == "<" and not comillas:
+            picos += 1
+        elif letra == ">" and not comillas and picos:
+            picos -= 1
+        if letra == "," and not comillas and not picos:
+            out.append("".join(actual))
+            actual = []
+        else:
+            actual.append(letra)
+    out.append("".join(actual))
+    return [t.strip() for t in out if t.strip()]
+
+
+def _con_contactos(texto: str, que: str) -> str:
+    """Donde va un nombre sin direccion («Luis Ortega»), la de ese contacto. La direccion sale de este
+    PC: quien escribe el correo dice el nombre y no le hace falta saberla. Se ve entera al pedir permiso."""
+    from . import contactos                        # aqui y no arriba: contactos necesita a este modulo
+    trozos = []
+    for trozo in _trozos(texto):
+        if "@" in trozo:
+            trozos.append(trozo)
+        else:
+            trozos.append(email.utils.formataddr(contactos.direccion(trozo, que)))
+    return ", ".join(trozos)
+
+
 def _direcciones(dicho, que: str) -> list[Address]:
-    """Las direcciones de un campo: una o varias, con nombre o sin el. La que no vale, se dice."""
+    """Las direcciones de un campo: una o varias, con nombre o sin el. Un nombre solo es el de un
+    contacto, y se pone su direccion. La que no vale, se dice."""
     if isinstance(dicho, (list, tuple)):
         dicho = ", ".join(str(d) for d in dicho)
     texto = " ".join(str(dicho or "").replace(";", ",").split())
     if not texto:
         return []
+    texto = _con_contactos(texto, que)
     out, vistas = [], set()
     for nombre, direccion in email.utils.getaddresses([texto]):
         direccion = direccion.strip()

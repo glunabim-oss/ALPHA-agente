@@ -2,19 +2,20 @@
 
 La ventana tiene una escena por tema: la agenda con su calendario, el correo, los archivos, el PC.
 Casi todo lo que pintan llega con el tablero. Aqui esta lo que se pide aparte, al abrir un panel:
-el mes de la agenda, dia a dia (con las tareas que vencen en el), y el buzon. Sale del disco de este PC y de su servidor de correo y
-va a la ventana: nada de esto pasa por el modelo ni se guarda.
+el mes de la agenda, dia a dia (con las tareas que vencen en el), el buzon y los contactos. Sale
+del disco de este PC y de su servidor de correo y va a la ventana: nada de esto pasa por el modelo
+ni se guarda.
 """
 from __future__ import annotations
 
-from . import agenda, correo, tareas
+from . import agenda, contactos, correo, tareas
 from .errores import Fallo
 
 ABIERTO = "[La persona ha abierto en la ventana el correo"
 
 
 def datos(dato: dict) -> dict:
-    """Lo que pide un panel. `cual` dice cual: «agenda» (con `anio` y `mes`) o «correo»."""
+    """Lo que pide un panel. `cual` dice cual: «agenda» (con `anio` y `mes`), «correo» o «contactos»."""
     cual = str(dato.get("cual") or "")
     if cual == "agenda":
         # Con las citas del mes van las tareas que vencen en el: el calendario ensena las dos cosas.
@@ -29,7 +30,11 @@ def datos(dato: dict) -> dict:
             correo.lee(dato.get("abre"), str(dato.get("carpeta") or ""))
         elif dato.get("refresca") or correo.visto()["lista"] is None:
             correo.mira()
-        return {"cuenta": cuenta, **correo.visto()}
+        visto = correo.visto()
+        # Con el correo abierto va quien lo escribe y si ya es un contacto: la ventana ofrece guardarlo.
+        return {"cuenta": cuenta, **visto, "remitente": contactos.remitente(visto.get("abierto"))}
+    if cual == "contactos":
+        return contactos.panel()
     raise Fallo("Ese panel no tiene datos aparte.", "ESCENA", 400)
 
 

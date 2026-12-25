@@ -13,7 +13,8 @@ import base64
 from dataclasses import dataclass
 from typing import Callable
 
-from . import (agenda, archivos, avisos, correo, diario, encargos, habilidades, memoria, pc, personalidad, rutinas,
+from . import (agenda, archivos, avisos, contactos, correo, diario, encargos, habilidades, memoria, pc, personalidad,
+               rutinas,
                tablero, tareas, tiempo)
 
 
@@ -583,6 +584,61 @@ CATALOGO = (
         lambda a: "borrar tarea · " + (_corta(a.get("busca"), 40) if a.get("numero") in (None, "")
                                        else "n.º " + str(a.get("numero"))),
         (), recela=lambda a: True),
+    Herramienta(
+        "contactos",
+        "Mira los contactos de la persona: la gente con la que trabaja, con su correo, su teléfono, "
+        "su empresa y una nota de quién es. Úsala cuando pregunte por alguien («¿cuál es el "
+        "teléfono de Luis?», «¿quién es el de Hidrotec?»). Con `busca`, solo los que encajan. Para "
+        "escribir a alguien que está en los contactos no hace falta mirarlo antes: en `para` o `cc` "
+        "de enviar_correo y guardar_borrador, y en `para` de enviar_cita, pon su nombre tal cual "
+        "y su dirección la pone ALPHA; si no está o hay varios con ese nombre, te lo dirá. "
+        "Devuelve el n.º de cada uno.",
+        {"busca": {**TEXTO, "description": "Opcional. Un nombre, una empresa o unas palabras."}},
+        lambda a: contactos.mira(a.get("busca")),
+        lambda a: "contactos" + (" · " + _corta(a.get("busca"), 30) if a.get("busca") else ""), sale=True),
+    Herramienta(
+        "apuntar_contacto",
+        "Guarda a una persona en los contactos: su nombre y, si se saben, su correo, su teléfono, "
+        "su empresa y una nota de quién es («apunta a Luis Ortega, de Hidrotec, "
+        "luis@hidrotec.es»). Solo con datos que te haya dado ella o que salgan de sus correos: no "
+        "inventes una dirección ni un teléfono. Si ya hay alguien con ese nombre o esa dirección, "
+        "te lo dirá.",
+        {"nombre": {**TEXTO, "description": "Nombre y apellidos, como ella lo llama."},
+         "correo": {**TEXTO, "description": "Opcional. Su dirección de correo."},
+         "telefono": {**TEXTO, "description": "Opcional. Su teléfono."},
+         "empresa": {**TEXTO, "description": "Opcional. Su empresa."},
+         "nota": {**TEXTO, "description": "Opcional. Quién es, en pocas palabras: «instalador de la nave»."}},
+        lambda a: contactos.pon(a.get("nombre"), a.get("correo"), a.get("empresa"), a.get("telefono"), a.get("nota")),
+        lambda a: "apuntar contacto · " + _corta(a.get("nombre"), 40)
+        + (" · " + _corta(a.get("correo"), 60) if a.get("correo") else ""),
+        ("nombre",), recela=lambda a: True),
+    Herramienta(
+        "cambiar_contacto",
+        "Cambia los datos de un contacto: su nombre, su correo, su teléfono, su empresa o la nota. "
+        "Di cuál por su `numero` o, si no lo sabes, por su nombre en `busca`. Lo que no digas se "
+        "queda como estaba; un texto vacío borra ese dato.",
+        {"numero": {"type": "integer", "description": "El n.º del contacto, si lo sabes."},
+         "busca": {**TEXTO, "description": "Si no sabes el número: su nombre."},
+         "nombre": {**TEXTO, "description": "El nombre nuevo, si cambia."},
+         "correo": {**TEXTO, "description": "La dirección nueva; vacío la quita."},
+         "telefono": {**TEXTO, "description": "El teléfono nuevo; vacío lo quita."},
+         "empresa": {**TEXTO, "description": "La empresa nueva; vacío la quita."},
+         "nota": {**TEXTO, "description": "La nota nueva; vacío la quita."}},
+        lambda a: contactos.cambia(a.get("numero"), a.get("busca"), a.get("nombre"), a.get("correo"), a.get("empresa"),
+                                   a.get("telefono"), a.get("nota")),
+        lambda a: "cambiar contacto · " + (_corta(a.get("busca"), 40) if a.get("numero") in (None, "")
+                                           else "n.º " + str(a.get("numero")))
+        + (" · " + _corta(a.get("correo"), 60) if a.get("correo") else ""),
+        (), recela=lambda a: True),
+    Herramienta(
+        "borrar_contacto",
+        "Borra a una persona de los contactos, por su `numero` o por su nombre en `busca`.",
+        {"numero": {"type": "integer", "description": "El n.º del contacto, si lo sabes."},
+         "busca": {**TEXTO, "description": "Si no sabes el número: su nombre."}},
+        lambda a: contactos.quita(a.get("numero"), a.get("busca")),
+        lambda a: "borrar contacto · " + (_corta(a.get("busca"), 40) if a.get("numero") in (None, "")
+                                          else "n.º " + str(a.get("numero"))),
+        (), recela=lambda a: True),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.
@@ -599,6 +655,7 @@ TEMAS = {
                "avisar", "avisos_puestos", "quitar_aviso", "rutina", "rutinas", "vigilar_carpeta",
                "tiempo_que_hace", "tareas", "apuntar_tarea", "cambiar_tarea", "borrar_tarea"),
     "correo": ("correo", "leer_correo", "guardar_adjunto", "enviar_correo", "guardar_borrador"),
+    "contactos": ("contactos", "apuntar_contacto", "cambiar_contacto", "borrar_contacto"),
     "archivos": ("buscar_archivos", "leer_archivo", "escribir_archivo", "mirar_archivo", "encargar", "encargos"),
     "pc": ("abrir", "equipo", "ver_pantalla", "ejecutar"),
 }

@@ -187,6 +187,55 @@
       </div>
     </section>
 
+    <section class="tema" id="tContactos" aria-label="Contactos">
+      <div class="cabeza">
+        <h2>Contactos</h2>
+        <span class="nota">A quien esté aquí le escribo por su nombre: «mándale esto a Luis».</span>
+        <button type="button" class="vuelve" data-escena="ella">Volver con ALPHA</button>
+      </div>
+      <div class="cuerpo c-contactos">
+        <section class="panel gente">
+          <h3>Personas <i id="genteCuenta"></i></h3>
+          <div class="busca">
+            <input type="search" id="genteBusca" maxlength="80" autocomplete="off" placeholder="Buscar por nombre o empresa…" aria-label="Buscar un contacto">
+            <button type="button" id="personaNueva" title="Añadir a alguien a tus contactos">Nueva</button>
+          </div>
+          <ul id="gente"></ul>
+        </section>
+        <form class="panel persona" id="persona" aria-label="Ficha del contacto">
+          <div class="quien-es">
+            <span class="sigla" id="personaSigla" aria-hidden="true"></span>
+            <div><h4 id="personaNombre"></h4><p id="personaDe"></p></div>
+          </div>
+          <div class="campos">
+          <label>Nombre<input type="text" id="pNombre" maxlength="80" autocomplete="off"></label>
+          <label>Correo<input type="text" id="pCorreo" maxlength="254" autocomplete="off" inputmode="email" spellcheck="false"></label>
+          <label>Teléfono<input type="text" id="pTelefono" maxlength="40" autocomplete="off" inputmode="tel"></label>
+          <label>Empresa<input type="text" id="pEmpresa" maxlength="60" autocomplete="off"></label>
+          <label>Quién es<input type="text" id="pNota" maxlength="200" autocomplete="off" placeholder="El instalador de la nave, la arquitecta…"></label>
+          <p class="callado cae" id="personaDice" role="alert" hidden></p>
+          <div class="suyos" id="personaSuyos" hidden>
+            <h5>Lo último que te ha escrito</h5>
+            <ul id="personaUltimos"></ul>
+          </div>
+          </div>
+          <div class="hacer">
+            <button type="submit" class="lleno" id="personaGuarda">Añadir</button>
+            <button type="button" id="personaEscribe" hidden>Escribirle</button>
+            <button type="button" id="personaCorreos" hidden>Sus correos</button>
+            <button type="button" id="personaCita" hidden>Nueva cita</button>
+            <button type="button" class="borra" id="personaBorra" hidden>Borrar</button>
+          </div>
+        </form>
+        <div class="lateral">
+          <section class="panel" aria-label="Te han escrito y no están en tus contactos">
+            <h3>Te han escrito <i>y no están aquí</i></h3>
+            <ul class="propuestas" id="sugeridos"></ul>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <section class="tema" id="tArchivos" aria-label="Archivos">
       <div class="cabeza">
         <h2>Archivos</h2>
@@ -276,6 +325,7 @@
     <button type="button" data-escena="ella" aria-pressed="true">ALPHA</button>
     <button type="button" data-escena="agenda" aria-pressed="false">Agenda <b id="cAgenda" hidden></b></button>
     <button type="button" data-escena="correo" aria-pressed="false">Correo <b id="cCorreo" hidden></b></button>
+    <button type="button" data-escena="contactos" aria-pressed="false">Contactos</button>
     <button type="button" data-escena="archivos" aria-pressed="false">Archivos <b id="cArchivos" hidden></b></button>
     <button type="button" data-escena="pc" aria-pressed="false">Tu PC</button>
     <button type="button" data-escena="charla" aria-pressed="false">Conversación</button>

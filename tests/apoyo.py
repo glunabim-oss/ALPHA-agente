@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from nucleo import correo, encargos, fluida, lugar, rutinas, tiempo
+from nucleo import contactos, correo, encargos, fluida, lugar, rutinas, tiempo
 
 
 def _http():
@@ -34,6 +34,7 @@ def casa_de_prueba(caso):
                           ("DIARIO", raiz / "diario.jsonl"), ("RUTINAS", raiz / "rutinas.json"),
                           ("CORREO", raiz / "correo.json"), ("AGENDA", raiz / "agenda.json"),
                           ("TAREAS", raiz / "tareas.json"),
+                          ("CONTACTOS", raiz / "contactos.json"),
                           ("PERSONALIDAD", raiz / "personalidad.txt"), ("HABILIDADES", raiz / "habilidades"),
                           ("MCP", raiz / "mcp.json"),
                           ("CAPTURAS", raiz / "capturas"), ("VENTANA", raiz / "ventana"),
@@ -51,6 +52,11 @@ def casa_de_prueba(caso):
     # Las rutinas y vigilancias: lo cargado y lo que esperaba de otra prueba no vale aqui.
     for nombre, valor in (("_CACHE", [None, None]), ("_ESPERA", {}), ("_MIRADA", [0.0])):
         parche = mock.patch.object(rutinas, nombre, valor)
+        parche.start()
+        caso.addCleanup(parche.stop)
+    # Lo ultimo mirado del correo y el ultimo contacto tocado viven en memoria: los de otra prueba no valen aqui.
+    for modulo, nombre, valor in ((correo, "_VISTO", {}), (contactos, "_ULTIMO", {"n": None})):
+        parche = mock.patch.object(modulo, nombre, valor)
         parche.start()
         caso.addCleanup(parche.stop)
     # El tiempo: lo que se tenga leido es de otra prueba, y ninguna sale a internet por descuido.

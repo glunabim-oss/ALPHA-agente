@@ -505,6 +505,18 @@ test('Desde la tarjeta se añade, se marca y se borra una tarea, y se enteran lo
   assert.match(v.ids.aviso.textContent,/No hay ninguna tarea/);
 });
 
+test('La mano de los contactos llama a su ruta y devuelve lo que diga: el panel, o el fallo para decirlo en la ficha',async()=>{
+  const pedidos=[];
+  const queda={contactos:[{n:1,nombre:'Luis Ortega',correo:'luis@hidrotec.test',empresa:'',telefono:'',nota:''}],total:1,sugeridos:[],ultimo:1};
+  const v=await abre({contacto:c=>{pedidos.push(c);if(c.pon&&c.pon.correo==='no es')throw Object.assign(new Error('«no es» no es una dirección de correo.'),{codigo:'CONTACTO_CORREO'});
+                                   return queda}});
+  assert.deepEqual(await v.manos().contacto({pon:{nombre:'Luis Ortega',correo:'luis@hidrotec.test'}}),queda);
+  await assert.rejects(v.manos().contacto({pon:{nombre:'Ana',correo:'no es'}}),/no es una dirección de correo/);
+  assert.deepEqual(pedidos,[{pon:{nombre:'Luis Ortega',correo:'luis@hidrotec.test'}},{pon:{nombre:'Ana',correo:'no es'}}]);
+  // No va al aviso general: quien lo pide (la ficha del contacto) lo dice junto al dato que no vale.
+  assert.doesNotMatch(v.ids.aviso.textContent||'',/dirección de correo/);
+});
+
 test('Desde el panel se para un encargo en marcha y se lee lo que sacó uno terminado',async()=>{
   const pedidos=[];
   const v=await abre({encargo_para:c=>{pedidos.push(c);if(c.n===9)throw Object.assign(new Error('No hay ningún encargo con ese número.'),{codigo:'ENCARGO_NADA'});

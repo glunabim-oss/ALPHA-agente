@@ -420,7 +420,7 @@ body:not([data-escena="ella"]) .tecla{min-height:46px;padding:0 14px;font-size:1
 body:not([data-escena="ella"]) .mic{width:60px;height:60px;box-shadow:0 0 0 6px rgba(3,179,254,.16),0 12px 24px rgba(3,110,220,.30)}
 body:not([data-escena="ella"]) .mic svg{width:25px;height:25px}
 body:not([data-escena="ella"]) .pie{display:none}
-body[data-escena="agenda"] #tAgenda,body[data-escena="correo"] #tCorreo,
+body[data-escena="agenda"] #tAgenda,body[data-escena="correo"] #tCorreo,body[data-escena="contactos"] #tContactos,
 body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc{display:flex}
 
 /* El panel de un tema: una hoja blanca que ocupa todo lo que queda. */
@@ -442,6 +442,7 @@ body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc{display:flex
 .lateral{min-width:0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
 .c-agenda{grid-template-columns:minmax(0,2.2fr) minmax(250px,1fr) minmax(260px,1fr)}
 .c-correo{grid-template-columns:minmax(290px,.8fr) minmax(0,1.5fr)}
+.c-contactos{grid-template-columns:minmax(270px,.9fr) minmax(0,1.35fr) minmax(250px,.85fr)}
 .c-archivos{grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr)}
 .c-pc{grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
 .c-pc .vivo{grid-row:span 2}
@@ -636,6 +637,57 @@ li.tarea .proy{
 .pie-tiempo{display:flex;align-items:center;gap:14px;margin-top:9px}
 .pie-tiempo .mas{margin-top:0;text-decoration:none}
 .pie-tiempo a.mas{margin-left:auto;font-weight:400;color:var(--tenue)}
+/* los contactos: la lista, la ficha de la persona elegida y quien te ha escrito y aun no esta */
+.gente{display:flex;flex-direction:column;min-height:0;flex:initial}
+.gente .busca{margin:0 0 10px}
+.gente ul{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent;margin:0 -8px}
+.gente li.vacio{padding:4px 8px}
+.persona{display:flex;flex-direction:column;gap:12px;min-height:0;flex:initial;padding:22px 26px;overflow:hidden}
+/* Quien es, arriba, y los botones, abajo, no se mueven; lo de en medio se desplaza si la ventana es baja. */
+.persona .campos{
+  flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;margin-right:-12px;padding-right:12px;
+  overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent;
+}
+.quien-es{flex:none}
+.quien-es{display:flex;align-items:center;gap:16px;min-width:0;padding-bottom:16px;margin-bottom:4px;border-bottom:1px solid var(--borde)}
+.quien-es .sigla{width:60px;height:60px;font-size:20px;background:var(--degradado);border-color:transparent;color:var(--sobre-acento)}
+.quien-es div{min-width:0}
+.quien-es h4{
+  font-size:22px;font-weight:700;letter-spacing:-.01em;line-height:1.25;color:var(--texto);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.quien-es p{font-size:13.5px;line-height:1.5;color:var(--apagado);overflow-wrap:anywhere}
+.persona label{
+  display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center;gap:12px;
+  font-size:13px;font-weight:600;color:var(--apagado);
+}
+.persona input{
+  min-width:0;padding:10px 13px;background:var(--hueco);border:1px solid var(--borde);border-radius:11px;
+  color:var(--texto);font-size:14.5px;font-weight:400;outline:none;
+}
+.persona input:focus{border-color:var(--acento);background:var(--tarjeta)}
+.suyos{margin-top:6px;padding-top:14px;border-top:1px solid var(--borde)}
+.suyos h5{margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--rotulo)}
+.suyos li{cursor:pointer;border-radius:9px;margin:0 -8px;padding-left:8px;padding-right:8px}
+.suyos li:first-child{padding-top:9px}
+.suyos li:last-child{padding-bottom:9px}
+.suyos li:hover,.suyos li:focus-visible{background:var(--hueco);outline:none}
+.suyos li.nueva b{color:var(--enlace)}
+.persona .hacer{flex:none;padding-top:10px}
+.persona .hacer button{white-space:nowrap}
+.persona .hacer .borra{margin-left:auto;border-color:transparent;color:var(--apagado)}
+.persona .hacer .borra:hover{border-color:var(--aviso);color:var(--aviso)}
+.propuestas{margin:0 -8px}
+.propuestas li.vacio{padding:4px 8px}
+.panel li.propuesta{cursor:default}
+.panel li.propuesta:hover{background:none}
+.panel li.propuesta b{color:var(--texto);font-weight:600}
+.propuesta .pon{
+  flex:none;min-height:34px;padding:0 13px;border:1px solid var(--borde-vivo);border-radius:10px;background:var(--tarjeta);cursor:pointer;
+  font-size:13px;font-weight:600;color:var(--enlace);
+}
+.propuesta .pon:hover{border-color:var(--acento-claro);background:var(--alza)}
+
 .busca{display:flex;gap:6px;margin:10px 0 4px}
 .busca input{
   flex:1;min-width:0;padding:8px 12px;background:var(--hueco);border:1px solid var(--borde);border-radius:10px;
@@ -752,6 +804,8 @@ li.tarea .proy{
 @media (min-width:1100px) and (max-width:1599px){
   .c-agenda{grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr);grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)}
   .c-agenda .mes{grid-row:1/3}
+  .c-contactos{grid-template-columns:minmax(250px,.8fr) minmax(0,1.2fr);grid-template-rows:minmax(0,1.5fr) minmax(0,1fr)}
+  .c-contactos .persona{grid-column:2;grid-row:1/3}
 }
 /* Ventana mediana con un panel: arriba, en una franja, ella en pequeno y lo que dice; debajo, el panel
    entero; y abajo, el microfono junto a la barra de escribir. */
@@ -787,12 +841,15 @@ li.tarea .proy{
     grid-area:tema;max-height:none;justify-self:center;align-self:stretch;align-items:center;width:min(680px,100%);
   }
   body:not([data-escena="ella"]):has(#hablado .permiso){--lente:72px}
-  .c-agenda,.c-correo,.c-archivos,.c-pc{grid-template-columns:minmax(0,1fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+  .c-agenda,.c-correo,.c-contactos,.c-archivos,.c-pc{grid-template-columns:minmax(0,1fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
   .c-pc .vivo{grid-row:auto}
   .tema{padding:14px 16px 16px;gap:12px}
   .mes{min-height:330px}
   .bandeja{min-height:200px;max-height:240px}
   .tareas{min-height:290px;max-height:350px}
+  .gente{min-height:210px;max-height:270px}
+  .persona{min-height:auto;overflow:visible}
+  .persona .campos{flex:none;overflow:visible;margin-right:0;padding-right:0}
   .lectura{min-height:260px}
   .cabeza .frases{display:none}
   .reloj .clima span{display:none}

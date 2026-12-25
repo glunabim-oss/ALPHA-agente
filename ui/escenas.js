@@ -1,18 +1,19 @@
 'use strict';
 /* Las escenas de la ventana. En reposo, solo ella y su voz. Cuando ALPHA trabaja en
    algo (o tocas una pestana), la ventana cambia al panel de ese tema: la agenda con su
-   calendario, el correo, los archivos, tu PC, o la conversacion entera.
+   calendario, el correo, los contactos, los archivos, tu PC, o la conversacion entera.
 
    No habla con el servidor: el puente le presta las manos.
-     AlphaEscenas.arranca({escena, di, escribe, calla, cita, ponCorreo, refresca})   una vez, al abrir
-     AlphaEscenas.pon(nombre)     cambiar de escena: ella, agenda, correo, archivos, pc, charla
+     AlphaEscenas.arranca({escena, di, escribe, calla, cita, ponCorreo, refresca, tarea, contacto})   una vez, al abrir
+     AlphaEscenas.pon(nombre)     cambiar de escena: ella, agenda, correo, contactos, archivos, pc, charla
      AlphaEscenas.paso(ev)        un paso de ALPHA: si tiene tema, se ensena su panel
      AlphaEscenas.pinta(datos)    lo que trae el tablero: la ficha de tu dia y las cuentas de las pestanas
      AlphaEscenas.vuelve()        volver con ella; dice si habia de donde volver
      AlphaEscenas.cual()          la escena que se ve
 
    Lo que pinta del correo lo ha escrito otra gente: entra siempre como texto
-   (textContent), nunca como pagina. */
+   (textContent), nunca como pagina. Igual el nombre de quien te escribe, al proponerlo
+   como contacto. */
 const AlphaEscenas = (() => {
 const $ = id => document.getElementById(id);
 const crea = (tag, clase, texto) => {
@@ -28,8 +29,8 @@ const iso = d => d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.get
 const de_iso = texto => { const [a, m, d] = String(texto).split('-').map(Number); return new Date(a, m - 1, d); };
 const mayuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
 
-const ESCENAS = ['ella', 'agenda', 'correo', 'archivos', 'pc', 'charla'];
-const TEMAS = ['agenda', 'correo', 'archivos', 'pc'];      // los que ALPHA puede abrir sola
+const ESCENAS = ['ella', 'agenda', 'correo', 'contactos', 'archivos', 'pc', 'charla'];
+const TEMAS = ['agenda', 'correo', 'contactos', 'archivos', 'pc'];      // los que ALPHA puede abrir sola
 let manos = null, escena = 'ella';
 
 /* ---------- cambiar de escena ---------- */
@@ -43,6 +44,7 @@ function pon(nombre){
   if(!manos) return true;
   if(nombre === 'agenda'){ trae_mes(); if(cambia) manos.refresca(); }
   else if(nombre === 'correo'){ if(cambia || !buzon.vista) trae_correo({}); }
+  else if(nombre === 'contactos'){ if(cambia || (!gente.vista && !gente.pidiendo)) trae_contactos(); }
   else if(cambia && nombre !== 'ella') manos.refresca();
   return true;
 }
@@ -57,6 +59,7 @@ function paso(ev){
   if(tema !== escena) pon(tema);
   else if(tema === 'agenda'){ trae_mes(); manos.refresca(); }
   else if(tema === 'correo') trae_correo({});
+  else if(tema === 'contactos') trae_contactos();
   else if(manos) manos.refresca();
 }
 
@@ -190,6 +193,7 @@ async function trae_correo(pide){
 }
 function pinta_correo(){
   const v = buzon.vista, cuenta = v && v.cuenta, lista = v && v.lista, abierto = v && v.abierto;
+  const escribe = v && v.remitente;               // quien escribe el correo abierto, y si ya es un contacto
   const sin_cuenta = !!cuenta && !cuenta.puesta;
   $('correoDe').textContent = cuenta && cuenta.puesta ? cuenta.direccion : '';
   $('correoPon').hidden = !sin_cuenta;
@@ -245,8 +249,160 @@ function pinta_correo(){
     guarda.onclick = () => manos.di('Guarda los adjuntos de ' + cual_es);
     hacer.append(guarda);
   }
+  if(escribe && escribe.n){
+    // Ya es un contacto: a su ficha.
+    const ficha = boton('', 'Ver su ficha');
+    ficha.title = escribe.nombre + ' está en tus contactos';
+    ficha.onclick = () => { gente.elegido = escribe.n; pon('contactos'); };
+    hacer.append(ficha);
+  }else if(escribe){
+    // No lo es: se guarda con un clic. El nombre lo puso quien escribe; se ve con su direccion antes de pulsar.
+    const guarda = boton('', 'Guardar contacto');
+    guarda.title = 'Guardar a ' + escribe.nombre + ' (' + escribe.correo + ') en tus contactos';
+    guarda.onclick = async () => {
+      try{ toma_contactos(await manos.contacto({pon:{nombre:escribe.nombre, correo:escribe.correo}})); trae_correo({}); }
+      catch(e){ buzon.dice = en_llano(e, 'No he podido guardarlo.'); buzon.cae = true; pinta_correo(); }
+    };
+    hacer.append(guarda);
+  }
   partes.push(hacer);
   hoja.replaceChildren(...partes);
+}
+
+/* ---------- los contactos ---------- */
+// La gente con la que trabajas. La lista entera llega de este PC; buscar, elegir, guardar y borrar
+// se hace aqui y no pasa por Claude. `elegido` es el n.o del contacto que ensena la ficha, o 0
+// si la ficha esta en blanco para apuntar a alguien nuevo.
+const gente = {vista:null, elegido:null, busca:'', dice:'', pintado:'', ultimo:null, borra:0, reloj:0, pedido:0, pidiendo:0};
+const CAMPOS = [['pNombre', 'nombre'], ['pCorreo', 'correo'], ['pTelefono', 'telefono'], ['pEmpresa', 'empresa'], ['pNota', 'nota']];
+const sin_tildes = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+// Lo que no vale se dice junto al dato, en llano: sin el codigo que el puente le cuelga al final.
+const en_llano = (e, si_no) => String((e && e.message) || si_no).replace(/\s*\[[A-Z][A-Z0-9_]+\]$/, '');
+const el_elegido = () => (gente.vista && gente.elegido && gente.vista.contactos.find(c => c.n === gente.elegido)) || null;
+function toma_contactos(visto){
+  if(!visto || !Array.isArray(visto.contactos)) return;
+  gente.vista = visto;
+  // Al que ALPHA acaba de mirar o de apuntar se le ensena elegido.
+  if(visto.ultimo && visto.ultimo !== gente.ultimo) gente.elegido = visto.ultimo;
+  gente.ultimo = visto.ultimo || null;
+  // Si el elegido ya no esta (se borro), el primero. La ficha en blanco (0) se respeta mientras haya alguien.
+  if(!(gente.elegido === 0 && visto.contactos.length) && !visto.contactos.some(c => c.n === gente.elegido))
+    gente.elegido = visto.contactos.length ? visto.contactos[0].n : 0;
+  pinta_contactos();
+}
+async function trae_contactos(){
+  const pedido = ++gente.pedido;
+  let visto;
+  gente.pidiendo++;
+  try{ visto = await manos.escena({cual:'contactos'}); }
+  catch(e){ return; }                            // sin respuesta se queda lo que habia
+  finally{ gente.pidiendo--; }
+  if(pedido === gente.pedido) toma_contactos(visto);
+}
+// Un clic que cambia los contactos. Lo que no vale (una direccion mal escrita, un nombre repetido) se dice en la ficha.
+async function manda_contacto(cuerpo){
+  // Lo que se pidio antes de este clic ya no vale: llegaria contando como estaban las cosas antes de guardar.
+  const pedido = ++gente.pedido;
+  gente.dice = '';
+  try{
+    const visto = await manos.contacto(cuerpo);
+    gente.pintado = '';                          // la ficha se vuelve a llenar con lo guardado, ya limpio
+    if(pedido === gente.pedido) toma_contactos(visto);
+    else trae_contactos();                       // otra peticion se cruzo por medio: se pide como ha quedado todo
+    return true;
+  }catch(e){
+    gente.dice = en_llano(e, 'No he podido guardarlo.');
+    pinta_persona();
+    return false;
+  }
+}
+function elige(n){
+  gente.elegido = n; gente.dice = ''; gente.borra = 0;
+  pinta_contactos();
+}
+function pinta_contactos(){
+  const v = gente.vista, todos = (v && v.contactos) || [];
+  const palabras = sin_tildes(gente.busca).split(' ').filter(Boolean);
+  const son = !palabras.length ? todos : todos.filter(c => {
+    const texto = sin_tildes([c.nombre, c.empresa, c.correo, c.telefono, c.nota].join(' '));
+    return palabras.every(p => texto.includes(p));
+  });
+  $('genteCuenta').textContent = palabras.length ? son.length + ' de ' + todos.length : todos.length ? String(todos.length) : '';
+  $('gente').replaceChildren(...(son.length ? son.map(c => {
+    const li = crea('li', 'carta' + (c.n === gente.elegido ? ' elegida' : '')), datos = crea('div', 'de');
+    li.tabIndex = 0;
+    datos.append(crea('b', '', c.nombre), crea('span', 'que', [c.empresa, c.correo || c.telefono].filter(Boolean).join(' · ') || 'sin correo'));
+    li.append(crea('span', 'sigla', siglas(c.nombre)), datos);
+    li.onclick = () => elige(c.n);
+    li.onkeydown = e => { if(e.key === 'Enter') elige(c.n); };
+    return li;
+  }) : [vacio(!v ? 'Mirando los contactos…' : todos.length ? 'Nadie encaja con «' + gente.busca.trim() + '».'
+                : 'Aún no hay nadie. Añádelo aquí al lado, o dímelo: «apunta a Luis Ortega, de Hidrotec».')]));
+  // Quien te ha escrito y aun no esta. El nombre lo puso quien escribe: va como texto, con su direccion a la vista.
+  const propone = (v && Array.isArray(v.sugeridos) && v.sugeridos) || [];
+  $('sugeridos').replaceChildren(...(propone.length ? propone.map(s => {
+    const li = crea('li', 'carta propuesta'), datos = crea('div', 'de'), guarda = boton('pon', 'Añadir');
+    datos.append(crea('b', '', s.nombre), crea('span', 'que', s.correo));
+    guarda.title = 'Guardar a ' + s.nombre + ' (' + s.correo + ') en tus contactos';
+    guarda.onclick = () => manda_contacto({pon:{nombre:s.nombre, correo:s.correo}});
+    li.title = s.nombre + ' · ' + s.correo;
+    li.append(crea('span', 'sigla', siglas(s.nombre)), datos, guarda);
+    return li;
+  }) : [vacio('Quien te escriba y no esté en tus contactos saldrá aquí, para guardarlo con un clic.')]));
+  pinta_persona();
+}
+function pinta_persona(){
+  const c = el_elegido(), firma = c ? JSON.stringify([c.n].concat(CAMPOS.map(([, campo]) => c[campo]))) : 'nueva';
+  // Lo que estas escribiendo no se pisa: la ficha solo se rellena al cambiar de persona o al guardar.
+  if(firma !== gente.pintado){
+    gente.pintado = firma;
+    for(const [id, campo] of CAMPOS) $(id).value = c ? c[campo] || '' : '';
+  }
+  $('personaSigla').textContent = c ? siglas(c.nombre) : '+';
+  $('personaNombre').textContent = c ? c.nombre : 'Nueva persona';
+  $('personaDe').textContent = c ? [c.empresa, c.nota].filter(Boolean).join(' · ') || c.correo || c.telefono || 'Sin más datos todavía.'
+    : 'Su nombre basta; con el correo, podré escribirle cuando me digas «mándale esto a…».';
+  $('personaGuarda').textContent = c ? 'Guardar' : 'Añadir';
+  // Lo ultimo que te ha escrito, de lo que ya se ha visto en el correo: un clic lo abre en su panel.
+  // El asunto lo puso quien escribe: entra como texto.
+  const suyos = (c && Array.isArray(c.correos) && c.correos) || [];
+  $('personaSuyos').hidden = !suyos.length;
+  $('personaUltimos').replaceChildren(...suyos.map(m => {
+    const li = crea('li', m.leido ? '' : 'nueva');
+    const abre = () => { pon('correo'); trae_correo({abre:m.n, carpeta:m.carpeta}); };
+    li.tabIndex = 0;
+    li.title = 'Abrir este correo';
+    li.append(crea('b', '', m.asunto || '(sin asunto)'), crea('em', '', (m.leido ? '' : 'sin leer · ') + llego(m)));
+    li.onclick = abre;
+    li.onkeydown = e => { if(e.key === 'Enter') abre(); };
+    return li;
+  }));
+  $('personaEscribe').hidden = $('personaCorreos').hidden = !c || !c.correo;
+  $('personaCita').hidden = $('personaBorra').hidden = !c;
+  $('personaBorra').textContent = c && gente.borra === c.n ? '¿Seguro? Pulsa otra vez' : 'Borrar';
+  $('personaDice').textContent = gente.dice;
+  $('personaDice').hidden = !gente.dice;
+}
+function guarda_persona(e){
+  e.preventDefault();
+  const c = el_elegido(), campos = {};
+  for(const [id, campo] of CAMPOS) campos[campo] = String($(id).value || '').trim();
+  if(!campos.nombre){ gente.dice = 'Hace falta su nombre.'; pinta_persona(); $('pNombre').focus(); return; }
+  manda_contacto(c ? {n:c.n, cambia:campos} : {pon:campos});
+}
+// Borrar pide dos clics seguidos: un contacto no se pierde por un dedo que se va.
+function borra_persona(){
+  const c = el_elegido();
+  if(!c) return;
+  clearTimeout(gente.reloj);
+  if(gente.borra !== c.n){
+    gente.borra = c.n;
+    gente.reloj = setTimeout(() => { gente.borra = 0; pinta_persona(); }, 4000);
+    pinta_persona();
+    return;
+  }
+  gente.borra = 0;
+  manda_contacto({n:c.n, quita:true});
 }
 
 /* ---------- lo que trae el tablero: la ficha de tu dia y las cuentas ---------- */
@@ -324,7 +480,9 @@ function tecla(e){
 function arranca(m){
   if(manos) return;
   manos = m;
-  for(const b of document.querySelectorAll('[data-escena]')) b.onclick = () => pon(b.dataset.escena);
+  // Solo los botones: <body> tambien lleva data-escena (dice cual se ve), y con el a cuestas cada clic en
+  // cualquier parte de la ventana volvia a pedir el panel que ya estaba a la vista.
+  for(const b of document.querySelectorAll('button[data-escena]')) b.onclick = () => pon(b.dataset.escena);
   for(const b of document.querySelectorAll('[data-di]')) b.onclick = () => manos.di(b.dataset.di);
   $('mesAntes').onclick = () => mueve(-1);
   $('mesDespues').onclick = () => mueve(1);
@@ -332,6 +490,13 @@ function arranca(m){
   $('correoRefresca').onclick = () => trae_correo({refresca:true});
   $('correoPon').onclick = () => manos.ponCorreo();
   $('correoLee').onclick = () => { if(correo_nuevo) manos.di('Léeme el correo n.º ' + correo_nuevo + ' de la bandeja de entrada'); };
+  $('genteBusca').oninput = () => { gente.busca = String($('genteBusca').value || ''); pinta_contactos(); };
+  $('personaNueva').onclick = () => { elige(0); $('pNombre').focus(); };
+  $('persona').onsubmit = guarda_persona;
+  $('personaBorra').onclick = borra_persona;
+  $('personaEscribe').onclick = () => { const c = el_elegido(); if(c) manos.escribe('Escribe un correo a ' + c.nombre + ' diciendo que '); };
+  $('personaCorreos').onclick = () => { const c = el_elegido(); if(c) manos.di('Enséñame los últimos correos de ' + c.nombre); };
+  $('personaCita').onclick = () => { const c = el_elegido(); if(c) manos.escribe('Apunta una reunión con ' + c.nombre + ' el '); };
   $('escribir').onclick = () => escribir();
   $('callar').onclick = () => manos.calla();
   // Los ajustes se cierran al elegir uno, y al tocar fuera.
@@ -342,8 +507,9 @@ function arranca(m){
   este_mes();
   pinta_mes();
   pinta_correo();
+  pinta_contactos();
 }
 
 return Object.freeze({arranca, pon, paso, pinta, vuelve, cual, escribir,
-                      _:{siglas, falta, llego, mes, buzon, fila_tarea}});
+                      _:{siglas, falta, llego, mes, buzon, fila_tarea, gente}});
 })();

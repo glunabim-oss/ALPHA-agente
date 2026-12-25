@@ -213,7 +213,8 @@ class CatalogoTests(unittest.TestCase):
                           "rutina", "vigilar_carpeta", "rutinas", "mirar_archivo",
                           "correo", "leer_correo", "guardar_adjunto", "enviar_correo", "guardar_borrador",
                           "agenda", "apuntar_cita", "cambiar_cita", "borrar_cita", "cita_a_calendario",
-                          "enviar_cita", "tareas", "apuntar_tarea", "cambiar_tarea", "borrar_tarea"])
+                          "enviar_cita", "tareas", "apuntar_tarea", "cambiar_tarea", "borrar_tarea",
+                          "contactos", "apuntar_contacto", "cambiar_contacto", "borrar_contacto"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 
@@ -228,7 +229,8 @@ class CatalogoTests(unittest.TestCase):
                           "mirar_archivo",                                       # la imagen o las páginas, tal cual
                           "correo", "leer_correo",                               # lo que hay en el buzón y lo que dice
                           "agenda",                                              # sus citas vuelven a viajar al mirarlas
-                          "tareas"})                                             # y lo que tiene pendiente, tambien
+                          "tareas",                                              # y lo que tiene pendiente, tambien
+                          "contactos"})                                          # la gente con la que trabaja, al mirarla
 
     def test_every_schema_is_valid_and_closed(self):
         for h in herramientas.CATALOGO:
