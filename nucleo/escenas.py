@@ -2,12 +2,12 @@
 
 La ventana tiene una escena por tema: la agenda con su calendario, el correo, los archivos, el PC.
 Casi todo lo que pintan llega con el tablero. Aqui esta lo que se pide aparte, al abrir un panel:
-el mes de la agenda, dia a dia, y el buzon. Sale del disco de este PC y de su servidor de correo y
+el mes de la agenda, dia a dia (con las tareas que vencen en el), y el buzon. Sale del disco de este PC y de su servidor de correo y
 va a la ventana: nada de esto pasa por el modelo ni se guarda.
 """
 from __future__ import annotations
 
-from . import agenda, correo
+from . import agenda, correo, tareas
 from .errores import Fallo
 
 ABIERTO = "[La persona ha abierto en la ventana el correo"
@@ -17,7 +17,9 @@ def datos(dato: dict) -> dict:
     """Lo que pide un panel. `cual` dice cual: «agenda» (con `anio` y `mes`) o «correo»."""
     cual = str(dato.get("cual") or "")
     if cual == "agenda":
-        return {"mes": agenda.del_mes(dato.get("anio"), dato.get("mes"))}
+        # Con las citas del mes van las tareas que vencen en el: el calendario ensena las dos cosas.
+        return {"mes": agenda.del_mes(dato.get("anio"), dato.get("mes")),
+                "tareas": tareas.del_mes(dato.get("anio"), dato.get("mes"))}
     if cual == "correo":
         cuenta = correo.estado()
         if not cuenta["puesta"]:

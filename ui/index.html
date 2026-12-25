@@ -56,7 +56,7 @@
 
     <!-- Las dos fichas que flotan a sus lados: lo proximo de tu dia y lo que esta haciendo. -->
     <aside class="flota citas" id="fichaDia" aria-label="Lo próximo de tu día" hidden>
-      <h3><svg class="dib" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Tu día</h3>
+      <h3><svg class="dib" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Tu día<i id="diaTareas"></i></h3>
       <ul id="hoy"></ul>
       <button type="button" class="mas" data-escena="agenda">Ver la agenda</button>
     </aside>
@@ -119,6 +119,7 @@
         <div class="frases">
           <button type="button" data-di="¿Qué tengo mañana?">¿Qué tengo mañana?</button>
           <button type="button" data-di="¿Qué tengo esta semana?">¿Y esta semana?</button>
+          <button type="button" data-di="¿Qué tareas tengo pendientes?">¿Qué tengo pendiente?</button>
         </div>
         <button type="button" class="vuelve" data-escena="ella">Volver con ALPHA</button>
       </div>
@@ -132,6 +133,14 @@
             </span></h3>
           <div class="semana" aria-hidden="true"><span>lun</span><span>mar</span><span>mié</span><span>jue</span><span>vie</span><span>sáb</span><span>dom</span></div>
           <div class="cal" id="calendario"></div>
+        </section>
+        <section class="panel tareas" id="pTareas" aria-label="Tareas">
+          <h3>Tareas <i id="nTareas"></i></h3>
+          <form class="busca" id="tareaNueva">
+            <input type="text" id="tareaTexto" maxlength="200" autocomplete="off" placeholder="Añadir una tarea…" aria-label="Tarea nueva">
+            <button type="submit">Añadir</button>
+          </form>
+          <ul id="tareas"></ul>
         </section>
         <div class="lateral">
           <section class="panel citas">

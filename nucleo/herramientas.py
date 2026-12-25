@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from . import (agenda, archivos, avisos, correo, diario, encargos, habilidades, memoria, pc, personalidad, rutinas,
-               tablero, tiempo)
+               tablero, tareas, tiempo)
 
 
 @dataclass(frozen=True)
@@ -533,6 +533,56 @@ CATALOGO = (
         lambda a: ("anular la cita n.º " if a.get("anula") else "enviar la cita n.º ") + str(a.get("numero"))
         + (" · " + _corta(a.get("para"), 40) if a.get("para") else ""),
         ("numero",), permiso=True, detalle=agenda.detalle_invita),
+    Herramienta(
+        "tareas",
+        "Mira las tareas pendientes de la persona: lo que tiene por hacer, con su fecha límite si "
+        "la tiene y el proyecto al que pertenece. Úsala cuando pregunte qué tiene pendiente, y "
+        "también cuando pregunte qué tiene hoy o esta semana: además de las citas de la agenda, "
+        "dile lo que vence. Devuelve el n.º de cada una.",
+        {"proyecto": {**TEXTO, "description": "Opcional. Solo las de ese proyecto."},
+         "hechas": {"type": "boolean", "description": "true para ver también las últimas que acabó."}},
+        lambda a: tareas.mira(a.get("proyecto"), a.get("hechas")),
+        lambda a: "tareas" + (" · " + _corta(a.get("proyecto"), 30) if a.get("proyecto") else ""), sale=True),
+    Herramienta(
+        "apuntar_tarea",
+        "Apunta una tarea: algo que la persona tiene que hacer («tengo que revisar las "
+        "mediciones», «apúntame pedir presupuesto de la enfriadora para el viernes»). No es una "
+        "cita con hora (eso es apuntar_cita) ni un aviso que salte a una hora (eso es avisar): "
+        "es una cosa por hacer, con fecha límite solo si la dice. Si son varias, llámala una vez "
+        "por cada una.",
+        {"texto": {**TEXTO, "description": "Qué hay que hacer, en pocas palabras y empezando por el verbo."},
+         "para": {**TEXTO, "description": "Opcional. La fecha límite, como 2026-12-31; también «hoy», «mañana» o "
+                                          "un día de la semana, que es el próximo."},
+         "proyecto": {**TEXTO, "description": "Opcional. El proyecto u obra al que pertenece, si lo dice."}},
+        lambda a: tareas.pon(a.get("texto"), a.get("para"), a.get("proyecto")),
+        lambda a: "apuntar tarea · " + _corta(a.get("texto")), ("texto",), recela=lambda a: True),
+    Herramienta(
+        "cambiar_tarea",
+        "Da una tarea por hecha, o cambia lo que dice, su fecha límite o su proyecto. Di cuál por "
+        "su `numero` o, si no lo sabes, con unas palabras de su texto en `busca`: si solo una "
+        "encaja, es esa, y no hace falta mirar antes la lista. Lo que no digas se queda como "
+        "estaba. Cuando diga que ya hizo algo que tenía apuntado, márcalo con `hecha`.",
+        {"numero": {"type": "integer", "description": "El n.º de la tarea, si lo sabes."},
+         "busca": {**TEXTO, "description": "Si no sabes el número: unas palabras de la tarea."},
+         "hecha": {"type": "boolean", "description": "true si ya está hecha; false para volver a dejarla pendiente."},
+         "texto": {**TEXTO, "description": "El texto nuevo, si cambia."},
+         "para": {**TEXTO, "description": "La fecha límite nueva, como 2026-12-31; «sin fecha» la quita."},
+         "proyecto": {**TEXTO, "description": "El proyecto nuevo; vacío lo quita."}},
+        lambda a: tareas.cambia(a.get("numero"), a.get("busca"), a.get("texto"), a.get("para"), a.get("proyecto"),
+                                a.get("hecha")),
+        lambda a: ("tarea hecha · " if a.get("hecha") else "cambiar tarea · ")
+        + (_corta(a.get("busca"), 40) if a.get("numero") in (None, "") else "n.º " + str(a.get("numero"))),
+        (), recela=lambda a: True),
+    Herramienta(
+        "borrar_tarea",
+        "Borra una tarea de la lista, por su `numero` o con unas palabras en `busca`. Es para las "
+        "que ya no hay que hacer; si la hizo, no la borres: márcala hecha con cambiar_tarea.",
+        {"numero": {"type": "integer", "description": "El n.º de la tarea, si lo sabes."},
+         "busca": {**TEXTO, "description": "Si no sabes el número: unas palabras de la tarea."}},
+        lambda a: tareas.quita(a.get("numero"), a.get("busca")),
+        lambda a: "borrar tarea · " + (_corta(a.get("busca"), 40) if a.get("numero") in (None, "")
+                                       else "n.º " + str(a.get("numero"))),
+        (), recela=lambda a: True),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.
@@ -547,7 +597,7 @@ INTERNET = {"type": "web_search_20260318", "name": "web_search", "max_uses": 3,
 TEMAS = {
     "agenda": ("agenda", "apuntar_cita", "cambiar_cita", "borrar_cita", "cita_a_calendario", "enviar_cita",
                "avisar", "avisos_puestos", "quitar_aviso", "rutina", "rutinas", "vigilar_carpeta",
-               "tiempo_que_hace"),
+               "tiempo_que_hace", "tareas", "apuntar_tarea", "cambiar_tarea", "borrar_tarea"),
     "correo": ("correo", "leer_correo", "guardar_adjunto", "enviar_correo", "guardar_borrador"),
     "archivos": ("buscar_archivos", "leer_archivo", "escribir_archivo", "mirar_archivo", "encargar", "encargos"),
     "pc": ("abrir", "equipo", "ver_pantalla", "ejecutar"),

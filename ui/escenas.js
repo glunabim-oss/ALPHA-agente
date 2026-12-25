@@ -41,7 +41,7 @@ function pon(nombre){
   for(const b of document.querySelectorAll('#temas [data-escena]'))
     b.setAttribute('aria-pressed', String(b.dataset.escena === nombre));
   if(!manos) return true;
-  if(nombre === 'agenda') trae_mes();
+  if(nombre === 'agenda'){ trae_mes(); if(cambia) manos.refresca(); }
   else if(nombre === 'correo'){ if(cambia || !buzon.vista) trae_correo({}); }
   else if(cambia && nombre !== 'ella') manos.refresca();
   return true;
@@ -55,14 +55,14 @@ function paso(ev){
   const tema = ev && ev.tema;
   if(!TEMAS.includes(tema)) return;
   if(tema !== escena) pon(tema);
-  else if(tema === 'agenda') trae_mes();
+  else if(tema === 'agenda'){ trae_mes(); manos.refresca(); }
   else if(tema === 'correo') trae_correo({});
   else if(manos) manos.refresca();
 }
 
 /* ---------- la agenda: el mes ---------- */
-const mes = {anio:0, mes:0, datos:null, elegido:'', pedido:0};
-const MAS = 3;                                   // citas que caben en la casilla de un dia
+const mes = {anio:0, mes:0, datos:null, tareas:{}, elegido:'', pedido:0};
+const MAS = 3;                                   // citas y tareas que caben en la casilla de un dia
 function este_mes(){ const hoy = new Date(); mes.anio = hoy.getFullYear(); mes.mes = hoy.getMonth() + 1; mes.elegido = iso(hoy); }
 async function trae_mes(){
   if(!mes.anio) este_mes();
@@ -73,6 +73,7 @@ async function trae_mes(){
   catch(e){ return; }                            // sin respuesta se queda lo que habia
   if(pedido !== mes.pedido || !visto || !visto.mes) return;
   mes.datos = visto.mes;
+  mes.tareas = visto.tareas && typeof visto.tareas === 'object' ? visto.tareas : {};
   pinta_mes();
 }
 function mueve(cuanto){
@@ -85,9 +86,25 @@ function mueve(cuanto){
     mes.elegido = hoy.getFullYear() === mes.anio && hoy.getMonth() + 1 === mes.mes ? iso(hoy) : iso(d);
   }
   mes.datos = null;
+  mes.tareas = {};
   trae_mes();
 }
 const del_dia = dia => (mes.datos && mes.datos.mes === mes.anio + '-' + dos(mes.mes) && mes.datos.dias[dia]) || [];
+// Las tareas que vencen un dia: van con sus citas, en el calendario y en la lista del dia.
+const vencen = dia => (mes.datos && mes.datos.mes === mes.anio + '-' + dos(mes.mes) && mes.tareas[dia]) || [];
+const cuantas = (n, una, varias) => n + ' ' + (n === 1 ? una : varias);
+function fila_tarea(t, plazo){                  // con `plazo`, debajo va para cuando es
+  const li = crea('li', 'tarea' + (t.hecha ? ' hecha' : '') + (!t.hecha && typeof t.dias === 'number' && t.dias < 0 ? ' vencida' : ''));
+  const marca = boton('marca');
+  marca.title = t.hecha ? 'Volver a dejarla pendiente' : 'Marcar como hecha';
+  marca.setAttribute('aria-label', (t.hecha ? 'Volver a dejar pendiente «' : 'Marcar como hecha «') + t.texto + '»');
+  marca.setAttribute('aria-pressed', String(!!t.hecha));
+  marca.onclick = e => { e.stopPropagation(); manos.tarea({n:t.n, hecha:!t.hecha}); };
+  li.title = t.dicho || t.texto;
+  li.append(marca, crea('span', 'que', t.texto));
+  if(plazo && t.plazo) li.append(crea('i', '', typeof t.dias === 'number' && t.dias < -1 ? 'vencida ' + t.plazo : t.plazo));
+  return li;
+}
 function pinta_mes(){
   const primero = new Date(mes.anio, mes.mes - 1, 1), hoy = iso(new Date());
   $('mesNombre').textContent = mayuscula(primero.toLocaleDateString('es-ES', {month:'long', year:'numeric'}));
@@ -96,15 +113,18 @@ function pinta_mes(){
   const todas = [];
   for(let i = 0; i < casillas; i++){
     const d = new Date(mes.anio, mes.mes - 1, 1 - hueco + i), dia = iso(d), fuera = d.getMonth() + 1 !== mes.mes;
-    const citas = fuera ? [] : del_dia(dia);
+    const citas = fuera ? [] : del_dia(dia), tareas = fuera ? [] : vencen(dia);
     const b = boton('dia' + (fuera ? ' fuera' : '') + (dia === hoy ? ' es-hoy' : '') + (dia === mes.elegido ? ' elegido' : '')
                     + (d.getDay() === 0 || d.getDay() === 6 ? ' finde' : ''));
     b.title = mayuscula(d.toLocaleDateString('es-ES', {weekday:'long', day:'numeric', month:'long'}))
-      + (citas.length ? ' · ' + citas.length + (citas.length === 1 ? ' cita' : ' citas') : '');
+      + (citas.length ? ' · ' + cuantas(citas.length, 'cita', 'citas') : '')
+      + (tareas.length ? ' · ' + cuantas(tareas.length, 'tarea', 'tareas') : '');
     b.append(crea('b', '', String(d.getDate())));
-    for(const c of citas.slice(0, citas.length > MAS ? MAS - 1 : MAS))
-      b.append(crea('span', 'c' + (c.hora ? '' : ' todo'), (c.hora ? c.hora + ' ' : '') + c.titulo));
-    if(citas.length > MAS) b.append(crea('em', '', '+' + (citas.length - MAS + 1) + ' más'));
+    // Primero las citas y luego lo que vence ese dia; si no cabe todo, se dice cuanto falta.
+    const todo = [...citas.map(c => crea('span', 'c' + (c.hora ? '' : ' todo'), (c.hora ? c.hora + ' ' : '') + c.titulo)),
+                  ...tareas.map(t => crea('span', 'c vence', t.texto))];
+    b.append(...todo.slice(0, todo.length > MAS ? MAS - 1 : MAS));
+    if(todo.length > MAS) b.append(crea('em', '', '+' + (todo.length - MAS + 1) + ' más'));
     b.onclick = () => {
       mes.elegido = dia;
       if(fuera) mueve(d < primero ? -1 : 1), mes.elegido = dia, pinta_mes();
@@ -117,11 +137,14 @@ function pinta_mes(){
   pinta_dia();
 }
 function pinta_dia(){
-  const d = de_iso(mes.elegido), citas = del_dia(mes.elegido), hoy = iso(new Date());
+  const d = de_iso(mes.elegido), citas = del_dia(mes.elegido), tareas = vencen(mes.elegido), hoy = iso(new Date());
   const largo = d.toLocaleDateString('es-ES', {weekday:'long', day:'numeric', month:'long'});
-  $('diaNombre').textContent = mes.elegido === hoy ? 'Hoy · ' + largo : mayuscula(largo);
-  $('diaCuenta').textContent = citas.length ? citas.length + (citas.length === 1 ? ' cita' : ' citas') : '';
-  $('delDia').replaceChildren(...(citas.length ? citas.map(c => {
+  // Hoy se dice corto («Hoy · viernes, 25»): al lado tiene que caber cuantas citas y tareas tiene.
+  $('diaNombre').textContent = mes.elegido === hoy
+    ? 'Hoy · ' + d.toLocaleDateString('es-ES', {weekday:'long', day:'numeric'}) : mayuscula(largo);
+  $('diaCuenta').textContent = [citas.length ? cuantas(citas.length, 'cita', 'citas') : '',
+                                tareas.length ? cuantas(tareas.length, 'tarea', 'tareas') : ''].filter(Boolean).join(' · ');
+  $('delDia').replaceChildren(...(citas.length || tareas.length ? [...citas.map(c => {
     const li = crea('li');
     li.tabIndex = 0;
     li.title = 'Clic: abrirla en tu programa de calendario';
@@ -130,7 +153,7 @@ function pinta_dia(){
     li.onclick = () => manos.cita(c.n);
     li.onkeydown = e => { if(e.key === 'Enter') li.onclick(); };
     return li;
-  }) : [vacio(mes.datos ? 'Nada apuntado este día. Dime «apúntame una reunión el jueves a las 10» y aparecerá aquí.'
+  }), ...tareas.map(t => fila_tarea(t))] : [vacio(mes.datos ? 'Nada apuntado este día. Dime «apúntame una reunión el jueves a las 10» y aparecerá aquí.'
                         : 'Mirando la agenda…')]));
 }
 
@@ -239,12 +262,26 @@ function cuenta(id, n){
   $(id).hidden = !n;
 }
 let correo_nuevo = 0;                           // el n.o del correo que ensena la ficha «Correo nuevo»
+let tareas_vistas = '';                         // lo ultimo que se supo de las tareas, para notar un cambio
+const FILAS = 4;                                // lo que cabe en la ficha «Tu dia», entre citas y tareas
 function pinta(d){
   if(!d) return;
   const ahora = Date.now()/1000, hoy = iso(new Date()), manana = iso(new Date(Date.now() + 86400000));
   const citas = Array.isArray(d.agenda) ? d.agenda : [];
   const cerca = citas.filter(c => c.dia === hoy || c.dia === manana || c.cuando <= ahora).slice(0, 3);
-  $('fichaDia').hidden = !cerca.length;
+  // Las tareas: las mas urgentes caben en la ficha, debajo de las citas; el resto, en su tarjeta de la agenda.
+  const t = d.tareas && Array.isArray(d.tareas.pendientes) ? d.tareas : {pendientes:[], total:0, vencidas:0, hoy:0};
+  const urgentes = t.pendientes.slice(0, Math.min(2, FILAS - cerca.length));
+  $('diaTareas').textContent = t.vencidas ? cuantas(t.vencidas, 'tarea vencida', 'tareas vencidas')
+    : t.hoy ? cuantas(t.hoy, 'tarea para hoy', 'tareas para hoy') : t.total ? cuantas(t.total, 'tarea', 'tareas') : '';
+  // Si las tareas han cambiado (un clic aqui, o ALPHA apunto una), el calendario se vuelve a pedir.
+  const firma = JSON.stringify(d.tareas || null);
+  if(firma !== tareas_vistas){
+    const primera = !tareas_vistas;
+    tareas_vistas = firma;
+    if(!primera && escena === 'agenda' && manos) trae_mes();
+  }
+  $('fichaDia').hidden = !cerca.length && !urgentes.length;
   $('hoy').replaceChildren(...cerca.map(c => {
     const li = crea('li'), ya = c.cuando <= ahora;
     li.title = c.dicho || c.titulo;
@@ -252,8 +289,9 @@ function pinta(d){
               crea('span', 'que', c.titulo + (c.lugar ? ' · ' + c.lugar : '')),
               crea('i', '', ya && c.hora ? 'ahora' : c.dia === manana && c.hora ? 'mañana' : c.hora ? falta(c.cuando, ahora) : ''));
     return li;
-  }));
-  cuenta('cAgenda', citas.filter(c => c.dia === hoy || c.cuando <= ahora).length);
+  }), ...urgentes.map(t => fila_tarea(t, true)));
+  // La pestana cuenta lo de hoy: sus citas y lo que vence (o ya vencio).
+  cuenta('cAgenda', citas.filter(c => c.dia === hoy || c.cuando <= ahora).length + (t.vencidas || 0) + (t.hoy || 0));
   cuenta('cCorreo', d.correo && d.correo.sin_leer > 0 ? d.correo.sin_leer : 0);
   // El correo nuevo mas reciente, en su ficha. Quien escribe y el asunto son de otra gente: como texto.
   const nuevo = d.correo && d.correo.sin_leer > 0 ? d.correo.ultimo : null;
@@ -307,5 +345,5 @@ function arranca(m){
 }
 
 return Object.freeze({arranca, pon, paso, pinta, vuelve, cual, escribir,
-                      _:{siglas, falta, llego, mes, buzon}});
+                      _:{siglas, falta, llego, mes, buzon, fila_tarea}});
 })();

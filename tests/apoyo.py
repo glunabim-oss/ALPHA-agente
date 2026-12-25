@@ -33,6 +33,7 @@ def casa_de_prueba(caso):
                           ("AJUSTES", raiz / "ajustes.json"), ("GASTO", raiz / "gasto.json"), ("TURNOS", raiz / "turnos.jsonl"),
                           ("DIARIO", raiz / "diario.jsonl"), ("RUTINAS", raiz / "rutinas.json"),
                           ("CORREO", raiz / "correo.json"), ("AGENDA", raiz / "agenda.json"),
+                          ("TAREAS", raiz / "tareas.json"),
                           ("PERSONALIDAD", raiz / "personalidad.txt"), ("HABILIDADES", raiz / "habilidades"),
                           ("MCP", raiz / "mcp.json"),
                           ("CAPTURAS", raiz / "capturas"), ("VENTANA", raiz / "ventana"),

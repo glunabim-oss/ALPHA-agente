@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, agenda, avisos, conectores, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas,
+from . import (VERSION, agenda, avisos, conectores, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas, tareas,
                tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
@@ -527,6 +527,10 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "rutina_quita":
             rutinas.quita(dato.get("n"))
             self._responde(_json(tablero.vivo()))
+        elif ruta == "tarea":
+            # Un clic en la tarjeta de tareas: anadir una, marcarla hecha o borrarla. No pasa por Claude.
+            tareas.desde_ventana(dato)
+            self._responde(_json(tablero.vivo(True)))
         elif ruta == "encargo_para":
             encargos.para(dato.get("n"))
             self._responde(_json(tablero.vivo()))

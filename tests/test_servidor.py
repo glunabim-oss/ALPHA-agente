@@ -345,7 +345,8 @@ class PanelesTests(Caso):
         codigo, visto = self.dice("tablero")
         self.assertEqual(codigo, 200)
         self.assertEqual(set(visto), {"sistema", "pendientes", "accesos", "ventanas", "archivos", "tiempo", "encargos",
-                                      "rutinas", "agenda", "correo"})
+                                      "rutinas", "agenda", "correo", "tareas"})
+        self.assertEqual(visto["tareas"]["total"], 0)
         self.assertEqual(visto["correo"], {"puesta": False, "sin_leer": None, "ultimo": None})
         self.assertEqual(visto["agenda"], [])
         self.assertEqual((visto["encargos"], visto["rutinas"]), ([], []))

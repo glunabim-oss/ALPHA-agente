@@ -19,6 +19,7 @@ DIARIO = AGENTE / "diario.jsonl"          # lo hablado, para recordarlo otro dia
 RUTINAS = AGENTE / "rutinas.json"         # lo que hace sola a su hora, y las carpetas que vigila
 CORREO = AGENTE / "correo.json"           # la cuenta de correo; la contrasena va cifrada por Windows
 AGENDA = AGENTE / "agenda.json"           # las citas de la persona
+TAREAS = AGENTE / "tareas.json"           # lo que tiene pendiente de hacer
 PERSONALIDAD = AGENTE / "personalidad.txt"
 HABILIDADES = AGENTE / "habilidades"
 MCP = AGENTE / "mcp.json"

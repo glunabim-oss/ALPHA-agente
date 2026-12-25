@@ -490,6 +490,21 @@ test('Desde el panel se quita una rutina',async()=>{
   assert.match(v.ids.aviso.textContent,/No hay ninguna rutina/);
 });
 
+test('Desde la tarjeta se añade, se marca y se borra una tarea, y se enteran los paneles y la ficha de tu día',async()=>{
+  const pedidos=[];
+  const queda={pendientes:[],hechas:[],total:0,vencidas:0,hoy:0,hechas_hoy:1};
+  const v=await abre({tarea:c=>{pedidos.push(c);if(c.n===9)throw Object.assign(new Error('No hay ninguna tarea con el número 9.'),{codigo:'TAREA_NADA'});
+                                return {...PANELES,ligero:true,tareas:queda}}});
+  await v.manos().tarea({n:1,hecha:true});
+  await v.manos().tarea({pon:'Llamar al proveedor'});
+  await v.manos().tarea({n:1,quita:true});
+  assert.deepEqual(pedidos,[{n:1,hecha:true},{pon:'Llamar al proveedor'},{n:1,quita:true}]);
+  assert.deepEqual(v.panel('pinta').at(-1).tareas,queda);
+  assert.deepEqual(v.escena('pinta').at(-1).tareas,queda);
+  await v.manos().tarea({n:9,hecha:true});
+  assert.match(v.ids.aviso.textContent,/No hay ninguna tarea/);
+});
+
 test('Desde el panel se para un encargo en marcha y se lee lo que sacó uno terminado',async()=>{
   const pedidos=[];
   const v=await abre({encargo_para:c=>{pedidos.push(c);if(c.n===9)throw Object.assign(new Error('No hay ningún encargo con ese número.'),{codigo:'ENCARGO_NADA'});

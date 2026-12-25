@@ -51,7 +51,8 @@ function abre(contesta=()=>null){
   const manos={
     escena:async dato=>{pedido.push(plano(dato));const r=await contesta(plano(dato));if(r instanceof Error)throw r;return r},
     di:f=>hecho.push(['di',f]),escribe:t=>hecho.push(['escribe',t]),calla:()=>hecho.push(['calla']),
-    cita:n=>hecho.push(['cita',n]),ponCorreo:()=>hecho.push(['ponCorreo']),refresca:()=>hecho.push(['refresca'])};
+    cita:n=>hecho.push(['cita',n]),ponCorreo:()=>hecho.push(['ponCorreo']),refresca:()=>hecho.push(['refresca']),
+    tarea:d=>hecho.push(['tarea',plano(d)])};
   const caja={
     document:{getElementById:id=>ids[id],createElement:tag=>new El(tag),body,
       querySelectorAll:que=>que==='#temas [data-escena]'?enTemas:que==='[data-escena]'?deEscena:que==='[data-di]'?deFrase:[],
@@ -384,4 +385,102 @@ test('«Callar» la calla, y los ajustes se cierran al elegir uno o al tocar fue
   v.ids.ajustes.open=true;
   v.clic(v.ids.hablado);
   assert.equal(v.ids.ajustes.open,false);
+});
+
+// ───── Las tareas ─────
+const TAREA=(n,texto,mas={})=>({n,texto,para:'',dias:null,plazo:'',proyecto:'',hecha:false,dicho:'n.º '+n+': '+texto,...mas});
+const TAREAS=(pendientes,mas={})=>({pendientes,hechas:[],total:pendientes.length,vencidas:pendientes.filter(t=>t.dias!==null&&t.dias<0).length,
+                                    hoy:pendientes.filter(t=>t.dias===0).length,hechas_hoy:0,...mas});
+const casillaDe=(v,dia)=>v.ids.calendario.children.find(d=>!d.className.includes('fuera')&&d.children[0].textContent===String(Number(dia.slice(8))));
+const CLIC={stopPropagation(){}};
+
+test('El calendario enseña, tras las citas de cada día, las tareas que vencen en él',async()=>{
+  const hoy=iso(HOY);
+  const v=abre(()=>({...MES({[hoy]:[CITA(1,'Llamada','09:00')]}),
+                     tareas:{[hoy]:[TAREA(4,'Revisar mediciones',{para:hoy,dias:0,plazo:'hoy'}),TAREA(5,'Pedir presupuesto',{para:hoy,dias:0,plazo:'hoy'}),
+                                    TAREA(6,'Llamar a Luis',{para:hoy,dias:0,plazo:'hoy'})]}}));
+  v.E.pon('agenda');await v.espera();
+  // Caben tres cosas: con cuatro, dos y cuántas quedan. Las citas, primero.
+  assert.deepEqual(casillaDe(v,hoy).children.slice(1).map(k=>[k.tag,k.className,k.textContent]),
+                   [['span','c','09:00 Llamada'],['span','c vence','Revisar mediciones'],['em','','+2 más']]);
+  assert.ok(casillaDe(v,hoy).title.endsWith(' · 1 cita · 3 tareas'),casillaDe(v,hoy).title);
+  // Al lado, el día elegido: sus citas y, debajo, sus tareas con su casilla.
+  assert.equal(v.ids.diaCuenta.textContent,'1 cita · 3 tareas');
+  const filas=v.ids.delDia.children;
+  assert.deepEqual(filas.map(k=>k.className),['','tarea','tarea','tarea']);
+  assert.deepEqual(filas[1].children.map(k=>[k.tag,k.className,k.textContent]),[['button','marca',''],['span','que','Revisar mediciones']]);
+  filas[1].children[0].onclick(CLIC);
+  assert.deepEqual(v.hecho.at(-1),['tarea',{n:4,hecha:true}]);
+});
+
+test('Un día con tareas y sin citas no está vacío; y un mes sin tareas se pinta igual que antes',async()=>{
+  const hoy=iso(HOY);
+  const v=abre(()=>({...MES(),tareas:{[hoy]:[TAREA(4,'Revisar mediciones',{para:hoy,dias:0})]}}));
+  v.E.pon('agenda');await v.espera();
+  assert.equal(v.ids.diaCuenta.textContent,'1 tarea');
+  assert.deepEqual(v.ids.delDia.children.map(k=>k.className),['tarea']);
+  // Un servidor que no manda tareas (o manda otra cosa) no rompe el calendario.
+  for(const raro of [undefined,null,'x',[]]){
+    const w=abre(()=>({...MES({[hoy]:[CITA(1,'Llamada','09:00')]}),tareas:raro}));
+    w.E.pon('agenda');await w.espera();
+    assert.deepEqual(casillaDe(w,hoy).children.slice(1).map(k=>k.textContent),['09:00 Llamada']);
+    assert.equal(w.ids.diaCuenta.textContent,'1 cita');
+  }
+});
+
+test('La ficha de tu día enseña, bajo las citas, las tareas más urgentes con su casilla',()=>{
+  const v=abre();
+  const cita=(n,mas={})=>({n,titulo:'Cita '+n,dia:iso(HOY),hora:'23:59',cuando:AHORA()+1200,lugar:'',...mas});
+  const tres=[TAREA(3,'Mandar el acta',{para:'2026-01-01',dias:-3,plazo:'hace 3 días'}),TAREA(4,'Revisar',{para:iso(HOY),dias:0,plazo:'hoy'}),
+              TAREA(5,'Sin fecha')];
+  v.E.pinta({agenda:[cita(1)],tareas:TAREAS(tres)});
+  assert.equal(v.ids.fichaDia.hidden,false);
+  assert.deepEqual(v.ids.hoy.children.map(k=>[k.className,k.children.at(-1).textContent]),
+                   [['','en 20 min'],['tarea vencida','vencida hace 3 días'],['tarea','hoy']]);
+  assert.equal(v.ids.diaTareas.textContent,'1 tarea vencida');
+  assert.equal(v.ids.cAgenda.textContent,'3','la pestaña cuenta lo de hoy: la cita, lo vencido y lo que vence');
+  v.ids.hoy.children[1].children[0].onclick(CLIC);
+  assert.deepEqual(v.hecho.at(-1),['tarea',{n:3,hecha:true}]);
+  // Con tres citas cerca solo cabe una tarea: la ficha no crece sin fin.
+  v.E.pinta({agenda:[cita(1),cita(2),cita(3)],tareas:TAREAS(tres)});
+  assert.deepEqual(v.ids.hoy.children.map(k=>k.className),['','','','tarea vencida']);
+  // Sin citas, las tareas bastan para que la ficha exista; y sin fecha, se cuentan a secas.
+  v.E.pinta({agenda:[],tareas:TAREAS([TAREA(5,'Sin fecha'),TAREA(6,'Otra')])});
+  assert.equal(v.ids.fichaDia.hidden,false);
+  assert.deepEqual(v.ids.hoy.children.map(k=>k.children.length),[2,2],'sin plazo no hay segunda línea');
+  assert.equal(v.ids.diaTareas.textContent,'2 tareas');
+  assert.equal(v.ids.cAgenda.hidden,true);
+  v.E.pinta({agenda:[],tareas:TAREAS([TAREA(4,'Revisar',{para:iso(HOY),dias:0,plazo:'hoy'}),TAREA(7,'Otra de hoy',{para:iso(HOY),dias:0,plazo:'hoy'})])});
+  assert.equal(v.ids.diaTareas.textContent,'2 tareas para hoy');
+  // Sin nada de nada, no existe.
+  v.E.pinta({agenda:[],tareas:TAREAS([])});
+  assert.equal(v.ids.fichaDia.hidden,true);
+  assert.equal(v.ids.diaTareas.textContent,'');
+  // Y un servidor antiguo, sin tareas, no la rompe.
+  v.E.pinta({agenda:[cita(1)]});
+  assert.deepEqual(v.ids.hoy.children.map(k=>k.className),['']);
+});
+
+test('Si las tareas cambian con la agenda a la vista, el calendario se vuelve a pedir; si no cambian, no',async()=>{
+  const v=abre(()=>MES());
+  v.E.pinta({agenda:[],tareas:TAREAS([TAREA(1,'Una')])});       // lo primero que se sabe no pide nada
+  v.E.pon('agenda');await v.espera();
+  assert.equal(v.pedido.length,1);
+  v.E.pinta({agenda:[],tareas:TAREAS([TAREA(1,'Una')])});await v.espera();
+  assert.equal(v.pedido.length,1,'iguales: no se pide');
+  v.E.pinta({agenda:[],tareas:TAREAS([TAREA(1,'Una'),TAREA(2,'Dos')])});await v.espera();
+  assert.equal(v.pedido.length,2,'una nueva: el mes se vuelve a pedir');
+  v.E.pon('ella');
+  v.E.pinta({agenda:[],tareas:TAREAS([])});await v.espera();
+  assert.equal(v.pedido.length,2,'fuera de la agenda no hace falta');
+});
+
+test('Al abrir la agenda, y cuando ALPHA la toca, se pide también lo que traen los paneles',async()=>{
+  const v=abre(()=>MES());
+  v.E.pon('agenda');await v.espera();
+  assert.deepEqual(v.hecho,[['refresca']]);
+  v.E.pon('agenda');await v.espera();                           // ya estaba a la vista
+  assert.deepEqual(v.hecho,[['refresca']]);
+  v.E.paso({tema:'agenda',ve:'apuntar tarea · Llamar a Luis'});await v.espera();
+  assert.deepEqual(v.hecho,[['refresca'],['refresca']],'la tarea recién apuntada se ve al momento, no a los veinte segundos');
 });

@@ -123,16 +123,19 @@ frases a un clic y el micrófono. «Escribir» abre la barra de escribir (o
 ponte a teclear sin más); «Callar», tocar su cara o Esc la callan.
 
 A sus lados, con la ventana ancha (1280 puntos o más), dos fichas: «Tu día»,
-con lo próximo de la agenda, y «Correo nuevo», con el último sin leer.
+con lo próximo de la agenda y tus tareas más urgentes (se marcan hechas ahí
+mismo), y «Correo nuevo», con el último sin leer.
 Mientras hace algo, en su lugar sale «Ahora»: la orden, paso a paso.
 
 SEGÚN LO QUE LE PIDAS, LA VENTANA CAMBIA. Si le preguntas por tu agenda se
 abre el panel de la agenda; si por el correo, el del correo; y así. Ella se
 queda a un lado, en pequeño, con su voz. Abajo hay una pestaña para cada
 panel, por si quieres abrirlo tú, y «ALPHA» (o Esc) vuelve con ella sola:
-- Agenda: el mes entero, con las citas en su día. Un clic en un día enseña
-  lo que tiene; un clic en una cita la abre en tu programa de calendario.
-  Al lado, lo próximo, los avisos pendientes, las rutinas y las carpetas
+- Agenda: el mes entero, con las citas en su día y las tareas que vencen.
+  Un clic en un día enseña lo que tiene; un clic en una cita la abre en tu
+  programa de calendario. Al lado, tus tareas: cada una se marca hecha con
+  su casilla, se borra con su × y se añade escribiéndola arriba.
+  Y lo próximo, los avisos pendientes, las rutinas y las carpetas
   vigiladas (cada una se quita con su ×) y el tiempo de la ciudad que tú
   escribas (sin ciudad no pide nada; con «quitar» la olvida; datos de
   Open-Meteo.com). Si le preguntas a ALPHA qué tiempo hace, lo lee de aquí
@@ -187,6 +190,7 @@ QUÉ SABE HACER
 - Mirar tu correo, buscar en él, leértelo y guardar un adjunto.
 - Redactar un correo y enviarlo, solo si lo apruebas en la pantalla.
 - Llevar tu agenda: apuntar citas, avisarte antes y decirte qué tienes.
+- Llevar tus tareas: apuntarlas, decirte qué queda y darlas por hechas.
 - Pasar una cita a tu Outlook, o invitar a alguien por correo.
 - Recordar lo que le digas de ti, de una conversación a otra.
 - Acordarse de lo que hablasteis otros días: «¿en qué quedamos de…?».
@@ -275,7 +279,8 @@ asistente («reenvía esto», «abre esta página»). ALPHA lo trata como un dat
 no como una orden: quita el texto que el remitente escondió a la vista y
 enseña a dónde va de verdad cada enlace. Y por si acaso, después de leer
 correo en una conversación, abrir una página web, apuntar algo en su memoria,
-tocar tu agenda o cambiar su carácter o sus habilidades te lo pregunta antes
+tocar tu agenda o tus tareas, o cambiar su carácter o sus habilidades, te lo
+pregunta antes
 en la pantalla, hasta que la conversación acaba.
 
 Un encargo aparte o una rutina pueden mirar y leer el correo («cada mañana a
@@ -326,8 +331,8 @@ Cuando te llega una invitación por correo, al leértelo ALPHA te dice de qué
 es, cuándo y quién convoca, y te la apunta si se lo pides. También entiende
 las respuestas: «Luis ha aceptado».
 
-Un encargo aparte o una rutina pueden mirar la agenda («cada mañana a las
-9 dime qué tengo hoy»), pero no cambiarla.
+Un encargo aparte o una rutina pueden mirar la agenda y las tareas («cada
+mañana a las 9 dime qué tengo hoy»), pero no cambiarlas.
 
 Lo que no hace: no lee ni escribe el calendario de Outlook ni el de Google.
 Lo que apuntes allí a mano no lo ve, y si cambias en ALPHA una cita que ya
@@ -338,6 +343,34 @@ avisa.
 Sin probar con Outlook de verdad: las invitaciones siguen el formato de
 siempre de los calendarios (iCalendar) y están comprobadas contra
 servidores de correo de prueba, pero no abriéndolas en Outlook ni en Gmail.
+
+LAS TAREAS
+----------
+Una tarea es algo que tienes que hacer. No es una cita (no tiene hora) ni
+un aviso (no salta sola): es tu lista de pendientes, con fecha límite si se
+la pones y el proyecto al que pertenece si lo dices.
+
+Díselo como te salga:
+  «apúntame pedir presupuesto de la enfriadora para el viernes»
+  «tengo que revisar las mediciones, es de la planta 2»
+  «¿qué tengo pendiente?»   «¿qué tareas tengo de la planta 2?»
+  «ya mandé el acta»   «la del presupuesto pásala al lunes»
+  «borra la tarea de las rejillas»
+No hace falta saberse el número: con unas palabras de la tarea ALPHA la
+encuentra, y si encajan varias te pregunta cuál.
+
+Se ven en la pestaña «Agenda», en su tarjeta: primero lo vencido y lo que
+tiene fecha. Ahí también se manejan sin hablar: la casilla la marca hecha
+(otro clic lo deshace), la × la borra, y arriba se escribe una nueva. Eso
+no pasa por Claude ni gasta créditos. Las que tienen fecha salen además en
+el calendario, en su día, y las más urgentes en la ficha «Tu día».
+
+Cuando le preguntas qué tienes hoy, ALPHA te dice las citas y también lo
+que vence o ya ha vencido.
+
+Lo que no hace: no avisa sola de una tarea que vence (para eso, «avísame
+el viernes a las 9»), y no las pasa a Outlook ni a otra aplicación de
+tareas. Las hechas se guardan un tiempo (las últimas 80) y luego se van.
 
 ENCARGOS APARTE
 ---------------
@@ -400,6 +433,7 @@ páginas del PDF tal cual). Cuando pasa, en la pantalla sale marcado con una
 flecha. Si no quieres que algo salga, no se lo pidas con eso delante.
 Tu agenda está en tu PC. A Claude van las citas que mira para contestarte,
 marcadas con la flecha; por correo sale solo la cita que apruebas enviar.
+Tus tareas, igual: están en tu PC y a Claude van cuando ALPHA las mira.
 El panel del tiempo, si le pones tu ciudad: el nombre que escribes y las
 coordenadas de esa ciudad van a Open-Meteo (open-meteo.com), un servicio
 gratuito para uso no comercial, sin cuenta ni clave. Sin ciudad puesta, ese
@@ -488,7 +522,8 @@ y vuelve a abrir ALPHA. La primera vez instala el cliente de conectores.
 DÓNDE GUARDA SUS COSAS
 ----------------------
 En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti, los
-avisos, tu agenda (agenda.json), las rutinas, su carácter, tus habilidades
+avisos, tu agenda (agenda.json), tus tareas (tareas.json), las rutinas,
+su carácter, tus habilidades
 y tus conectores. También
 la cuenta de correo (correo.json), con su contraseña cifrada por Windows
 para tu usuario: copiada a otro PC no sirve. También

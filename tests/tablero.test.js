@@ -44,7 +44,8 @@ function abre(){
                tiempoBusca:async c=>{hecho.push(['busca',c]);if(caja.ciudades instanceof Error)throw caja.ciudades;return {lugares:caja.ciudades||[]}},
                tiempoPon:s=>hecho.push(['pon',JSON.parse(JSON.stringify(s))]),tiempoQuita:()=>hecho.push(['quita']),
                encargoPara:n=>hecho.push(['para',n]),encargoVer:e=>hecho.push(['ver',e]),
-               rutinaQuita:n=>hecho.push(['quita-rutina',n]),cita:n=>hecho.push(['cita',n])};
+               rutinaQuita:n=>hecho.push(['quita-rutina',n]),cita:n=>hecho.push(['cita',n]),
+               tarea:d=>hecho.push(['tarea',JSON.parse(JSON.stringify(d))])};
   let reloj=1000;
   const caja={
     document:{getElementById:id=>ids[id],createElement:tag=>new El(tag),createElementNS:(_,tag)=>new El(tag),hidden:false},
@@ -599,4 +600,92 @@ test('Los paneles de encargos y de rutinas no crecen sin fin',()=>{
   assert.equal(v.ids.rutinas.children.at(-1).textContent,'y 4 más · pregúntame «¿qué rutinas tengo?»');
   assert.equal(v.ids.nRutinas.textContent,'5 rutinas · 4 vigilancias','la cuenta sí es de todas');
   assert.deepEqual(v.ids.encargos.children.map(li=>li.title.split(' · ')[0]),['Encargo 6','Encargo 9','Encargo 8'],'el que está en marcha, y los dos últimos');
+});
+
+// ───── Las tareas ─────
+const TAREA=(n,texto,mas={})=>({n,texto,para:'',dias:null,plazo:'',proyecto:'',hecha:false,dicho:'n.º '+n+': '+texto,...mas});
+const TAREAS=(pendientes,mas={})=>({pendientes,hechas:[],total:pendientes.length,vencidas:pendientes.filter(t=>t.dias!==null&&t.dias<0).length,
+                                    hoy:pendientes.filter(t=>t.dias===0).length,hechas_hoy:0,...mas});
+
+test('Sin tareas la tarjeta dice cómo apuntar una; con ellas, cuántas quedan y cuántas han vencido',()=>{
+  const v=abre();
+  v.T.pinta(VIVO());
+  assert.equal(v.ids.nTareas.textContent,'');
+  assert.deepEqual(v.ids.tareas.children.map(k=>k.className),['vacio']);
+  assert.match(v.ids.tareas.textContent,/Escríbela arriba, o dime «apúntame/);
+  v.T.pinta({...VIVO(),tareas:TAREAS([TAREA(3,'Mandar el acta',{para:'2026-12-22',dias:-2,plazo:'hace 2 días',proyecto:'Nave Hidrotec'}),
+                                      TAREA(1,'Revisar mediciones',{para:'2026-12-24',dias:0,plazo:'hoy'}),TAREA(2,'Ordenar catálogos')])});
+  assert.equal(v.ids.nTareas.textContent,'3 pendientes · 1 vencida');
+  const [acta,revisar,ordenar]=v.ids.tareas.children;
+  assert.equal(acta.className,'tarea vencida');
+  // La casilla, lo que dice, el botón de borrar y, debajo, el proyecto y el plazo.
+  assert.deepEqual(acta.children.map(k=>[k.tag,k.className]),[['button','marca'],['span','que'],['button','quita'],['span','datos']]);
+  assert.deepEqual(acta.children[3].children.map(k=>[k.tag,k.className,k.textContent]),[['i','proy','Nave Hidrotec'],['em','','hace 2 días']]);
+  assert.equal(acta.title,'n.º 3: Mandar el acta');
+  assert.equal(revisar.className,'tarea');
+  assert.deepEqual(revisar.children[3].children.map(k=>k.textContent),['hoy']);
+  assert.equal(ordenar.children.length,3,'sin proyecto ni fecha no hay segunda línea');
+  v.T.pinta({...VIVO(),tareas:TAREAS([TAREA(1,'Una')])});
+  assert.equal(v.ids.nTareas.textContent,'1 pendiente');
+});
+
+test('Una tarea se marca hecha con su casilla, se deshace con otro clic y se borra con su botón',()=>{
+  const v=abre();
+  v.T.pinta({...VIVO(),tareas:TAREAS([TAREA(4,'Pedir presupuesto',{para:'2026-12-25',dias:1,plazo:'mañana'})],
+                                     {hechas:[TAREA(7,'Confirmar la sala',{hecha:true,para:'2026-12-24',dias:0,plazo:'hoy'})],hechas_hoy:1})});
+  const [pendiente,hecha]=v.ids.tareas.children;
+  assert.equal(pendiente.children[0].attrs['aria-pressed'],'false');
+  assert.equal(pendiente.children[0].attrs['aria-label'],'Marcar como hecha «Pedir presupuesto»');
+  pendiente.children[0].onclick();
+  assert.deepEqual(v.hecho.at(-1),['tarea',{n:4,hecha:true}]);
+  // La que se hizo hoy sigue a la vista, tachada y sin plazo: otro clic la devuelve.
+  assert.equal(hecha.className,'tarea hecha');
+  assert.equal(hecha.children[0].attrs['aria-pressed'],'true');
+  assert.equal(hecha.children.length,3);
+  hecha.children[0].onclick();
+  assert.deepEqual(v.hecho.at(-1),['tarea',{n:7,hecha:false}]);
+  pendiente.children[2].onclick();
+  assert.deepEqual(v.hecho.at(-1),['tarea',{n:4,quita:true}]);
+  assert.equal(pendiente.children[2].title,'Borrar «Pedir presupuesto»');
+});
+
+test('Si no caben todas se dice cuántas faltan; y con todo hecho, también se dice',()=>{
+  const v=abre();
+  v.T.pinta({...VIVO(),tareas:TAREAS([TAREA(1,'Una'),TAREA(2,'Dos')],{total:7})});
+  assert.equal(v.ids.nTareas.textContent,'7 pendientes');
+  assert.deepEqual(v.ids.tareas.children.map(k=>k.className),['tarea','tarea','vacio']);
+  assert.match(v.ids.tareas.children[2].textContent,/^y 5 más · pregúntame/);
+  v.T.pinta({...VIVO(),tareas:TAREAS([],{hechas:[TAREA(1,'Una',{hecha:true})],hechas_hoy:1})});
+  assert.equal(v.ids.nTareas.textContent,'todo hecho');
+  assert.deepEqual(v.ids.tareas.children.map(k=>k.className),['tarea hecha']);
+});
+
+test('Escribir una tarea y dar a Intro la añade, limpia el campo, y vacía no hace nada',()=>{
+  const v=abre();
+  let parado=0;
+  const envia=()=>v.ids.tareaNueva.onsubmit({preventDefault(){parado++}});
+  v.ids.tareaTexto.value='   ';
+  envia();
+  assert.deepEqual(v.hecho,[]);
+  v.ids.tareaTexto.value='  Llamar al proveedor  ';
+  envia();
+  assert.deepEqual(v.hecho,[['tarea',{pon:'Llamar al proveedor'}]]);
+  assert.equal(v.ids.tareaTexto.value,'');
+  assert.equal(parado,2,'la página no se recarga');
+});
+
+test('La tarjeta de tareas no se repinta si nada cambia, y lo que dice una tarea entra como texto',()=>{
+  const v=abre();
+  const malo='<img src=x onerror=alert(1)>';
+  const datos=()=>({...VIVO(),tareas:TAREAS([TAREA(1,malo,{proyecto:'<b>x</b>'})])});
+  v.T.pinta(datos());
+  const antes=v.ids.tareas.children[0];
+  v.T.pinta(datos());
+  assert.equal(v.ids.tareas.children[0],antes);
+  assert.equal(antes.children[1].textContent,malo);
+  assert.deepEqual(antes.children.map(k=>k.tag),['button','span','button','span'],'ninguna etiqueta de más');
+  assert.deepEqual(antes.children[3].children.map(k=>k.tag),['i']);
+  // Datos rotos no tumban la ventana.
+  v.T.pinta({...VIVO(),tareas:null});
+  assert.deepEqual(v.ids.tareas.children.map(k=>k.className),['vacio']);
 });

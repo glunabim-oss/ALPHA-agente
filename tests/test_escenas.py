@@ -259,7 +259,7 @@ class PanelesTests(unittest.TestCase):
         mide.assert_not_called()
         mira.assert_not_called()
         self.assertEqual(set(ligero), {"pendientes", "accesos", "archivos", "tiempo", "encargos", "rutinas", "agenda",
-                                       "correo", "ligero"})
+                                       "correo", "tareas", "ligero"})
         self.assertTrue(ligero["ligero"])
 
 

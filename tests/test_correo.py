@@ -788,7 +788,8 @@ class ArnesTests(Caso):
         self.assertIs(manos["enviar_correo"].detalle, correo.detalle)
         self.assertEqual({n for n, m in manos.items() if m.ajeno}, {"correo", "leer_correo", "guardar_adjunto"})
         self.assertEqual({n for n, m in manos.items() if m.recela}, {"abrir", "recordar", "guardar_habilidad", "cambiar_caracter",
-                                                                      "apuntar_cita", "cambiar_cita", "borrar_cita"})
+                                                                      "apuntar_cita", "cambiar_cita", "borrar_cita",
+                                                                      "apuntar_tarea", "cambiar_tarea", "borrar_tarea"})
         for nombre in ("correo", "leer_correo"):
             self.assertTrue(manos[nombre].sale, "lo que se lee va a Claude: se avisa")
         self.assertFalse(manos["guardar_borrador"].permiso)

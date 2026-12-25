@@ -169,7 +169,7 @@ body.activa .onda{opacity:1}
 
 /* ----- las dos fichas que flotan a sus lados ----- */
 .flota{
-  position:absolute;top:calc(var(--lente)/2);transform:translateY(-50%);width:320px;z-index:1;
+  position:absolute;top:max(calc(var(--lente)/2),190px);transform:translateY(-50%);width:320px;z-index:1;
   display:flex;flex-direction:column;gap:10px;padding:18px 20px;
   background:var(--tarjeta);border:1px solid var(--borde);border-radius:20px;box-shadow:var(--sombra-hoja);
   animation:entra .4s cubic-bezier(.2,.8,.3,1) both;
@@ -440,7 +440,7 @@ body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc{display:flex
 .vuelve:hover{background:var(--alza)}
 .cuerpo{flex:1;min-height:0;display:grid;gap:16px}
 .lateral{min-width:0;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
-.c-agenda{grid-template-columns:minmax(0,1.75fr) minmax(280px,1fr)}
+.c-agenda{grid-template-columns:minmax(0,2.2fr) minmax(250px,1fr) minmax(260px,1fr)}
 .c-correo{grid-template-columns:minmax(290px,.8fr) minmax(0,1.5fr)}
 .c-archivos{grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr)}
 .c-pc{grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
@@ -537,6 +537,40 @@ body[data-escena="charla"] .pides::before{
 .citas li em{color:var(--enlace);font-weight:600}
 #delDia li em{margin:0;min-width:92px}
 .citas li:not(.vacio):hover .que,.citas li:focus-visible .que{color:var(--texto)}
+/* las tareas: una casilla que se marca, lo que dice, de que proyecto es y para cuando */
+.tareas{display:flex;flex-direction:column}
+.tareas .busca{margin:0 0 12px}
+.tareas ul{flex:1;min-height:0;overflow-y:auto;padding-right:2px;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+li.tarea,.citas li.tarea{align-items:center;cursor:default}
+.panel li.tarea{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:3px 10px;align-items:start}
+.panel li.tarea span.que{
+  white-space:normal;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+}
+.panel li.tarea .datos{grid-column:2;display:flex;align-items:center;gap:8px;min-width:0}
+.panel li.tarea .datos em{margin:0}
+.panel li.tarea .datos .proy{max-width:72%}
+#hoy li.tarea .marca{grid-row:1/3}
+#hoy li.tarea.vencida i{color:var(--aviso);font-weight:600}
+.marca{
+  flex:none;position:relative;width:20px;height:20px;padding:0;border:1.6px solid #8fabd0;border-radius:6px;background:var(--tarjeta);
+  cursor:pointer;transition:border-color .15s,background .15s;
+}
+.marca:hover{border-color:var(--acento)}
+.marca[aria-pressed="true"]{background:var(--degradado);border-color:transparent}
+.marca[aria-pressed="true"]::after{
+  content:"";position:absolute;left:5.5px;top:1.5px;width:5px;height:10px;
+  border:solid var(--sobre-acento);border-width:0 2px 2px 0;transform:rotate(45deg);
+}
+li.tarea.hecha .que{text-decoration:line-through;color:var(--tenue)}
+li.tarea.vencida em{color:var(--aviso);font-weight:600}
+li.tarea .proy{
+  flex:none;max-width:36%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 8px;border-radius:999px;
+  background:var(--hueco);font-size:11.5px;font-style:normal;font-weight:600;color:var(--rotulo);
+}
+.dia .c.vence{position:relative;padding-left:18px;background:transparent;color:var(--suave);box-shadow:inset 0 0 0 1px var(--borde-vivo)}
+.dia .c.vence::before{
+  content:"";position:absolute;left:6px;top:50%;width:6px;height:6px;margin-top:-4px;border:1.4px solid #7f9cc2;border-radius:2px;
+}
 
 /* el correo */
 .bandeja,.lectura{display:flex;flex-direction:column;min-height:0;flex:initial}
@@ -661,11 +695,13 @@ body[data-escena="charla"] .pides::before{
 @keyframes late{0%,100%{opacity:1}50%{opacity:.3}}
 
 /* lo que hace sola: rutinas y carpetas vigiladas */
-.panel li.rutina .quita{
+.panel li.rutina .quita,.panel li.tarea .quita{
   flex:none;margin-left:6px;width:24px;height:24px;padding:0;border:0;border-radius:50%;
   background:var(--hueco);color:var(--apagado);font-size:13px;line-height:24px;cursor:pointer;opacity:.6;
 }
 .panel li.rutina:hover .quita,.panel li.rutina .quita:focus-visible{opacity:1;color:var(--aviso)}
+.panel li.tarea .quita{margin-left:0;opacity:.3}
+.panel li.tarea:hover .quita,.panel li.tarea .quita:focus-visible{opacity:1;color:var(--aviso)}
 
 /* sentidos */
 .sent li b{width:92px;flex:none;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--apagado)}
@@ -712,6 +748,11 @@ body[data-escena="charla"] .pides::before{
   body[data-escena="ella"] .flota{display:none}
   #fecha{display:none}
 }
+/* Con menos anchura la agenda va a dos columnas: el calendario y, a su lado, las tareas encima de lo demas. */
+@media (min-width:1100px) and (max-width:1599px){
+  .c-agenda{grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr);grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)}
+  .c-agenda .mes{grid-row:1/3}
+}
 /* Ventana mediana con un panel: arriba, en una franja, ella en pequeno y lo que dice; debajo, el panel
    entero; y abajo, el microfono junto a la barra de escribir. */
 @media (max-width:1099px){
@@ -751,6 +792,7 @@ body[data-escena="charla"] .pides::before{
   .tema{padding:14px 16px 16px;gap:12px}
   .mes{min-height:330px}
   .bandeja{min-height:200px;max-height:240px}
+  .tareas{min-height:290px;max-height:350px}
   .lectura{min-height:260px}
   .cabeza .frases{display:none}
   .reloj .clima span{display:none}

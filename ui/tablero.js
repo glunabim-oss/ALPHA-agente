@@ -220,6 +220,52 @@ function pinta(d){
   tiempo(d.tiempo || null);
   encargos(d.encargos || []);
   rutinas(d.rutinas || []);
+  tareas(d.tareas || null);
+}
+
+/* ---------- las tareas ----------
+   Lo que tiene por hacer. Cada una se marca hecha con un clic en su casilla (y se deshace
+   con otro), se borra con su boton y se anade escribiendola arriba: nada de eso pasa por
+   Claude. Lo que dice una tarea se pinta como texto. */
+function tarea(t){
+  const vencida = !t.hecha && typeof t.dias === 'number' && t.dias < 0;
+  const li = crea('li', 'tarea' + (t.hecha ? ' hecha' : '') + (vencida ? ' vencida' : ''));
+  const marca = boton('marca', t.hecha ? 'Volver a dejarla pendiente' : 'Marcar como hecha');
+  marca.setAttribute('aria-label', (t.hecha ? 'Volver a dejar pendiente «' : 'Marcar como hecha «') + t.texto + '»');
+  marca.setAttribute('aria-pressed', String(!!t.hecha));
+  marca.onclick = () => manos.tarea({n:t.n, hecha:!t.hecha});
+  const quita = boton('quita', 'Borrar «' + t.texto + '»');
+  quita.textContent = '×';
+  quita.onclick = () => manos.tarea({n:t.n, quita:true});
+  li.title = t.dicho || t.texto;
+  li.append(marca, crea('span', 'que', t.texto), quita);
+  // Debajo, de que proyecto es y para cuando: el plazo lo dice el servidor («hoy», «mar 29»).
+  const datos = crea('span', 'datos');
+  if(t.proyecto) datos.append(crea('i', 'proy', t.proyecto));
+  if(t.plazo && !t.hecha) datos.append(crea('em', '', t.plazo));
+  if(datos.children.length) li.append(datos);
+  return li;
+}
+function tareas(v){
+  v = v || {pendientes:[], hechas:[], total:0, vencidas:0, hoy:0, hechas_hoy:0};
+  if(!cambia('tareas', v)) return;
+  $('nTareas').textContent = [v.total ? v.total + (v.total === 1 ? ' pendiente' : ' pendientes') : '',
+                              v.vencidas ? v.vencidas + (v.vencidas === 1 ? ' vencida' : ' vencidas') : '',
+                              !v.total && v.hechas_hoy ? 'todo hecho' : ''].filter(Boolean).join(' · ');
+  // Caben las mas urgentes: el resto se le pregunta.
+  const sobran = v.total - v.pendientes.length;
+  const filas = [...v.pendientes.map(tarea),
+                 ...(sobran > 0 ? [vacio('y ' + sobran + ' más · pregúntame «¿qué tengo pendiente?»')] : []),
+                 ...v.hechas.map(tarea)];
+  $('tareas').replaceChildren(...(filas.length ? filas
+    : [vacio('Nada pendiente. Escríbela arriba, o dime «apúntame llamar al proveedor para el viernes».')]));
+}
+function tarea_nueva(e){
+  e.preventDefault();
+  const campo = $('tareaTexto'), texto = campo.value.trim();
+  if(!texto) return;
+  campo.value = '';
+  manos.tarea({pon:texto});
 }
 
 /* ---------- lo que hace sola ----------
@@ -521,6 +567,7 @@ function arranca(m){
   if(manos) return;
   manos = m;
   prepara_sistema();
+  $('tareaNueva').onsubmit = tarea_nueva;
   for(let i = 0; i < BARRAS; i++){ const b = crea('i'); barras.push(b); $('onda').append(b); }
   for(const b of $('sonido').children) if(b.dataset && b.dataset.accion) b.onclick = () => manos.tecla(b.dataset.accion);
   for(const b of $('rapidas').children) b.onclick = () => manos.di(b.textContent);
@@ -532,5 +579,5 @@ function arranca(m){
 const visible = () => !document.hidden && $('sistema').offsetParent !== null;
 
 return Object.freeze({arranca, pinta, sentidos, orden, paso, fin, tiempos, mes, micro, visible,
-                      _:{tasa, hace, cita, inicial, tipo, parte, gigas, miles, que_dia, saludo}});
+                      _:{tasa, hace, cita, inicial, tipo, parte, gigas, miles, que_dia, saludo, tarea}});
 })();
