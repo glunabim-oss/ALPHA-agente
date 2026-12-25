@@ -145,16 +145,21 @@ def _corre(e: Encargo, obrero) -> None:
             como, dice = "fallo", str(exc)
     except Exception as exc:                   # noqa: BLE001 - un encargo no tumba nada
         como, dice = "fallo", f"Ha fallado por dentro ({type(exc).__name__})."
+    acabo = time.time()
     with CERROJO:
-        e.como, e.dice, e.acabo = como, dice[:6000], time.time()
         e.usd = max(e.usd, float(getattr(obrero, "gastado", 0.0) or 0.0))
+    # Primero se apunta y se cobra, y lo ultimo es darlo por acabado: quien lo vea terminado (la ventana, la
+    # conversacion) ya lo encuentra en el registro y en la cuenta del dia. Al reves quedaba un instante en que
+    # estaba «hecho» y no constaba en ningun sitio.
     registro.apunta({"encargo": e.titulo, "fin": como, "pasos": e.pasos, "usd": round(e.usd, 5),
-                     "segundos": round(e.acabo - e.empezo, 1)})
+                     "segundos": round(acabo - e.empezo, 1)})
     if e.al_acabar:
         try:
             e.al_acabar(e)
         except Exception:                      # noqa: BLE001 - llevar la cuenta no tumba el encargo
             pass
+    with CERROJO:
+        e.como, e.dice, e.acabo = como, dice[:6000], acabo
 
 
 def encarga(encargo: str, titulo: str = "", origen: str = "", al_acabar=None) -> str:

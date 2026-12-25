@@ -62,6 +62,24 @@ class HacerTests(Caso):
         self.assertEqual(registro.ultimos(1)[0]["encargo"], "Resumir informes")
         self.assertAlmostEqual(nube.gasto()["usd"], hecho["usd"], places=3)
 
+    def test_it_is_written_down_and_charged_before_it_shows_as_finished(self):
+        # Quien ve un encargo acabado ya lo encuentra en el registro y cobrado. Si se diera por acabado antes,
+        # habría un instante en que está «hecho» y no consta en ningún sitio (en Windows, esta carrera se perdía).
+        orden = []
+        de_verdad = registro.apunta
+
+        def apunta(dato):
+            orden.append(("registro", encargos.vistos()[0]["como"]))
+            de_verdad(dato)
+
+        self.monta(respuesta([T("Hecho.")]))
+        with mock.patch.object(registro, "apunta", apunta):
+            encargos.encarga(PIDE["encargo"], "Algo", al_acabar=lambda e: orden.append(("cobro", encargos.vistos()[0]["como"])))
+            hecho = self.acaba()
+        self.assertEqual(hecho["como"], "hecho")
+        self.assertEqual(orden, [("registro", "marcha"), ("cobro", "marcha")])
+        self.assertEqual(registro.ultimos(1)[0]["encargo"], "Algo")
+
     def test_whoever_does_it_carries_nothing_that_asks_permission_or_touches_the_pc(self):
         de_fuera = (herramientas.Herramienta("mcp_leer", "Lee.", {}, lambda a: "ok", lambda a: "leer"),
                     herramientas.Herramienta("mcp_borrar", "Borra.", {}, lambda a: "ok", lambda a: "borrar", permiso=True))
