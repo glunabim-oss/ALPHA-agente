@@ -17,7 +17,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, agenda, avisos, conectores, correo, diario, encargos, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas,
+from . import (VERSION, agenda, avisos, conectores, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas,
                tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
@@ -29,6 +29,7 @@ ARCHIVOS = {
     "/": ("index.html", "text/html"), "/cara.css": ("cara.css", "text/css"),
     "/cara.js": ("cara.js", "text/javascript"), "/oido.js": ("oido.js", "text/javascript"),
     "/puente.js": ("puente.js", "text/javascript"), "/tablero.js": ("tablero.js", "text/javascript"),
+    "/escenas.js": ("escenas.js", "text/javascript"),
     # La libreria oficial de ElevenLabs para la conversacion fluida, y su audio. Solo se pide en ese modo.
     "/elevenlabs.js": ("elevenlabs.js", "text/javascript"),
     "/elevenlabs-entra.js": ("elevenlabs-entra.js", "text/javascript"),
@@ -417,8 +418,17 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "estado":
             self._responde(_json(a.estado()))
         elif ruta == "tablero":
-            # Lo que pintan los paneles: se lee en este PC y no sale de el.
-            self._responde(_json(tablero.vivo()))
+            # Lo que pintan los paneles: se lee en este PC y no sale de el. Con «ligero», sin medir el PC.
+            self._responde(_json(tablero.vivo(bool(dato.get("ligero")))))
+        elif ruta == "escena":
+            # Lo que ensena el panel de un tema: el mes de la agenda o el buzon. Va a la ventana, no al modelo.
+            vista = escenas.datos(dato)
+            if dato.get("cual") == "correo" and dato.get("abre") is not None and vista.get("abierto"):
+                # Al modelo solo se le dice cual ha abierto, por si luego habla de «este correo».
+                quien = a.agente()
+                quien.notas[:] = [n for n in quien.notas if not n.startswith(escenas.ABIERTO)]
+                quien.anota(escenas.nota_de_abierto(vista))
+            self._responde(_json(vista))
         elif ruta == "tablero_abre":
             self._responde(_json({"dice": tablero.abre(str(dato.get("que") or ""), dato.get("n"),
                                                        str(dato.get("nombre") or ""))}))

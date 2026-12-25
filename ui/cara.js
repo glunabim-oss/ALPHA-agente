@@ -29,9 +29,10 @@ const FUENTES = {
 };
 /* Los tonos, de la sombra a la luz: cada uno, un color y a que claridad le toca (de 0 a 1).
    Los pone la hoja de estilos en --retrato, para que el color de la ventana se cambie en
-   un solo sitio; si no los da, valen estos. La ventana es clara y ella no: no se funde
-   con el fondo por su sombra, se recorta por su silueta (silueta.png). */
-const TONOS_DE_SERIE = '#001a3d 0, #06254f .10, #123a6e .26, #3a6ba8 .50, #86b0dc .72, #c9e0f5 .90, #f2f8fe 1';
+   un solo sitio; si no los da, valen estos. Van claros, sin sombras duras: la sombra mas
+   honda de la foto se queda en un azul medio. No se funde con el fondo por su sombra: se
+   recorta por su silueta (silueta.png). */
+const TONOS_DE_SERIE = '#2b5a9f 0, #5282c2 .11, #8fb6e3 .35, #cfe2f6 .67, #ffffff 1';
 const NEGRO = 5, BLANCO = 222;         // la claridad de la foto que se toma por sombra y por luz
 function lee_tonos(texto){
   const paradas = [];
@@ -44,7 +45,7 @@ function lee_tonos(texto){
 /* Lo que lleva puesto (el traje) toma otros tonos, los de la tela: con los de la piel, un
    hombro bien iluminado pareceria desnudo. Donde esta lo dice atuendo.png (blanco = traje)
    y sus tonos, --atuendo en la hoja de estilos. */
-const ATUENDO_DE_SERIE = '#00183a 0, #002047 .14, #0a376f .34, #1c5aa8 .56, #5490d4 .76, #a5cbef .92, #d6e9fa 1';
+const ATUENDO_DE_SERIE = '#0d3f80 0, #1757ac .12, #3f83d6 .36, #93bfec .68, #e3f0fb 1';
 const de_la_hoja = nombre => typeof getComputedStyle === 'function'
   ? getComputedStyle(document.documentElement).getPropertyValue(nombre) : '';
 function tabla(tonos){                               // de cada claridad, su color

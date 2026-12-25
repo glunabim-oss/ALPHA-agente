@@ -513,6 +513,35 @@ def proximas(tope: int = 4, ahora: dt.datetime | None = None) -> list[dict]:
              "dicho": describe(c, inicio.date())} for inicio, fin, c in veces[:tope]]
 
 
+POR_DIA = 12                  # citas de un mismo dia que se dan al calendario de la ventana
+
+
+def del_mes(anio=None, mes=None, ahora: dt.datetime | None = None) -> dict:
+    """Lo apuntado en un mes, dia a dia: lo que ensena el calendario de la ventana.
+    Sin mes, o con uno que no existe, el de hoy. Una cita de varios dias sale en cada uno."""
+    ahora = ahora or dt.datetime.now()
+    try:
+        primero = dt.date(int(anio), int(mes), 1)
+    except (TypeError, ValueError):
+        primero = ahora.date().replace(day=1)
+    siguiente = (primero + dt.timedelta(days=32)).replace(day=1)
+    ultimo_del_mes = siguiente - dt.timedelta(days=1)
+    dias: dict[str, list] = {}
+    for inicio, fin, c in _entre(_todo()["citas"], dt.datetime.combine(primero, dt.time()),
+                                 dt.datetime.combine(siguiente, dt.time())):
+        dia = max(inicio.date(), primero)
+        ultimo = min((fin - dt.timedelta(seconds=1)).date(), ultimo_del_mes)
+        while dia <= ultimo:
+            suyas = dias.setdefault(dia.isoformat(), [])
+            if len(suyas) < POR_DIA:
+                empieza = bool(c["hora"]) and dia == inicio.date()
+                suyas.append({"n": c["id"], "titulo": c["titulo"], "hora": f"{inicio:%H:%M}" if empieza else "",
+                              "fin": f"{fin:%H:%M}" if empieza and fin.date() == dia else "",
+                              "lugar": c["lugar"], "repite": bool(c["repite"])})
+            dia += dt.timedelta(days=1)
+    return {"mes": f"{primero:%Y-%m}", "hoy": ahora.date().isoformat(), "dias": dias}
+
+
 def vencidas(ahora: dt.datetime | None = None) -> list[dict]:
     """Los avisos de las citas que estan al caer. Cada vez de cada cita se avisa UNA vez."""
     ahora = ahora or dt.datetime.now()

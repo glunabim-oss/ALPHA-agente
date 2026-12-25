@@ -111,6 +111,9 @@ INVISIBLES = re.compile("[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b
                         "\u2060-\u2064\u2066-\u206f\u3164\ufeff\ufff9-\ufffb]")
 
 _ULTIMO: dict = {}                    # el ultimo correo bajado, para no bajarlo otra vez al guardar un adjunto
+# Lo ultimo que se ha mirado del correo (la lista y el correo abierto), para que la ventana lo ensene
+# en su panel. Solo en memoria: no se escribe en disco y se borra al cambiar o quitar la cuenta.
+_VISTO: dict = {}
 _CERROJO = threading.Lock()
 
 
@@ -184,6 +187,51 @@ def _la_cuenta() -> dict:
         raise Fallo("No hay ninguna cuenta de correo puesta. Dile que pulse «correo», arriba en la ventana, y "
                     "ponga su dirección y una contraseña de aplicación.", "CORREO_SIN_CUENTA", 409)
     return got
+
+
+def visto() -> dict:
+    """Lo ultimo mirado del correo: la lista y el correo abierto, o None lo que falte."""
+    with _CERROJO:
+        return {"lista": _VISTO.get("lista"), "abierto": _VISTO.get("abierto")}
+
+
+def resumen() -> dict:
+    """Para la ventana, sin tocar la red: si hay cuenta y cuantos habia sin leer en la bandeja de
+    entrada la ultima vez que se miro (None si aun no se ha mirado)."""
+    with _CERROJO:
+        lista = _VISTO.get("lista")
+    sabido = lista is not None and lista.get("entrada")
+    nuevo = next((c for c in lista["correos"] if not c["leido"]), None) if sabido else None
+    return {"puesta": cuenta() is not None, "sin_leer": lista["sin_leer"] if sabido else None,
+            "ultimo": {k: nuevo[k] for k in ("n", "quien", "asunto", "cuando")} if nuevo else None}
+
+
+ASOMA = 600.0               # segundos entre dos miradas a la bandeja de entrada mientras ALPHA esta abierta
+
+
+def asoma() -> bool:
+    """Una mirada callada a la bandeja de entrada, para que la ventana sepa si hay correo nuevo sin
+    que nadie pregunte. No cambia nada en el buzon ni le cuenta nada a Claude; si no hay cuenta o
+    el servidor no contesta, no pasa nada."""
+    if cuenta() is None:
+        return False
+    try:
+        mira()
+    except Exception:       # noqa: BLE001 - sin red, sin servidor, clave cambiada: se vera al abrir el correo
+        return False
+    return True
+
+
+def ronda(salir, cada=ASOMA) -> None:
+    """Asomarse al abrir ALPHA y luego cada diez minutos, hasta que se cierre."""
+    asoma()
+    while not salir.wait(cada):
+        asoma()
+
+
+def _apunta_visto(que: str, dato) -> None:
+    with _CERROJO:
+        _VISTO[que] = dato
 
 
 def estado() -> dict:
@@ -299,6 +347,7 @@ def pon(direccion, clave, nombre="", imap="", smtp="") -> dict:
         raise Fallo(f"No se ha podido guardar la cuenta ({type(exc).__name__}).", "CORREO_DISCO", 500) from exc
     with _CERROJO:
         _ULTIMO.clear()
+        _VISTO.clear()
     return estado()
 
 
@@ -312,6 +361,7 @@ def quita() -> dict:
         raise Fallo(f"No se ha podido quitar la cuenta ({type(exc).__name__}).", "CORREO_DISCO", 500) from exc
     with _CERROJO:
         _ULTIMO.clear()
+        _VISTO.clear()
     return estado()
 
 
@@ -706,9 +756,12 @@ def mira(carpeta="", de="", para="", asunto="", texto="", desde="", hasta="", no
         datos = _trae(buzon, hallados[:tope], LISTADO)
     busca = bool(simples or raros)
     cabeza = (f"[CORREO · «{sitio['lee']}»: {total} correo{'' if total == 1 else 's'}, {sin_leer} sin leer. ")
-    if not hallados:
-        return cabeza + ("Ninguno cumple lo que buscas.]" if busca else "No hay ninguno.]")
     suyos = bool(sitio["marcas"] & {"\\sent", "\\drafts"})
+    a_la_vista = {"carpeta": sitio["lee"], "total": total, "sin_leer": sin_leer, "busca": busca, "suyos": suyos,
+                  "entrada": sitio["crudo"] == "INBOX", "correos": [], "cuando": time.time()}
+    if not hallados:
+        _apunta_visto("lista", a_la_vista)
+        return cabeza + ("Ninguno cumple lo que buscas.]" if busca else "No hay ninguno.]")
     lineas = []
     for numero in hallados[:tope]:
         dato = datos.get(numero)
@@ -716,14 +769,24 @@ def mira(carpeta="", de="", para="", asunto="", texto="", desde="", hasta="", no
             continue
         cabeceras = _mensaje(dato["cuerpo"])
         quien = _cabecera(cabeceras, "To") if suyos else _cabecera(cabeceras, "From")
-        partes = [f"n.º {numero}", _fecha_corta(_cuando(cabeceras, dato["llego"]))]
-        if "\\seen" not in dato["marcas"] and not suyos:
+        momento = _cuando(cabeceras, dato["llego"])
+        asunto = _cabecera(cabeceras, "Subject")
+        leido = "\\seen" in dato["marcas"] or suyos
+        adjuntos = "multipart/mixed" in _cabecera(cabeceras, "Content-Type").lower()
+        partes = [f"n.º {numero}", _fecha_corta(momento)]
+        if not leido:
             partes.append("SIN LEER")
         partes.append(("Para: " if suyos else "De: ") + (_corta(quien, 90) or "(nadie)"))
-        partes.append("Asunto: " + (_corta(_cabecera(cabeceras, "Subject"), 160) or "(sin asunto)"))
-        if "multipart/mixed" in _cabecera(cabeceras, "Content-Type").lower():
+        partes.append("Asunto: " + (_corta(asunto, 160) or "(sin asunto)"))
+        if adjuntos:
             partes.append("con adjuntos")
         lineas.append(" · ".join(partes))
+        nombre, direccion = email.utils.parseaddr(quien)
+        a_la_vista["correos"].append({
+            "n": numero, "quien": _corta(nombre or direccion or quien, 90) or "(nadie)", "direccion": _corta(direccion, 120),
+            "asunto": _corta(asunto, 160) or "(sin asunto)", "cuando": _fecha_corta(momento),
+            "momento": momento.timestamp() if momento is not None else None, "leido": leido, "adjuntos": adjuntos})
+    _apunta_visto("lista", a_la_vista)
     if not lineas:
         raise Fallo("El servidor de correo ha encontrado correos pero no los ha dado. Prueba otra vez.",
                     "CORREO_FALLO", 502)
@@ -987,6 +1050,13 @@ def lee(numero, carpeta="") -> str:
     if not entero:
         lineas.append(f"(El correo pesa {_peso(datos['peso'])} y solo he bajado el principio: puede faltar texto y "
                       "la lista de adjuntos puede estar incompleta.)")
+    _apunta_visto("abierto", {
+        "n": int(numero), "carpeta": sitio["lee"], "de": _corta(_cabecera(mensaje, "From"), 300) or "(nadie)",
+        "para": _corta(_cabecera(mensaje, "To"), 600), "fecha": _fecha_larga(_cuando(mensaje, datos["llego"])),
+        "asunto": _corta(_cabecera(mensaje, "Subject"), 300) or "(sin asunto)", "texto": texto[:LETRAS],
+        "cortado": len(texto) > LETRAS or not entero, "invitacion": bool(cita),
+        "adjuntos": [{"nombre": a["nombre"], "peso": _peso(len(a["parte"].get_payload(decode=True) or b""))}
+                     for a in adjuntos]})
     lineas.append("")
     if texto:
         lineas.append(texto[:LETRAS])

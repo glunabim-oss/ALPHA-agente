@@ -12,14 +12,15 @@ PARA EMPEZAR
 3. La pantalla te pide tu clave de Claude. Se consigue en platform.claude.com,
    en "API keys". Pégala una vez: se guarda solo en este PC. ALPHA pregunta a
    Claude si vale antes de guardarla; si la copiaste mal, te lo dice y te deja
-   pegar otra. Para cambiarla más adelante: el botón "clave", arriba a la
-   derecha, junto al modelo, el gasto, "nueva" y "cerrar".
+   pegar otra. Para cambiarla más adelante: "Ajustes", arriba a la derecha,
+   y ahí el botón "clave". En "Ajustes" están también el modelo, "nueva",
+   "correo", "voz" y "cerrar".
 4. Pulsa el micrófono, o Ctrl + Alt + Espacio desde cualquier programa, y habla.
    También puedes escribirle.
 
 No hay que abrir nada más. La primera vez, la pantalla pregunta cómo quieres
-que te escuche y te hable. Se cambia cuando quieras con el botón "voz", arriba
-a la derecha:
+que te escuche y te hable. Se cambia cuando quieras con el botón "voz", en
+"Ajustes":
 
 - RÁPIDA, EN LÍNEA. Usa el reconocimiento de voz y la voz del navegador. No
   instala nada, no carga el PC y responde al momento. Lo que dices pasa por el
@@ -106,7 +107,7 @@ Lo que sigue es para el modo "en este PC". Con la ventana ya abierta, ALPHA
 mira qué PC es este (procesador, memoria y tarjeta gráfica) e instala sola el
 oído que le va bien: de 1 a 2,5 GB, unos minutos. Se ve en la pantalla por
 dónde va; mientras, puedes escribirle, y cuando acaba ya puedes hablarle sin
-cerrar nada. En el panel «Tu PC» sale el equipo que ha reconocido.
+cerrar nada. En la pestaña «Tu PC» sale el equipo que ha reconocido.
 - La voz natural son 9 GB: no la baja sin preguntar. Si la tarjeta puede con
   ella, la pantalla la ofrece con un botón.
 - Si la instalación falla, la pantalla dice por qué, y al volver a abrir ALPHA
@@ -116,33 +117,43 @@ cerrar nada. En el panel «Tu PC» sale el equipo que ha reconocido.
 
 LA PANTALLA
 -----------
-En el centro está ella: te mira, gira la cabeza, parpadea y mueve la boca con
-la voz. Debajo sale lo último que ha dicho, y cuatro frases a un clic.
+Al abrir está ella sola, en el centro: te mira, gira la cabeza, parpadea y
+mueve la boca con la voz. Debajo, en grande, lo último que ha dicho, cuatro
+frases a un clic y el micrófono. «Escribir» abre la barra de escribir (o
+ponte a teclear sin más); «Callar», tocar su cara o Esc la callan.
 
-A los lados, con la ventana ancha (1280 puntos o más; si la estrechas se
-pliegan y queda solo ella):
-- El tiempo: el de la ciudad que tú escribas, ahora y los próximos días. Sin
-  ciudad no pide nada. Con «quitar» la olvida. Datos de Open-Meteo.com.
-  Si le preguntas a ALPHA qué tiempo hace, lo lee de aquí en vez de buscarlo
-  en internet, que cuesta.
-- Sistema: procesador, memoria, gráfica (si es NVIDIA), disco y red de este PC.
-- Pendientes: los avisos que le has pedido, el más cercano primero.
-- Accesos rápidos: lo que más le pides abrir. Un clic lo abre.
-- En tu PC ahora: los títulos de las ventanas que tienes abiertas. Se leen y
-  se enseñan aquí: no van a Claude, ni a internet, ni se guardan. Con
-  «ocultar» deja de mirarlas, y se acuerda la próxima vez.
-- Ahora: la orden en curso, paso a paso, y en qué se fue el tiempo.
-- Encargos: lo que está haciendo aparte (sale solo cuando hay alguno), por
-  dónde va cada uno y un botón para pararlo.
-- Rutinas: lo que hace sola a su hora y las carpetas que vigila (sale solo
-  cuando hay alguna). Cada una se quita con su ×.
-- Sentidos: con qué piensa, oye y habla.
-- Últimos archivos: los que ha abierto, leído o escrito. Un clic los abre.
-- Sonido: las teclas de música y volumen del teclado, y cuánto entra por el
-  micrófono.
-- Este mes: lo gastado en Claude y, si la usas, en ElevenLabs.
+A sus lados, con la ventana ancha (1280 puntos o más), dos fichas: «Tu día»,
+con lo próximo de la agenda, y «Correo nuevo», con el último sin leer.
+Mientras hace algo, en su lugar sale «Ahora»: la orden, paso a paso.
 
-Los paneles solo miden mientras están a la vista.
+SEGÚN LO QUE LE PIDAS, LA VENTANA CAMBIA. Si le preguntas por tu agenda se
+abre el panel de la agenda; si por el correo, el del correo; y así. Ella se
+queda a un lado, en pequeño, con su voz. Abajo hay una pestaña para cada
+panel, por si quieres abrirlo tú, y «ALPHA» (o Esc) vuelve con ella sola:
+- Agenda: el mes entero, con las citas en su día. Un clic en un día enseña
+  lo que tiene; un clic en una cita la abre en tu programa de calendario.
+  Al lado, lo próximo, los avisos pendientes, las rutinas y las carpetas
+  vigiladas (cada una se quita con su ×) y el tiempo de la ciudad que tú
+  escribas (sin ciudad no pide nada; con «quitar» la olvida; datos de
+  Open-Meteo.com). Si le preguntas a ALPHA qué tiempo hace, lo lee de aquí
+  en vez de buscarlo en internet, que cuesta.
+- Correo: tu bandeja y, al lado, el correo que elijas, entero. Abrirlo aquí
+  no lo marca como leído ni lo manda a Claude. Con sus botones se lo pides
+  leído en voz alta, resumido o contestado: eso sí pasa por Claude.
+- Archivos: los últimos que ha abierto, leído o escrito (un clic los abre),
+  los encargos que hace aparte, con un botón para pararlos, y lo que más
+  le pides abrir.
+- Tu PC: procesador, memoria, gráfica (si es NVIDIA), disco y red; los
+  títulos de las ventanas abiertas (se leen y se enseñan aquí: no van a
+  Claude, ni a internet, ni se guardan; con «ocultar» deja de mirarlas);
+  las teclas de música y volumen y cuánto entra por el micrófono; con qué
+  piensa, oye y habla; y lo gastado este mes en Claude y en ElevenLabs.
+- Conversación: todo lo hablado, entero, con cada cosa que ha hecho.
+
+Arriba a la derecha, «Ajustes»: el modelo, conversación nueva, la clave, el
+correo, la voz y cerrar.
+
+El PC solo se mide mientras su panel está a la vista.
 
 EN QUÉ PC FUNCIONA
 ------------------
@@ -219,10 +230,15 @@ menos de 1 MB.
 
 EL CORREO
 ---------
-Es opcional. Con el botón "correo" de la pantalla le pones tu cuenta, y
+Es opcional. Con el botón "correo", en "Ajustes", le pones tu cuenta, y
 desde entonces puedes pedirle: «¿qué correo nuevo tengo?», «busca el correo
 de Juan sobre las mediciones», «léeme el segundo», «guarda el adjunto»,
 «contéstale que el jueves me va bien» o «mándale a Luis el informe».
+
+Con la cuenta puesta, ALPHA se asoma a la bandeja de entrada al abrirse y
+cada diez minutos, para decirte en la pantalla si hay correo nuevo. Solo
+mira: no marca nada como leído, no guarda nada en el disco y eso no va a
+Claude. Para que no lo haga, quita la cuenta.
 
 Da igual con qué programa leas tu correo (Outlook, el móvil, la web): ALPHA
 habla con el servidor donde está el buzón, no con ese programa.
@@ -284,9 +300,10 @@ Díselo como se lo dirías a una persona:
 Al apuntar te repite el día de la semana y la hora, para que veas que es
 lo que querías, y te avisa si coincide con otra cita.
 
-Lo próximo se ve en el panel «Agenda», a la derecha. Diez minutos antes
-de cada cita con hora, ALPHA te lo dice en voz alta («avísame media hora
-antes» lo cambia). Para eso tiene que estar abierta.
+Lo próximo se ve en la ficha «Tu día», junto a ella, y el mes entero en
+la pestaña «Agenda». Diez minutos antes de cada cita con hora, ALPHA te
+lo dice en voz alta («avísame media hora antes» lo cambia). Para eso
+tiene que estar abierta.
 
 Las citas pueden repetirse: cada día, de lunes a viernes, cada semana, cada
 mes o cada año. De una que se repite puedes quitar un solo día.
@@ -328,7 +345,7 @@ Un trabajo largo (leer y resumir varios archivos, investigar algo a fondo en
 internet, redactar un documento) ALPHA lo hace aparte: te dice que se pone
 con ello, sigues hablándole de otra cosa, y te avisa en voz alta cuando
 acaba. Pídeselo tal cual: «resume los informes de la carpeta tal y déjamelo
-en un archivo». Lo ves en el panel «Encargos», y lo paras con su botón o
+en un archivo». Lo ves en la pestaña «Archivos», y lo paras con su botón o
 diciendo «para el encargo».
 
 Como nadie lo está mirando, un encargo solo puede buscar, leer y mirar tus
@@ -353,7 +370,7 @@ carpeta tal»: mira la carpeta cada veinte segundos y te dice cuándo llega un
 archivo nuevo, también lo que llegó con ALPHA cerrada. No gasta: para
 vigilar no usa Claude.
 
-Las dos funcionan solo con ALPHA abierta. Están en el panel «Rutinas» y se
+Las dos funcionan solo con ALPHA abierta. Están en la pestaña «Agenda» y se
 quitan con su ×, o diciéndole «quita la rutina de…».
 
 LO QUE RECUERDA
@@ -406,7 +423,7 @@ su respuesta; lo que ALPHA redacta para enviar sí pasa por ElevenLabs.
 
 CUÁNTO CUESTA
 -------------
-Se paga por uso, de tu saldo de Claude. En el panel «Este mes» se ve lo que
+Se paga por uso, de tu saldo de Claude. En la pestaña «Tu PC» se ve lo que
 ALPHA calcula que llevas gastado en Claude en el mes; la cifra buena es la de la
 Consola de Claude. Arriba puedes cambiar de modelo: Opus es el más capaz,
 Sonnet cuesta la mitad y Haiku muy poco. Con «Auto» conversa con Haiku,

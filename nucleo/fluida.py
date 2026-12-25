@@ -468,12 +468,13 @@ def _hace(mano, args: dict, ve: str) -> dict:
     try:
         salida = mano.hace(args)
     except Fallo as exc:
-        return {"ok": False, "ve": ve, "dice": str(exc), "sale": mano.sale}
+        return caja.con_tema({"ok": False, "ve": ve, "dice": str(exc), "sale": mano.sale}, mano)
     except Exception as exc:                      # noqa: BLE001 - una herramienta no tumba la conversacion
-        return {"ok": False, "ve": ve, "dice": f"Ha fallado por dentro ({type(exc).__name__}).", "sale": mano.sale}
+        return caja.con_tema({"ok": False, "ve": ve, "dice": f"Ha fallado por dentro ({type(exc).__name__}).",
+                              "sale": mano.sale}, mano)
     if isinstance(salida, list):                  # texto e imagenes: al agente de voz, solo el texto
         salida = " ".join(str(b.get("text") or "") for b in salida if b.get("type") == "text")
-    return {"ok": True, "ve": ve, "dice": str(salida)[:CABE], "sale": mano.sale}
+    return caja.con_tema({"ok": True, "ve": ve, "dice": str(salida)[:CABE], "sale": mano.sale}, mano)
 
 
 def usa(agente, nombre, args) -> dict:
@@ -494,7 +495,8 @@ def usa(agente, nombre, args) -> dict:
         except Fallo as exc:                 # lo que no se podria hacer ni con permiso no se pide aprobar
             del PENDIENTES[_NUMERO[0]]
             return {"ok": False, "ve": ve, "dice": str(exc)}
-        return {"ok": True, "ve": ve, "dice": PIDE_PERMISO, "permiso": _NUMERO[0], "detalle": detalle[:cerebro.DETALLE]}
+        return caja.con_tema({"ok": True, "ve": ve, "dice": PIDE_PERMISO, "permiso": _NUMERO[0],
+                              "detalle": detalle[:cerebro.DETALLE]}, mano)
     hecho = _hace(mano, args, ve)
     if hecho["ok"] and mano.ajeno:
         _AJENO[0] = True                     # hasta que empiece otra conversacion

@@ -58,7 +58,7 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   // Lo que la página trae oculto, oculto; y lo que el guion crea con id, encontrable.
   for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
   const busca=(en,id)=>{for(const k of en.children){if(typeof k==='string')continue;if(k.id===id)return k;const d=busca(k,id);if(d)return d}return null};
-  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[], tablero=[];
+  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[], tablero=[], escenas=[];
   let manos=null;
   const todas={estado:()=>({...ESTADO,...estado}),pulso:()=>({llamada:false,avisos:[]}),calla:()=>({}),
     voz_consumo:()=>CONSUMO,fluida_apunta:()=>({apuntado:true}),fluida_dicho:()=>({apuntado:true}),tablero:()=>PANELES,...rutas};
@@ -74,6 +74,10 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
     // Los paneles, fingidos: se apunta todo lo que el puente les manda, y se guardan las manos que les presta.
     AlphaTablero:new Proxy({},{get:(_,cual)=>cual==='visible'?()=>caja.panelesVistos!==false
       :cual==='arranca'?m=>{manos=m}:(...datos)=>{tablero.push([cual,...datos])}}),
+    // Las escenas, fingidas igual: qué panel se pide enseñar y con qué. `caja.escena` dice cuál se está viendo.
+    AlphaEscenas:new Proxy({},{get:(_,cual)=>cual==='cual'?()=>caja.escena||'ella'
+      :cual==='vuelve'?()=>{escenas.push(['vuelve']);const habia=(caja.escena||'ella')!=='ella';caja.escena='ella';return habia}
+      :cual==='pon'?n=>{escenas.push(['pon',n]);caja.escena=n;return true}:(...datos)=>{escenas.push([cual,...datos])}}),
     AlphaOido:{abre:async()=>{},suelta(){},escucha:async()=>null,dicta:async()=>'',suelta_dictado(){},dictable:false},
     speechSynthesis:{getVoices:()=>[{lang:'es-ES'}],cancel(){},
       speak:u=>{dichoSistema.push(u.text);setTimeout(()=>u.onend(),1)}},
@@ -106,7 +110,8 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   const lineas=()=>ids.hablado.children.map(k=>[[k.className,...k.nombres].join(' ').trim(),k.textContent]);
   const escribe=async t=>{ids.dicho.value=t;await ids.barra.onsubmit({preventDefault(){}})};
   const tecla=key=>{for(const [tipo,fn] of teclas)if(tipo==='keydown')fn({key})};
-  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,tablero,manos:()=>manos,
+  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,tablero,escenas,manos:()=>manos,
+          escena:cual=>escenas.filter(c=>c[0]===cual).map(c=>c[1]===undefined?undefined:JSON.parse(JSON.stringify(c[1]))),
           // Lo que el puente manda a un panel. Pasado por JSON: nace en otro mundo (el de la VM) y no se compararia bien.
           panel:cual=>tablero.filter(c=>c[0]===cual).map(c=>c[1]===undefined?undefined:JSON.parse(JSON.stringify(c[1]))),
           ver:()=>({...caja.__.ver()}),llamo:r=>llamadas.filter(c=>c[0]===r)};
@@ -2007,17 +2012,104 @@ test('Al abrir, los paneles reciben con qué funciona, el gasto y lo que mide el
   assert.deepEqual(v.llamo('tablero')[0][1],{});
 });
 
-test('Los paneles se refrescan cada dos segundos, y solo si están a la vista',async()=>{
-  const v=await abre();
-  const [vigila]=v.relojes.find(([,ms])=>ms===2000);
-  await vigila();
+test('Con el panel de tu PC a la vista se mide cada dos segundos; sin él, el PC no se mide y lo demás se mira de tarde en tarde',async()=>{
+  const v=await abre({},{prepara:c=>{c.ALPHA_CALMA=60}});
+  const [ronda]=v.relojes.find(([,ms])=>ms===2000);
+  await ronda();
   assert.equal(v.llamo('tablero').length,2);
-  v.caja.panelesVistos=false;                       // ventana estrecha o minimizada: no se mide nada
-  await vigila();await vigila();
-  assert.equal(v.llamo('tablero').length,2);
-  v.caja.panelesVistos=true;
-  await vigila();
+  assert.deepEqual(v.llamo('tablero').at(-1)[1],{},'con el panel a la vista se pide todo');
+  v.caja.panelesVistos=false;                       // se ve otra escena: las medidas del PC no están en pantalla
+  await ronda();await ronda();
+  assert.equal(v.llamo('tablero').length,2,'recién mirado, no se vuelve a pedir');
+  await new Promise(r=>setTimeout(r,80));
+  await ronda();
+  assert.equal(v.llamo('tablero').length,3);
+  assert.deepEqual(v.llamo('tablero').at(-1)[1],{ligero:true},'y entonces, sin medir el PC');
+  // Lo que llega va a los paneles y a las escenas (la ficha de tu día, las cuentas de las pestañas).
   assert.equal(v.panel('pinta').length,3);
+  assert.equal(v.escena('pinta').length,3);
+  v.caja.panelesVistos=true;
+  await ronda();
+  assert.deepEqual(v.llamo('tablero').at(-1)[1],{});
+});
+
+test('Con la ventana minimizada no se pide nada',async()=>{
+  const v=await abre();
+  const [ronda]=v.relojes.find(([,ms])=>ms===2000);
+  v.caja.document.hidden=true;
+  await ronda();await v.manos().refresca();
+  assert.equal(v.llamo('tablero').length,1,'solo la de al abrir');
+});
+
+// ───── Las escenas: el panel del tema en el que ALPHA trabaja ─────
+test('Un paso con tema se manda a las escenas, para que enseñen su panel; uno sin tema también, y ellas lo ignoran',async()=>{
+  const v=await abre({turno:()=>[{t:'accion',ve:'agenda · hoy',ok:true,sale:false,tema:'agenda'},
+                                 {t:'accion',ve:'recordar · Le gusta el café.',ok:true,sale:false},
+                                 {t:'texto',d:'Hoy no tienes nada.'},FIN]});
+  await v.escribe('qué tengo hoy');
+  assert.deepEqual(v.escena('paso').map(p=>p.tema),['agenda',undefined]);
+  assert.deepEqual(v.panel('paso').map(p=>p.ve),['agenda · hoy','recordar · Le gusta el café.']);
+});
+
+test('Lo que espera tu permiso también enseña el panel de su tema',async()=>{
+  const v=await abre({turno:()=>[{t:'permiso',n:4,ve:'enviar correo · a Ana',detalle:'Para: ana@prueba.test',tema:'correo'},FIN]});
+  await v.escribe('mándale un correo a Ana');
+  assert.deepEqual(v.escena('paso').map(p=>p.tema),['correo']);
+  assert.equal(v.ids.hablado.children.at(-1).className,'permiso');
+});
+
+test('En la conversación fluida, lo que hace el agente enseña su panel igual',async()=>{
+  const v=await abre({fluida_mano:c=>c.nombre==='agenda'?{ok:true,ve:'agenda · hoy',dice:'Nada.',sale:false,tema:'agenda'}
+    :{ok:true,ve:'enviar correo',dice:'Espera su clic.',permiso:9,detalle:'Para: ana@prueba.test',tema:'correo'}});
+  // Las manos de la conversación fluida son las mismas que se le dan a ElevenLabs: aquí se llaman a mano.
+  const mano=v.caja.manoFluida;
+  await mano('agenda')({});
+  await mano('enviar_correo')({});
+  assert.deepEqual(v.escena('paso').map(p=>p.tema),['agenda','correo']);
+});
+
+test('Esc vuelve con ella desde un panel, pero solo si no había nada que callar',async()=>{
+  const v=await abre();
+  v.caja.escena='agenda';
+  v.tecla('Escape');
+  assert.deepEqual(v.escenas.filter(c=>c[0]==='vuelve').length,1);
+  assert.equal(v.caja.escena,'ella');
+  v.tecla('a');
+  assert.deepEqual(v.escenas.filter(c=>c[0]==='vuelve').length,1,'otra tecla no hace nada');
+});
+
+test('Las escenas piden sus datos por el puente: el mes de la agenda y el buzón',async()=>{
+  const MES={mes:{mes:'2026-12',hoy:'2026-12-24',dias:{}}};
+  const v=await abre({escena:c=>c.cual==='agenda'?MES:{cuenta:{puesta:false},lista:null,abierto:null}});
+  assert.deepEqual(JSON.parse(JSON.stringify(await v.manos().escena({cual:'agenda',anio:2026,mes:12}))),MES);
+  assert.deepEqual(v.llamo('escena').at(-1)[1],{cual:'agenda',anio:2026,mes:12});
+  await v.manos().escena({cual:'correo',abre:3,carpeta:'Bandeja de entrada'});
+  assert.deepEqual(v.llamo('escena').at(-1)[1],{cual:'correo',abre:3,carpeta:'Bandeja de entrada'});
+});
+
+test('Desde un panel se deja una frase empezada en la barra, se la calla y se pide poner el correo',async()=>{
+  const v=await abre();
+  v.manos().escribe('Responde al correo n.º 3 diciendo que ');
+  assert.equal(v.ids.dicho.value,'Responde al correo n.º 3 diciendo que ');
+  assert.deepEqual(v.escena('escribir'),[true],'y la barra se abre para que la acabes');
+  assert.equal(v.llamo('turno').length,0,'no se manda sola');
+  v.caja.escena='correo';
+  v.manos().ponCorreo();
+  assert.equal(v.caja.escena,'ella','el formulario se abre con ella, que es donde cabe');
+  assert.ok(v.ids.hablado.children.some(k=>k.id==='buzon'));
+  assert.equal(v.manos().calla(),false,'callarla cuando no habla no hace nada');
+});
+
+test('Los ajustes que abren un formulario, y la conversación nueva, vuelven con ella',async()=>{
+  const v=await abre({nueva:()=>({})});
+  for(const boton of ['clave','correo','voz']){
+    v.caja.escena='pc';
+    v.ids[boton].onclick();
+    assert.equal(v.caja.escena,'ella',boton);
+  }
+  v.caja.escena='agenda';
+  await v.ids.nueva.onclick();
+  assert.equal(v.caja.escena,'ella');
 });
 
 test('Si los paneles fallan, la ventana sigue: ni aviso ni turno roto',async()=>{

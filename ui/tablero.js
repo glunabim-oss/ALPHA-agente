@@ -1,6 +1,7 @@
 'use strict';
-/* Las tarjetas de ALPHA: tu dia y tu equipo en una columna, y lo que ella hace en
-   la otra. Tambien el reloj, el saludo, la onda de su voz y las frases a un clic.
+/* Las tarjetas de ALPHA, repartidas en los paneles de cada tema (la agenda, los archivos,
+   tu PC), y la ficha de lo que ella esta haciendo. Tambien el reloj, el saludo, la onda de
+   su voz y las frases a un clic. Que panel se ve lo decide escenas.js.
 
    No habla con el servidor: el puente le trae los datos y le presta las manos.
      AlphaTablero.arranca({abre, tecla, ventanas, di, tiempoBusca, tiempoPon, tiempoQuita,
@@ -10,7 +11,7 @@
      AlphaTablero.orden(texto), .paso(p), .fin(ev), .tiempos(partes)   la orden en curso, paso a paso
      AlphaTablero.mes({claude, voz})  el gasto del mes
      AlphaTablero.micro(0..1)         cuanto entra por el microfono
-     AlphaTablero.visible()           si los paneles estan a la vista (si no, no se mide)
+     AlphaTablero.visible()           si el panel de tu PC esta a la vista (si no, no se mide)
 
    Lo que no llega no se pinta: una fila sin dato se esconde. */
 const AlphaTablero = (() => {
@@ -47,7 +48,7 @@ function cita(cuando, ahora){           // para cuando es un aviso
   const d = new Date(cuando*1000), dias = dias_entre(new Date(ahora*1000), d);
   const hora = dos(d.getHours()) + ':' + dos(d.getMinutes());
   if(cuando <= ahora) return 'ya';
-  return (dias <= 0 ? 'hoy ' : dias === 1 ? 'mañ ' : dos(d.getDate()) + '/' + dos(d.getMonth() + 1) + ' ') + hora;
+  return (dias <= 0 ? 'hoy ' : dias === 1 ? 'mañana ' : dos(d.getDate()) + '/' + dos(d.getMonth() + 1) + ' ') + hora;
 }
 const inicial = (nombre, clase) => clase === 'carpeta' || clase === 'ruta' ? '▤' : clase === 'pagina' ? '◎'
   : (String(nombre).trim()[0] || '·').toUpperCase();
@@ -138,10 +139,10 @@ function pendientes(lista, ahora){
 }
 
 /* ---------- agenda ---------- */
-function cuando_cita(c, ahora){         // «hoy 10:00», «mañ 10:00», «jue 31 10:00», «14/01 10:00»
+function cuando_cita(c, ahora){         // «hoy 10:00», «mañana 10:00», «jue 31 10:00», «14/01 10:00»
   const [a, m, d] = String(c.dia).split('-').map(Number);
   const dias = dias_entre(new Date(ahora*1000), new Date(a, m - 1, d));
-  const dia_ = dias <= 0 ? 'hoy' : dias === 1 ? 'mañ' : dias < 7 ? que_dia(c.dia) + ' ' + d : dos(d) + '/' + dos(m);
+  const dia_ = dias <= 0 ? 'hoy' : dias === 1 ? 'mañana' : dias < 7 ? que_dia(c.dia) + ' ' + d : dos(d) + '/' + dos(m);
   return c.hora ? dia_ + ' ' + c.hora : dia_;
 }
 function agenda(lista, ahora){
@@ -210,11 +211,11 @@ function pinta(d){
   if(!d || !manos) return;
   datos = d;
   const ahora = Date.now()/1000;
-  sistema(d.sistema || {});
+  // Sin el panel de tu PC a la vista el servidor no lo mide: lo que hubiera se queda como estaba.
+  if(!d.ligero){ sistema(d.sistema || {}); ventanas(d.ventanas || null); }
   agenda(d.agenda || [], ahora);
   pendientes(d.pendientes || [], ahora);
   accesos(d.accesos || []);
-  ventanas(d.ventanas || null);
   archivos(d.archivos || [], ahora);
   tiempo(d.tiempo || null);
   encargos(d.encargos || []);
@@ -399,10 +400,12 @@ function sentidos(filas){
 }
 
 /* ---------- la orden en curso, paso a paso ---------- */
-const PASOS = 7;
-let pedido = '', pasos = [], reloj_paso = 0, acabada = '', cuenta = '';
+const PASOS = 7, RECOGE = 20000;       // la ficha se recoge sola un rato despues de acabar
+let pedido = '', pasos = [], reloj_paso = 0, acabada = '', cuenta = '', recogida = false, reloj_ficha = 0;
 function pinta_ahora(){
   const lista = $('ahora');
+  // La ficha solo esta mientras hay pasos que ensenar: una charla sin herramientas no la saca.
+  $('fichaAhora').hidden = !pasos.length || recogida;
   $('ahoraQue').textContent = !pedido && !pasos.length ? 'última orden'
     : pasos.some(p => p.como === 'espera') ? 'espera tu clic' : acabada || 'en marcha';
   if(!pedido && !pasos.length){ lista.replaceChildren(vacio('Aquí verás, paso a paso, lo que hago con cada orden.')); return; }
@@ -422,6 +425,7 @@ function pinta_ahora(){
 function orden(texto){
   pedido = String(texto || '').replace(/\s+/g, ' ').trim().slice(0, 140);
   pasos = []; acabada = ''; cuenta = ''; reloj_paso = performance.now();
+  recogida = false; clearTimeout(reloj_ficha);
   pinta_ahora();
 }
 function paso(p){
@@ -441,12 +445,19 @@ function paso(p){
                      dice:p.ok ? '' : p.dice, tarda:(ahora - reloj_paso)/1000, desde:ahora});
   }
   acabada = ''; reloj_paso = ahora;
+  recogida = false; clearTimeout(reloj_ficha);
   pinta_ahora();
 }
 function fin(ev){
   if(!pedido && !pasos.length) return;
   acabada = ev && typeof ev.segundos === 'number' ? 'en ' + coma(ev.segundos) + ' s' : 'hecha';
   pinta_ahora();
+  // Acabada la orden, la ficha se queda un rato y se recoge. Lo que espera tu clic, no.
+  clearTimeout(reloj_ficha);
+  reloj_ficha = setTimeout(() => {
+    if(pasos.some(p => p.como === 'espera')) return;
+    recogida = true; pinta_ahora();
+  }, RECOGE);
 }
 
 // En que se fue el tiempo de la orden: escucharte, pensar, escribir, hablar.
@@ -518,7 +529,7 @@ function arranca(m){
   mes({});
   requestAnimationFrame(onda);
 }
-const visible = () => !document.hidden && $('izq').offsetParent !== null;
+const visible = () => !document.hidden && $('sistema').offsetParent !== null;
 
 return Object.freeze({arranca, pinta, sentidos, orden, paso, fin, tiempos, mes, micro, visible,
                       _:{tasa, hace, cita, inicial, tipo, parte, gigas, miles, que_dia, saludo}});

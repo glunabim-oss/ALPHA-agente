@@ -14,7 +14,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import agenda, avisos, encargos, lugar, maquina, pc, rutinas, tiempo
+from . import agenda, avisos, correo, encargos, lugar, maquina, pc, rutinas, tiempo
 from .errores import Fallo
 
 WINDOWS = sys.platform == "win32"
@@ -452,10 +452,14 @@ def tecla(accion: str) -> str:
     return pc.tecla(accion)
 
 
-def vivo() -> dict:
-    """Todo lo que pintan los paneles, de una vez."""
-    return {"sistema": sistema(), "pendientes": _seguro(avisos.proximos) or [],
-            "accesos": _seguro(accesos) or [], "ventanas": _seguro(ventanas),
-            "archivos": _seguro(recientes) or [], "tiempo": _seguro(tiempo.visto),
-            "encargos": _seguro(encargos.vistos) or [], "rutinas": _seguro(rutinas.vistas) or [],
-            "agenda": _seguro(agenda.proximas) or []}
+def vivo(ligero: bool = False) -> dict:
+    """Todo lo que pintan los paneles, de una vez. Con `ligero`, sin medir el PC ni mirar sus
+    ventanas: lo que pide la ventana cuando el panel del PC no esta a la vista."""
+    out = {"pendientes": _seguro(avisos.proximos) or [],
+           "accesos": _seguro(accesos) or [],
+           "archivos": _seguro(recientes) or [], "tiempo": _seguro(tiempo.visto),
+           "encargos": _seguro(encargos.vistos) or [], "rutinas": _seguro(rutinas.vistas) or [],
+           "agenda": _seguro(agenda.proximas) or [], "correo": _seguro(correo.resumen)}
+    if ligero:
+        return out | {"ligero": True}
+    return out | {"sistema": sistema(), "ventanas": _seguro(ventanas)}

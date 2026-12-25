@@ -540,6 +540,34 @@ INTERNET = {"type": "web_search_20260318", "name": "web_search", "max_uses": 3,
             "allowed_callers": ["direct"]}
 
 
+# De que va cada herramienta. Con eso la ventana ensena el panel de ese tema mientras ALPHA
+# trabaja en el: el calendario si mira la agenda, el buzon si lee el correo. Lo que no tiene
+# panel propio (recordar, pensar, sus habilidades) va en SIN_TEMA, para que una herramienta
+# nueva no se quede sin decidir.
+TEMAS = {
+    "agenda": ("agenda", "apuntar_cita", "cambiar_cita", "borrar_cita", "cita_a_calendario", "enviar_cita",
+               "avisar", "avisos_puestos", "quitar_aviso", "rutina", "rutinas", "vigilar_carpeta",
+               "tiempo_que_hace"),
+    "correo": ("correo", "leer_correo", "guardar_adjunto", "enviar_correo", "guardar_borrador"),
+    "archivos": ("buscar_archivos", "leer_archivo", "escribir_archivo", "mirar_archivo", "encargar", "encargos"),
+    "pc": ("abrir", "equipo", "ver_pantalla", "ejecutar"),
+}
+SIN_TEMA = ("recordar", "olvidar", "habilidad", "guardar_habilidad", "borrar_habilidad", "cambiar_caracter",
+            "pensar_a_fondo", "lo_hablado", "borrar_lo_hablado")
+_TEMA = {nombre: tema_ for tema_, nombres in TEMAS.items() for nombre in nombres}
+
+
+def tema(nombre) -> str:
+    """El tema de una herramienta por su nombre, o vacio si no tiene panel."""
+    return _TEMA.get(str(nombre or ""), "")
+
+
+def con_tema(suceso: dict, mano) -> dict:
+    """Ese suceso, con el tema de la herramienta si lo tiene. Sin tema, tal cual."""
+    de_que = tema(getattr(mano, "nombre", ""))
+    return {**suceso, "tema": de_que} if de_que else suceso
+
+
 def por_nombre(catalogo=CATALOGO) -> dict:
     return {h.nombre: h for h in catalogo}
 

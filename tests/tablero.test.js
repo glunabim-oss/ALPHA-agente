@@ -88,7 +88,7 @@ test('Las cifras se dicen como las lee una persona',()=>{
   assert.equal(hace(s(new Date(2026,11,23,23,30)),s(hoy)),'ayer');
   assert.equal(hace(s(new Date(2026,11,3,12,0)),s(hoy)),'03/12');
   assert.equal(cita(s(new Date(2026,11,24,11,13)),s(hoy)),'hoy 11:13');
-  assert.equal(cita(s(new Date(2026,11,25,9,0)),s(hoy)),'mañ 09:00');
+  assert.equal(cita(s(new Date(2026,11,25,9,0)),s(hoy)),'mañana 09:00');
   assert.equal(cita(s(new Date(2027,0,4,17,30)),s(hoy)),'04/01 17:30');
   assert.equal(cita(s(new Date(2026,11,24,9,0)),s(hoy)),'ya');
 });
@@ -131,7 +131,7 @@ test('Pendientes, accesos y archivos: lo que hay, y un clic pide abrir justo eso
   assert.equal(v.ids.pPendientes.hidden,false);
   // El primer aviso es para dentro de diez minutos: casi siempre «hoy», pero si la prueba corre en los
   // diez minutos antes de medianoche ya cae en «mañ». Se espera el día que de verdad le toca.
-  const toca=new Date(vivo.pendientes[0].cuando*1000).toDateString()===new Date().toDateString()?'hoy':'mañ';
+  const toca=new Date(vivo.pendientes[0].cuando*1000).toDateString()===new Date().toDateString()?'hoy':'mañana';
   assert.match(v.textos('pendientes')[0],new RegExp('^●Llamar al proveedor'+toca+' \\d\\d:\\d\\d$'));
   assert.match(v.textos('pendientes')[1],/^○Enviar planos/);
   assert.deepEqual(v.textos('accesos'),['RRevit 2026','▤Proyectos','◎youtube.com']);
@@ -158,7 +158,7 @@ test('La agenda: lo próximo, con su día y su hora, y un clic la abre en el cal
     {n:7,titulo:'Lejana',dia:dia(20),hora:'08:15',fin:'09:15',cuando:AHORA()+20*86400,dicho:'x'}]});
   assert.equal(v.ids.nAgenda.textContent,'lo próximo');
   assert.deepEqual(v.textos('agenda').slice(0,6),['●Vacacioneshoy','●Reunión de obraahora','●Dentistahoy 12:30',
-    '○Visitahoy 19:00','○Entregamañ','○Revisiónmañ 09:00']);
+    '○Visitahoy 19:00','○Entregamañana','○Revisiónmañana 09:00']);
   assert.equal(v.textos('agenda')[6],'○Lejana'+lejos[2]+'/'+lejos[1]+' 08:15');
   assert.match(v.ids.agenda.children[1].title,/^hoy, de 10:00 a 11:00 · «Reunión de obra» · clic: abrirla en tu programa de calendario$/);
   v.ids.agenda.children[1].onclick();
@@ -327,13 +327,51 @@ test('El micrófono: se ve cuánto entra, y sin nivel dice que está cerrado',()
   assert.equal(v.ids.micro.style.vars['--w'],'0%');
 });
 
-test('Si los paneles no están a la vista lo dice, para no medir en balde',()=>{
+test('Si el panel de tu PC no está a la vista lo dice, para no medir en balde',()=>{
   const v=abre();
   assert.equal(v.T.visible(),true);
-  v.ids.izq.offsetParent=null;                     // ventana estrecha: las columnas están plegadas
+  v.ids.sistema.offsetParent=null;                 // se ve otra escena: sus medidas no están en pantalla
   assert.equal(v.T.visible(),false);
-  v.ids.izq.offsetParent={};v.caja.document.hidden=true;
+  v.ids.sistema.offsetParent={};v.caja.document.hidden=true;
   assert.equal(v.T.visible(),false);
+});
+
+test('Lo que llega sin medir el PC no borra lo que había medido',()=>{
+  const v=abre();
+  v.T.pinta(VIVO());
+  const antes=v.ids.sistema.children.map(k=>k.hidden), ventanas=v.ids.pVentanas.hidden;
+  // Con otra escena a la vista el servidor no mide: llega lo demás, marcado como «ligero».
+  const {sistema,ventanas:_,...resto}=VIVO();
+  v.T.pinta({...resto,ligero:true,pendientes:[]});
+  assert.deepEqual(v.ids.sistema.children.map(k=>k.hidden),antes,'las medidas siguen como estaban');
+  assert.equal(v.ids.pVentanas.hidden,ventanas);
+  assert.equal(v.ids.pPendientes.hidden,true,'y lo que sí llega se pinta');
+});
+
+test('La ficha de lo que hace solo está mientras hay pasos que enseñar, y se recoge sola al acabar',()=>{
+  const v=abre();
+  let recoge=null;
+  v.caja.setTimeout=fn=>{recoge=fn;return 1};
+  assert.equal(v.ids.fichaAhora.hidden,true,'en reposo no hay ficha');
+  v.T.orden('cuéntame un chiste');
+  assert.equal(v.ids.fichaAhora.hidden,true,'una charla sin herramientas no la saca');
+  v.T.paso({ve:'agenda · hoy',ok:true});
+  assert.equal(v.ids.fichaAhora.hidden,false);
+  v.T.fin({segundos:2});
+  assert.equal(v.ids.fichaAhora.hidden,false,'acabada, se queda un rato');
+  recoge();
+  assert.equal(v.ids.fichaAhora.hidden,true);
+  // Lo que espera tu clic no se recoge: sigue a la vista hasta que decidas.
+  v.T.orden('cierra chrome');
+  v.T.paso({ve:'cerrar Chrome',espera:true});
+  v.T.fin({segundos:1});
+  recoge();
+  assert.equal(v.ids.fichaAhora.hidden,false);
+  // Y una orden nueva con pasos la vuelve a sacar.
+  v.T.paso({decide:true});v.T.paso({ve:'cerrar Chrome',ok:true});v.T.fin({});recoge();
+  assert.equal(v.ids.fichaAhora.hidden,true);
+  v.T.orden('abre excel');v.T.paso({ve:'abrir · excel',ok:true});
+  assert.equal(v.ids.fichaAhora.hidden,false);
 });
 
 test('Datos rotos del servidor no tumban la ventana',()=>{
@@ -470,8 +508,11 @@ test('Cada día del pronóstico lleva su nombre, y el de hoy dice «hoy»',()=>{
   const {que_dia}=abre().T._;
   const d=new Date(), iso=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
   assert.equal(que_dia(iso(d)),'hoy');
-  assert.equal(que_dia('2026-12-25'),'vie');
-  assert.equal(que_dia('2026-12-27'),'dom');
+  // Otros días, contados desde hoy: con fechas fijas, la prueba fallaba el día en que una de ellas era hoy.
+  for(const dentro of [1,2,3,6]){
+    const otro=new Date(d.getFullYear(),d.getMonth(),d.getDate()+dentro);
+    assert.equal(que_dia(iso(otro)),['dom','lun','mar','mié','jue','vie','sáb'][otro.getDay()]);
+  }
 });
 
 // ---------- encargos aparte ----------

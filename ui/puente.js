@@ -928,10 +928,11 @@ function pasa(ev){
       if(!ev.ok)linea.classList.add('falla');
       if(ev.sale)linea.classList.add('sale');
       AlphaTablero.paso(ev);
+      AlphaEscenas.paso(ev);                             // si el paso es de un tema, se enseña su panel
       parrafo=null;
       break;
     }
-    case 'permiso': AlphaTablero.paso({ve:ev.ve,espera:true}); permiso(ev); parrafo=null; break;
+    case 'permiso': AlphaTablero.paso({ve:ev.ve,espera:true}); AlphaEscenas.paso(ev); permiso(ev); parrafo=null; break;
     case 'nota': di(ev.d,'hace').classList.add('falla'); parrafo=null; break;
     case 'voz': encola(async()=>(await pide('voz',{n:ev.n})).blob()); break;
     case 'muda': if(ev.d)pista=pista.then(()=>callada?null:vozSistema(ev.d)); break;  // esa frase, con la voz de Windows
@@ -1195,6 +1196,7 @@ function cargaAgentes(){
 }
 function hechoFluido(r){
   AlphaTablero.paso(r);
+  AlphaEscenas.paso(r);
   const linea=di(r.ve+(r.ok?'':' · '+(r.dice||'falló')),'hace');
   if(!r.ok)linea.classList.add('falla');
   if(r.sale)linea.classList.add('sale');
@@ -1208,6 +1210,7 @@ function manoFluida(nombre){
     if(r.permiso){
       // No se hace: espera tu clic con la orden a la vista. Al decidir, se le cuenta al agente.
       AlphaTablero.paso({ve:r.ve,espera:true});
+      AlphaEscenas.paso(r);
       permiso({ve:r.ve,detalle:r.detalle},async quiere=>{
         let d;
         try{d=await dame('fluida_decide',{n:r.permiso,si:quiere})}catch(e){fallo(e);return}
@@ -1394,7 +1397,8 @@ function cuelga(){
 $('mic').onclick=()=>{viva?cuelga():conversa()};
 // Tocar la cara mientras habla la hace callar.
 $('nucleo').onclick=()=>{callaYa()};
-document.addEventListener('keydown',e=>{if(e.key==='Escape')callaYa()});
+// Esc la calla; si no había nada que callar, vuelve con ella desde el panel que se esté viendo.
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!callaYa())AlphaEscenas.vuelve()});
 
 // ───── Conversar escribiendo ─────────────────────
 $('barra').onsubmit=async e=>{
@@ -1422,12 +1426,14 @@ $('modelo').onchange=async()=>{
 };
 $('nueva').onclick=async()=>{
   try{await dame('nueva');$('hablado').replaceChildren();document.body.classList.remove('hablando');
-      document.body.classList.remove('lee');document.body.classList.remove('mucha');AlphaTablero.orden('');pideLlave()}
+      document.body.classList.remove('lee');document.body.classList.remove('mucha');AlphaTablero.orden('');
+      AlphaEscenas.pon('ella');pideLlave()}
   catch(e){fallo(e)}
 };
-$('clave').onclick=()=>{if(estado)pideLlave('Cambiar la clave de Claude.')};
-$('correo').onclick=()=>{if(estado)pideCorreo()};
-$('voz').onclick=()=>{if(estado)pideModo()};
+// Los formularios necesitan sitio: se abren con ella, no al lado de un panel.
+$('clave').onclick=()=>{if(estado){AlphaEscenas.pon('ella');pideLlave('Cambiar la clave de Claude.')}};
+$('correo').onclick=()=>{if(estado){AlphaEscenas.pon('ella');pideCorreo()}};
+$('voz').onclick=()=>{if(estado){AlphaEscenas.pon('ella');pideModo()}};
 $('salir').onclick=async()=>{
   if(cerrada)return;
   cuelga();calla();
@@ -1490,13 +1496,20 @@ async function late(){
   else if(d.llamada&&sesion)callaYa();                // con la conversación abierta, la tecla de llamada la calla
 }
 
-// Los paneles se refrescan cada dos segundos, y solo si estan a la vista: en una
-// ventana estrecha o minimizada no se mide nada.
-const PANELES=2000;
+// Lo que pintan los paneles. Con el de tu PC a la vista se mide cada dos segundos; sin él,
+// el PC no se mide y lo demás (tus citas, tus avisos, el tiempo) se mira de tarde en tarde.
+// Con la ventana minimizada no se pide nada.
+const PANELES=2000, CALMA=window.ALPHA_CALMA||20000;
+let vista=0;
 async function vigila(){
-  if(cerrada||!llave||!AlphaTablero.visible())return;
-  try{AlphaTablero.pinta(await dame('tablero'))}catch(e){}
+  if(cerrada||!llave||document.hidden)return;
+  vista=Date.now();
+  let d;
+  try{d=await dame('tablero',AlphaTablero.visible()?{}:{ligero:true})}catch(e){return}
+  AlphaTablero.pinta(d);
+  AlphaEscenas.pinta(d);
 }
+function ronda(){return AlphaTablero.visible()||Date.now()-vista>=CALMA?vigila():null}
 const MANOS={
   // Un clic en un acceso o en un archivo: lo abre este PC, de su propia lista.
   abre:async(que,n,nombre)=>{try{await dame('tablero_abre',{que,n,nombre})}catch(e){fallo(e)}vigila()},
@@ -1515,9 +1528,17 @@ const MANOS={
   rutinaQuita:async n=>{try{AlphaTablero.pinta(await dame('rutina_quita',{n}))}catch(e){fallo(e)}},
   // Un clic en una cita de la agenda: se abre en el programa de calendario de este PC, para guardarla allí.
   cita:async n=>{try{await dame('agenda_abre',{n});di('cita n.º '+n+' · abierta en tu calendario','hace')}catch(e){fallo(e)}},
+  // Lo que pide el panel de un tema: el mes de la agenda o el buzón. Va del PC a la ventana, no al modelo.
+  escena:cuerpo=>dame('escena',cuerpo),
+  // Dejar una frase empezada en la barra, para que la acabes tú.
+  escribe:texto=>{AlphaEscenas.escribir(true);$('dicho').value=texto;$('dicho').focus()},
+  calla:()=>callaYa(),
+  ponCorreo:()=>{if(estado){AlphaEscenas.pon('ella');pideCorreo()}},
+  refresca:()=>vigila(),
 };
 async function arranca(){
   AlphaTablero.arranca(MANOS);
+  AlphaEscenas.arranca(MANOS);
   pon('reposo');
   if(!llave){aviso('Abre ALPHA con INICIAR_ALPHA.cmd y usa la ventana que aparece.',true);return}
   try{estado=await dame('estado')}
@@ -1525,7 +1546,7 @@ async function arranca(){
   pintaEstado();
   pon('reposo');
   setInterval(late,PULSO);
-  setInterval(vigila,PANELES);
+  setInterval(ronda,PANELES);
   vigila();
   esperaVoz();
 }

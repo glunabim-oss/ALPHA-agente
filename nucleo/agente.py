@@ -400,24 +400,24 @@ class Agente:
             except Fallo as exc:
                 # Lo que no se podria hacer ni con permiso no se le pide a nadie que lo apruebe.
                 del self.pendientes[self._numero]
-                emite({"t": "accion", "ve": ve, "ok": False, "dice": str(exc)})
+                emite(caja.con_tema({"t": "accion", "ve": ve, "ok": False, "dice": str(exc)}, mano))
                 return str(exc), True
-            emite({"t": "permiso", "n": self._numero, "ve": ve, "detalle": detalle[:DETALLE]})
+            emite(caja.con_tema({"t": "permiso", "n": self._numero, "ve": ve, "detalle": detalle[:DETALLE]}, mano))
             return ("NO ESTÁ HECHO. La orden se ha enseñado en la pantalla y espera a que la "
                     "persona la apruebe. Dile en una frase qué le pides aprobar y termina."), False
         try:
             salida = mano.hace(args)
         except Fallo as exc:
-            emite({"t": "accion", "ve": ve, "ok": False, "dice": str(exc), "sale": mano.sale})
+            emite(caja.con_tema({"t": "accion", "ve": ve, "ok": False, "dice": str(exc), "sale": mano.sale}, mano))
             return str(exc), True
         except Exception as exc:                  # noqa: BLE001 - una herramienta no tumba el turno
             dice = f"Ha fallado por dentro ({type(exc).__name__})."
-            emite({"t": "accion", "ve": ve, "ok": False, "dice": dice, "sale": mano.sale})
+            emite(caja.con_tema({"t": "accion", "ve": ve, "ok": False, "dice": dice, "sale": mano.sale}, mano))
             return dice, True
         if mano.ajeno:
             self.ajeno = True                     # hasta que empiece otra conversacion
         hechos.append(ve)
-        emite({"t": "accion", "ve": ve, "ok": True, "sale": mano.sale})
+        emite(caja.con_tema({"t": "accion", "ve": ve, "ok": True, "sale": mano.sale}, mano))
         return salida if isinstance(salida, list) else str(salida), False
 
     def decide(self, numero, si: bool, emite) -> dict:
@@ -440,7 +440,7 @@ class Agente:
             salida, bien = str(exc), False
         except Exception as exc:                  # noqa: BLE001
             salida, bien = f"Ha fallado por dentro ({type(exc).__name__}).", False
-        emite({"t": "accion", "ve": ve, "ok": bien, "dice": "" if bien else salida})
+        emite(caja.con_tema({"t": "accion", "ve": ve, "ok": bien, "dice": "" if bien else salida}, mano))
         return self.turno(f"[La persona APROBÓ: {ve}. Se ha ejecutado. "
                           f"{'Resultado' if bien else 'FALLÓ'}:\n{salida}\n"
                           "Cuéntale el resultado en una o dos frases.]", emite, sigue=True)

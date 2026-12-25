@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-from nucleo import VERSION, conectores, instala, limpia, lugar, nube, pc, personalidad, tecla, ventana
+from nucleo import VERSION, conectores, correo, instala, limpia, lugar, nube, pc, personalidad, tecla, ventana
 from nucleo.servidor import Alpha, Servidor
 
 SIN_VENTANA = 150          # segundos sin noticias de la ventana para darla por cerrada
@@ -36,6 +36,8 @@ def main() -> int:
     try:
         # El paquete de Claude, cargado antes de la primera frase y sin retrasar la ventana.
         threading.Thread(target=nube.calienta, daemon=True, name="alpha-nube").start()
+        # Y una mirada a la bandeja de entrada, si hay cuenta puesta: la ventana dice si hay correo nuevo.
+        threading.Thread(target=correo.ronda, args=(alpha.salir,), daemon=True, name="alpha-correo").start()
         alpha.sentidos.calienta()                 # la voz tarda en cargar: que no lo pague la primera frase
     except Exception:                             # noqa: BLE001
         pass
