@@ -12,7 +12,11 @@
    Que se ve de ella (el encuadre): el rostro, medio cuerpo o entera. Lo elige la persona con los
    botones de #encuadres y se recuerda. La forma de la lente la pone la hoja de estilos, que dice
    ademas que toma le toca en cada momento (--toma, en .lente): junto a un panel, por ejemplo,
-   siempre el rostro. Al cambiar, la camara viaja.
+   siempre el rostro. Al cambiar, la camara viaja. La lente recorta lo que se ve (es un circulo, o un arco):
+   su forma se mide aqui, y se le dice a quien la mueve para que una mano en alto no salga de ella.
+
+   Lo que la persona le pide que haga (LivCara.gesto) se hace por orden y donde se vea: si se la ve
+   demasiado cerca, la camara se aparta lo justo mientras dura, y vuelve. La lente y lo elegido no cambian.
 
    El aspecto es el de la hoja de diseno: lo pintado (la chaqueta, el cuello, el pantalon, las botas, el
    pelo) va con sus colores tal cual, sin luz; la piel, los ojos y la boca, con una luz que no esta en la
@@ -44,6 +48,10 @@ const LENTISIMA = 58, AGUANTE = 8;      // ms entre cuadros (menos de 17 por seg
 const ANGULO = 22;                      // grados que abarca la camara de arriba abajo: un objetivo largo, que no deforma
 const VIAJE = .95;                      // segundos que tarda la camara de un encuadre a otro
 const FRASE_VALE = 20000;               // ms: lo que se guarda una frase que aun no ha empezado a decir
+const PEDIDO_VALE = 30000, A_LA_VEZ = 3; // ms: lo que se guarda un gesto pedido que no ha podido empezar (la ventana, oculta); y cuantos esperan, como mucho
+const REPITE = 1.5;                     // segundos: el mismo gesto pedido otra vez antes de esto es el mismo encargo, dicho dos veces
+const APARTADA = .6, SE_QUEDA = .45;    // cuanto del viaje de la camara ha de llevar para empezar un gesto pedido, y los segundos que se queda al acabar
+const HACEN_FALTA = {rostro: 0, medio: 100, entero: 190};      // puntos de alto que ha de tener la lente para apartarse a ese encuadre: mas chica, ella se quedaria en nada
 const FRASE_CALLA = .4, FRASE_TARDE = 1.6;      // segundos sin que crezca una frase a medias para darla por buena, y los que hay, ya hablando, para hacer su gesto
 // Quien pide menos movimiento en su sistema: ni vaivenes ni gestos por su cuenta, y la camara no viaja: cambia.
 const CALMA = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -288,6 +296,9 @@ let reloj = 0;                          // los segundos que lleva moviendose
 let frase = {texto: '', servida: true, crece: false, llego: 0, cambio: 0, empezo: -1};      // lo que va diciendo: por si su principio pide un gesto
 let elegido = 'rostro', toma = 'rostro', toma_vista = 0;
 const vista = {arriba: 0, alto: 1}, viaje = {de: null, a: null, t: 1};
+let pedidos = [], prestada = '', acabo = 0;     // lo que se le ha pedido hacer y aun espera; el encuadre que se toma mientras lo hace; y cuando acabo
+let ultimo = {nombre: '', cuando: -9};
+let forma = null, forma_vista = -9;     // lo que recorta la lente (recorte), y cuando se midio
 let fija = null;                        // una camara puesta a mano (para retratarla de lado): {desde, hacia}
 let ancho = 0, alto = 0, densidad = DENSIDAD;
 let antes = 0, lenta = false, cuesta = 0, rato = 0, tarda = 16, visto = 0, mal = 0;
@@ -330,6 +341,41 @@ function encuadra(nombre, de_golpe){
 // De 0 (se la ve de cerca) a 1 (entera): los gestos se hacen donde se vean.
 const lejania = () => { const a = encuadre('rostro').alto, b = encuadre('entero').alto; return Math.max(0, Math.min(1, Math.log(vista.alto/a)/Math.log(b/a))); };
 
+/* La forma de la lente: quien recorta el lienzo (el primero de sus mayores que esconde lo que se le sale) y lo redondas que
+   son sus esquinas, tal y como las calcula la ventana. Devuelve media(y): lo que se ve a cada lado del centro del lienzo a `y`
+   puntos de su borde de arriba (con las dos mitades desiguales, la que menos). Sin nadie que recorte, el lienzo entero. */
+function recorte(){
+  if(typeof getComputedStyle !== 'function') return null;
+  let quien = lienzo.parentElement, e = null;
+  while(quien && (e = getComputedStyle(quien)) && (!e.overflowX || e.overflowX === 'visible')) quien = quien.parentElement;
+  if(!quien || !e) return null;
+  const w = quien.clientWidth, h = quien.clientHeight, suya = quien.getBoundingClientRect(), mia = lienzo.getBoundingClientRect();
+  if(!w || !h) return null;
+  const x0 = suya.left + quien.clientLeft - mia.left, y0 = suya.top + quien.clientTop - mia.top;      // su esquina, desde la del lienzo
+  // cada esquina, [de ancho, de alto]; en puntos o en tanto por ciento de la caja, y por dentro del borde
+  const esquina = (lado, bx, by) => {
+    const [a, b = a] = String(e['border' + lado + 'Radius'] || '0').trim().split(/\s+/), en = (v, de) => (parseFloat(v) || 0)*(/%$/.test(v) ? de/100 : 1);
+    return [Math.max(0, en(a, quien.offsetWidth || w) - bx), Math.max(0, en(b, quien.offsetHeight || h) - by)];
+  };
+  const bx = quien.clientLeft || 0, by = quien.clientTop || 0;
+  const [ai, ad, bd, bi] = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map(lado => esquina(lado, bx, by));
+  // dos esquinas que no caben en un lado se encogen todas a una: asi las pinta la ventana
+  const f = Math.min(1, w/(ai[0] + ad[0] || 1), w/(bi[0] + bd[0] || 1), h/(ai[1] + bi[1] || 1), h/(ad[1] + bd[1] || 1));
+  const muerde = ([rx, ry], hondo) => { rx *= f; ry *= f; return hondo >= ry || !ry ? 0 : rx*(1 - Math.sqrt(Math.max(0, 1 - ((ry - hondo)/ry)**2))); };
+  const centro = mia.width/2 - x0;
+  return y => {
+    y -= y0;
+    if(y < 0 || y > h) return 0;
+    return Math.max(0, Math.min(centro - Math.max(muerde(ai, y), muerde(bi, h - y)), w - Math.max(muerde(ad, y), muerde(bd, h - y)) - centro));
+  };
+}
+// Cuanto se ve a cada lado de ella, en el mundo, a una altura y a una distancia: por la camara, y por lo que recorta la lente.
+function se_ve(y, z){
+  const t = Math.tan(ANGULO*Math.PI/360), medio = Math.max(1e-6, vista.alto/2 - (z - medidas.z)*t), baja = vista.arriba - vista.alto/2 + medio - y;
+  if(baja < 0 || baja > medio*2) return 0;
+  return (forma ? Math.min(ancho/2, forma(baja/(medio*2)*alto)) : ancho/2)/alto*medio*2;
+}
+
 /* El lienzo, a la medida de su sitio: con la densidad de la pantalla, acotada. */
 function mide(){
   const w = lienzo.clientWidth, h = lienzo.clientHeight;
@@ -346,6 +392,7 @@ function mide(){
    llega a trozos no se juzga por el primero (con un "No" no se sabe si niega o si no lo sabe): se espera a la primera
    pausa, o a que deje de crecer. Y si justo entonces esta acabando otro gesto, se le da un momento. */
 function atiende_la_frase(){
+  if(pedidos.length || animador.pedido()) frase.servida = true;       // hace lo que se le ha pedido: lo que diga mientras tanto no le pide otra cosa
   if(frase.servida || fase !== 'habla') return;
   if(frase.empezo < 0) frase.empezo = reloj;
   const tarde = reloj - frase.empezo > FRASE_TARDE;
@@ -361,14 +408,41 @@ function hacia_lo_que_ensena(){
   const sobra = (todo - r.left - r.width - r.left)/todo;      // su izquierda es la derecha de la ventana
   return sobra > .15 ? 1 : sobra < -.15 ? -1 : 0;
 }
+/* Lo que le pide la persona. De uno en uno y por orden: cada gesto espera a que acabe el de antes. Si desde donde se la ve no se
+   veria, la camara se aparta primero, y el gesto empieza cuando ya va llegando; al acabar el ultimo, vuelve a lo elegido. */
+function toma_para(nombre, tiene){
+  const quiere = ENCUADRES.indexOf(LivGestos.se_ve(nombre)), ya = ENCUADRES.indexOf(tiene);
+  let k = Math.max(quiere, ya);
+  while(k > ya && alto < HACEN_FALTA[ENCUADRES[k]]) k--;
+  return ENCUADRES[k];
+}
+function atiende_lo_pedido(){
+  if(animador.pedido()){ acabo = reloj; return; }
+  while(pedidos.length && performance.now() - pedidos[0].llego > PEDIDO_VALE) pedidos.shift();
+  if(!pedidos.length){
+    if(!prestada || reloj - acabo < SE_QUEDA) return;
+    prestada = '';
+    const suya = lee_toma();
+    if(suya !== toma) encuadra(suya);
+    return;
+  }
+  const suya = lee_toma(), donde = toma_para(pedidos[0].nombre, suya);
+  prestada = donde === suya ? '' : donde;
+  if(donde !== toma) encuadra(donde);
+  if(viaje.t < APARTADA) return;
+  acabo = reloj;
+  animador.pide(pedidos.shift().nombre);
+}
 function pon_postura(pose){
   for(const n in pose.giros){ const h = huesos[n]; if(h) h.quaternion.fromArray(pose.giros[n]); }
   cadera.position.set(cadera0.x + pose.cadera[0], cadera0.y + pose.cadera[1], cadera0.z + pose.cadera[2]);
 }
 function avanza(dt){
   reloj += dt;
+  atiende_lo_pedido();
   atiende_la_frase();
-  const pose = animador.paso(dt, {fase, voz: fuerza, mira, encuadre: lejania(), ancho: vista.alto*camara.aspect/2});
+  if(reloj - forma_vista > .1){ forma_vista = reloj; forma = recorte(); }
+  const pose = animador.paso(dt, {fase, voz: fuerza, mira, encuadre: lejania(), ancho: se_ve});
   pon_postura(pose);
   for(const m of con_formas) for(let i = 0; i < m.nombres.length; i++) m.pesos[i] = pose.formas[m.nombres[i]] || 0;
   mueve_camara(dt);
@@ -389,7 +463,7 @@ function cuadro(){
   const cambia = mide();
   if(ahora - toma_vista > 140){
     toma_vista = ahora;
-    const dicha = lee_toma();
+    const dicha = prestada || lee_toma();
     if(dicha !== toma) encuadra(dicha);
   }
   if(!cambia && ahora - antes < (lenta || (fase === 'espera' && viaje.t >= 1) ? 31 : 15)) return;
@@ -425,6 +499,16 @@ const motor = Object.freeze({
     if(!frase.texto) frase = Object.assign(nueva, {crece: true});                // su primer trozo
     else if(texto !== frase.texto){ frase.texto = texto; frase.cambio = reloj; }
   },
+  // Lo que la persona pide que haga: true si lo va a hacer. Con "menos movimiento", los que son puro movimiento no.
+  gesto(nombre){
+    if(!viva || !animador.puede(nombre)) return false;
+    if(nombre === ultimo.nombre && reloj - ultimo.cuando < REPITE) return true;
+    if(pedidos.length >= A_LA_VEZ) return false;
+    ultimo = {nombre, cuando: reloj};
+    pedidos.push({nombre, llego: performance.now()});
+    return true;
+  },
+  encuadre: nombre => nombre === undefined ? elegido : elige(nombre),
   cabeza: () => animador.cabeza(),
   boca: () => animador.boca(),
   rostro(){                             // donde tiene la cara en la ventana: desde ahi se mide a donde atiende
@@ -443,6 +527,7 @@ function ocupa(){
 function deja(){
   if(!viva) return;
   viva = false;
+  pedidos = []; prestada = ''; ultimo = {nombre: '', cuando: -9};
   delete document.body.dataset.encuadre;
   if(typeof LivCara === 'object' && typeof LivCara.cuerpo === 'function') LivCara.cuerpo(null);
 }
@@ -483,6 +568,7 @@ function suelta(){
 function elige(nombre){
   if(!ENCUADRES.includes(nombre)) return elegido;
   elegido = nombre;
+  prestada = '';                        // si se habia apartado para hacer algo, manda lo que elija
   try{ localStorage.setItem(RECUERDO, nombre); }catch(e){}                  // sin sitio donde recordarlo, vale hasta cerrar
   if(selector) for(const b of selector.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.encuadre === nombre));
   if(viva) document.body.dataset.encuadre = nombre;

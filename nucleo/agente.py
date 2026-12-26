@@ -482,7 +482,7 @@ class Agente:
         if mano.trae_ajeno(args):
             self.ajeno = True                     # hasta que empiece otra conversacion
         hechos.append(ve)
-        emite(caja.con_tema({"t": "accion", "ve": ve, "ok": True, "sale": mano.sale}, mano))
+        emite(caja.con_tema({"t": "accion", "ve": ve, "ok": True, "sale": mano.sale}, mano, args))
         return salida if isinstance(salida, list) else str(salida), False
 
     def decide(self, numero, si: bool, emite) -> dict:

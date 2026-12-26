@@ -9,19 +9,23 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
+const {arco}=require('./esqueleto.js');
 
 const UI=path.join(__dirname,'../ui');
 const lee=n=>fs.readFileSync(path.join(UI,n));
 const GUIONES=['three.js','gestos.js','cuerpo.js'].map(n=>new vm.Script(lee(n).toString('utf8'),{filename:n}));
+const CARA=new vm.Script(lee('cara.js').toString('utf8'),{filename:'cara.js'});
 const ASPECTO=JSON.parse(lee('liv-aspecto.json').toString('utf8'));
 const VISTAS=['/liv-pelo-frente.jpg','/liv-pelo-lado.jpg','/liv-pelo-espalda.jpg'];
 const espera=ms=>new Promise(si=>setTimeout(si,ms));
 
 // La ventana con ella dentro. `aspecto`: lo que dice liv-aspecto.json. `falta`: rutas que no llegan.
 // `sin_webgl2`: el equipo no puede. `oculta`: la ventana está escondida mientras se monta. `toma`: el encuadre que dice la
-// hoja de estilos. `sitio`: dónde cae el lienzo en una ventana de 1280 de ancho.
-async function monta({aspecto=ASPECTO,falta=[],sin_webgl2=false,oculta=false,toma='rostro',sitio={left:0,top:0,width:400,height:500}}={}){
-  const ve={pedidas:[],subidas:[],cerradas:0,abiertas:0,cuadros:[],cara:[],relojes:0,escena:null,camara:null};
+// hoja de estilos. `sitio`: dónde cae el lienzo en una ventana de 1280 de ancho. `lente`: quien lo recorta, {w, h, radios}: lo
+// redondas que son sus esquinas, tal y como las calcula la ventana. `con_cara`: con ui/cara.js de verdad, y no una fingida.
+// `calma`: quien la usa pide menos movimiento.
+async function monta({aspecto=ASPECTO,falta=[],sin_webgl2=false,oculta=false,toma='rostro',sitio={left:0,top:0,width:400,height:500},lente=null,con_cara=false,calma=false}={}){
+  const ve={pedidas:[],subidas:[],cerradas:0,abiertas:0,cuadros:[],cara:[],relojes:0,escena:null,camara:null,guardado:{},toma};
   const oyentes={}, soltadas=new WeakSet();
   let contexto_perdido=false;
   // De la gráfica solo se le pregunta si ha acabado: la primera vez dice que no, como hace de verdad.
@@ -29,13 +33,21 @@ async function monta({aspecto=ASPECTO,falta=[],sin_webgl2=false,oculta=false,tom
     fenceSync:()=>({veces:0}),getSyncParameter:s=>s.veces++?4:3,deleteSync(){}};
   const lienzo={clientWidth:400,clientHeight:500,style:{},closest:()=>({}),addEventListener(t,fn){oyentes[t]=fn},
     getContext:t=>t==='webgl2'&&!sin_webgl2?gl:null,getBoundingClientRect:()=>sitio};
-  const dataset={};
+  if(lente){
+    const {w,h,radios:[a,b=a,c='30px',d=c]}=lente;
+    sitio={left:sitio.left,top:sitio.top,width:w,height:h};
+    Object.assign(lienzo,{clientWidth:w,clientHeight:h,parentElement:{clientWidth:w,clientHeight:h,offsetWidth:w,offsetHeight:h,clientLeft:0,clientTop:0,parentElement:null,
+      getBoundingClientRect:()=>sitio,estilo:{overflowX:'hidden',borderTopLeftRadius:a,borderTopRightRadius:b,borderBottomRightRadius:c,borderBottomLeftRadius:d}}});
+  }
+  const dataset={}, nada=()=>new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>0:nada(),apply:()=>nada(),set:()=>true});
+  const papel=()=>({width:720,height:880,addEventListener(){},getBoundingClientRect:()=>sitio,getContext:t=>t==='2d'?nada():null});       // los lienzos del retrato
   const caja={console,Math,TextDecoder,URL,AbortController,performance,clearTimeout,devicePixelRatio:1,innerWidth:1280,
-    getComputedStyle:()=>({getPropertyValue:n=>n==='--toma'?toma:''}),
+    getComputedStyle:quien=>({...(quien&&quien.estilo),getPropertyValue:n=>n==='--toma'?ve.toma:''}),
     setTimeout:(fn,ms)=>{ve.relojes++;const r=setTimeout(fn,ms);if(ms>1000)r.unref();return r},
-    document:{hidden:oculta,body:{dataset},getElementById:id=>id==='figura'?lienzo:null},
+    document:{hidden:oculta,body:{dataset},documentElement:{},createElement:papel,getElementById:id=>id==='figura'?lienzo:id==='nucleo'&&con_cara?papel():null},
+    matchMedia:()=>({matches:calma}),addEventListener(){},innerHeight:800,Image:class{},
     requestAnimationFrame:()=>1,cancelAnimationFrame(){},
-    localStorage:{getItem:()=>null,setItem(){}},
+    localStorage:{getItem:()=>null,setItem(n,v){ve.guardado[n]=v}},
     LivCara:{cuerpo(motor){ve.cara.push(motor?'ocupa':'deja');return true}},
     fetch:async ruta=>{
       ve.pedidas.push(ruta);
@@ -65,13 +77,14 @@ async function monta({aspecto=ASPECTO,falta=[],sin_webgl2=false,oculta=false,tom
       ve.cuadros.push({visible:lienzo.style.visibility!=='hidden',ocupada:!!dataset.encuadre});
     }
   };
+  if(con_cara){delete caja.LivCara;CARA.runInContext(caja)}
   GUIONES[1].runInContext(caja);GUIONES[2].runInContext(caja);
   const cuerpo=vm.runInContext('LivCuerpo',caja);
   for(let i=0;i<400&&!cuerpo.lista()&&!falta.length&&!sin_webgl2;i++)await espera(5);
   if(falta.length||sin_webgl2)await espera(150);
   const mallas={};
   if(ve.escena)ve.escena.traverse(o=>{if(o.isMesh&&o.visible){const n=o.material.name;(mallas[n]=mallas[n]||[]).push(o)}});
-  return {cuerpo,ve,mallas,T,caja,dataset,oyentes,gestos:vm.runInContext('LivGestos',caja),pierde(si){contexto_perdido=si}};
+  return {cuerpo,ve,mallas,T,caja,dataset,oyentes,gestos:vm.runInContext('LivGestos',caja),cara:vm.runInContext('LivCara',caja),pierde(si){contexto_perdido=si}};
 }
 const rutas=o=>Object.fromEntries(Object.entries(o).map(([k,u])=>[k,u.value&&u.value.isTexture?u.value.subida&&u.value.subida.ruta:u.value]));
 
@@ -359,4 +372,240 @@ test('los huesos que el taller exige al traer un modelo son los que hacen falta 
   const py=fs.readFileSync(path.join(__dirname,'../taller/trae_modelo.py'),'utf8');
   const suyos=[.../^HUESOS = \(([^)]*)\)/m.exec(py)[1].matchAll(/"(\w+)"/g)].map(m=>m[1]);
   assert.deepEqual(suyos.sort(),[...gestos.HACEN_FALTA].sort());
+});
+
+// ----- lo que la persona le pide que haga -----
+// La pasa a mano, `segundos` a 30 cuadros por segundo. `actos`: [[segundo, motor=>...], ...]; `mira(t, i)` ve cada cuadro.
+function pasa(cuerpo,segundos,{actos=[],mira=null,hz=30}={}){
+  const _=cuerpo._, quedan=actos.slice(), hizo=[];
+  let antes='';
+  for(let i=0,t=0;t<segundos-1e-9;i++,t+=1/hz){
+    while(quedan.length&&quedan[0][0]<=t+1e-9)quedan.shift()[1](_.motor);
+    _.cuadro(1/hz);
+    const ahora=_.animador().haciendo();
+    if(ahora&&ahora!==antes)hizo.push(ahora);
+    antes=ahora;
+    if(mira)mira(t+1/hz,i);
+  }
+  return hizo;
+}
+const pide=nombre=>motor=>assert.equal(motor.gesto(nombre),true,nombre);
+// La piel (o la ropa) que mueven unos huesos: sus puntos, donde los deja cada postura, y hacia dónde mira cada uno.
+function trozo(T,mallas,huesos){
+  const partes=mallas.map(malla=>{
+    const g=malla.geometry.attributes, idx=malla.geometry.index, suyo=[], mapa=new Map(), puntos=[], caras=[];
+    for(let i=0;i<g.position.count;i++){
+      let peso=-1, hueso=0;
+      for(let k=0;k<4;k++){const w=g.skinWeight.getComponent(i,k);if(w>peso){peso=w;hueso=g.skinIndex.getComponent(i,k)}}
+      suyo[i]=huesos.test(malla.skeleton.bones[hueso].name.replace(/^mixamorig:?/,''));
+    }
+    for(let f=0;f<idx.count;f+=3){
+      const t=[idx.getX(f),idx.getX(f+1),idx.getX(f+2)];
+      if(t.every(i=>suyo[i]))for(const i of t){if(!mapa.has(i)){mapa.set(i,puntos.length);puntos.push(i)}caras.push(mapa.get(i))}
+    }
+    return {malla,puntos,caras,p:new Float64Array(puntos.length*3),n:new Float64Array(puntos.length*3)};
+  }).filter(t=>t.puntos.length), v=new T.Vector3();
+  assert.ok(partes.length,`el modelo tiene piel en ${huesos}`);
+  return {partes,pon(){
+    for(const {malla,puntos,caras,p,n} of partes){
+      puntos.forEach((i,k)=>malla.getVertexPosition(i,v).applyMatrix4(malla.matrixWorld).toArray(p,k*3));
+      n.fill(0);
+      for(let f=0;f<caras.length;f+=3){
+        const [a,b,c]=[caras[f]*3,caras[f+1]*3,caras[f+2]*3], u=[0,1,2].map(i=>p[b+i]-p[a+i]), w=[0,1,2].map(i=>p[c+i]-p[a+i]);
+        const x=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];
+        for(const q of [a,b,c])for(let i=0;i<3;i++)n[q+i]+=x[i];
+      }
+    }
+    return this;
+  },*[Symbol.iterator](){for(const {p} of partes)for(let k=0;k<p.length;k+=3)yield [p[k],p[k+1],p[k+2]]}};
+}
+// Cuánto se mete A en B, en milímetros: de cada punto de A, el más cercano de B, y a qué lado de su superficie cae.
+function mete(A,B){
+  const G=.02, rejilla=new Map(), donde=(x,y,z)=>(Math.floor(x/G)+512)*1048576+(Math.floor(y/G)+512)*1024+Math.floor(z/G)+512;
+  B.partes.forEach(({p},parte)=>{for(let k=0;k<p.length;k+=3){const c=donde(p[k],p[k+1],p[k+2]);if(!rejilla.has(c))rejilla.set(c,[]);rejilla.get(c).push([parte,k])}});
+  let peor=0;
+  for(const [x,y,z] of A){
+    let cerca=G*G*2.25, quien=null;
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let l=-1;l<=1;l++)for(const q of rejilla.get(donde(x+i*G,y+j*G,z+l*G))||[]){
+      const p=B.partes[q[0]].p, d=(p[q[1]]-x)**2+(p[q[1]+1]-y)**2+(p[q[1]+2]-z)**2;
+      if(d<cerca){cerca=d;quien=q}
+    }
+    if(!quien)continue;
+    const {p,n}=B.partes[quien[0]], k=quien[1], largo=Math.hypot(n[k],n[k+1],n[k+2])||1;
+    const fuera=((x-p[k])*n[k]+(y-p[k+1])*n[k+1]+(z-p[k+2])*n[k+2])/largo;
+    if(-fuera>.5*Math.sqrt(cerca))peor=Math.max(peor,-fuera*1000);
+  }
+  return peor;
+}
+
+test('LivCara.gesto y LivCara.encuadre: lo que se le pide llega a su figura, y dicen si lo va a hacer',async()=>{
+  const {cuerpo,cara,ve,dataset,gestos,oyentes,pierde}=await monta({con_cara:true,lente:{w:400,h:400,radios:['50%']}});
+  assert.equal(cuerpo.lista(),true);
+  cuerpo._.a_mano();
+  for(const no of ['vuela','',undefined,null,7,'constructor','Saluda'])assert.equal(cara.gesto(no),false,String(no));
+  assert.equal(cara.gesto('saluda'),true);
+  assert.deepEqual(pasa(cuerpo,5),['saluda'],'y lo hace');
+  for(const g of gestos.GESTOS){assert.equal(cara.gesto(g),true,g);assert.deepEqual(pasa(cuerpo,9),[g])}
+  // El encuadre, como con los botones: se queda elegido y se recuerda.
+  for(const nombre of ['entero','rostro','medio']){
+    assert.equal(cara.encuadre(nombre),nombre);
+    assert.equal(cuerpo.encuadre(),nombre);
+    assert.equal(dataset.encuadre,nombre);
+    assert.deepEqual(Object.values(ve.guardado),[nombre]);
+  }
+  assert.equal(cara.encuadre('busto'),'medio','uno que no existe no cambia nada');
+  // Si la figura se va, sigue el retrato, que no hace gestos; y si vuelve, no se pone a hacer lo que se le pidió antes.
+  assert.equal(cara.gesto('gira'),true);
+  pierde(true);oyentes.webglcontextlost({preventDefault(){}});
+  assert.equal(cara.gesto('saluda'),false);
+  assert.equal(cara.encuadre('entero'),false);
+  assert.equal(cuerpo.encuadre(),'medio');
+  pierde(false);oyentes.webglcontextrestored();
+  for(let i=0;i<400&&!cuerpo.lista();i++)await espera(5);
+  assert.equal(cuerpo.lista(),true);
+  assert.deepEqual(pasa(cuerpo,2),[]);
+  // Donde no puede estar (sin WebGL2), lo mismo.
+  const sin=await monta({con_cara:true,sin_webgl2:true});
+  assert.equal(sin.cara.gesto('saluda'),false);
+  assert.equal(sin.cara.encuadre('medio'),false);
+});
+
+test('Al saludar, la mano entera, con sus dedos, queda dentro de la ventana en arco: la forma la dice la hoja de estilos',async()=>{
+  // Las dos ventanas de ui/cara.css (el arco es media lente, menos el borde), en grande, en pequeño, aplastada y estrecha.
+  for(const [toma,w,h,radios] of [['medio',392,492,['196px','196px','30px','30px']],['entero',272,492,['136px','136px','30px','30px']],['medio',216,272,['108px','108px','30px','30px']],
+                                  ['medio',392,300,['196px','196px','30px','30px']],['medio',216,392,['50% 27.55%','50% 27.55%','30px','30px']],['entero',160,392,['80px','80px','30px','30px']]]){
+    const {cuerpo,ve,T,mallas}=await monta({toma,lente:{w,h,radios}}), caso=`${toma}, ${w}x${h}`;
+    cuerpo._.a_mano();cuerpo._.semilla(7);
+    const mano=trozo(T,mallas.piel,/^RightHand/), v=new T.Vector3(), media=arco(w,h,w/2);
+    let hueco=Infinity, sube=-Infinity, hombro=0;
+    ve.escena.traverse(o=>{if(o.isBone&&/RightArm$/.test(o.name))hombro=o.getWorldPosition(v).y});
+    const hizo=pasa(cuerpo,3.6,{actos:[[.1,m=>{m.estado('habla');m.dice('¡Hola!')}]],mira(t,i){
+      if(i%4)return;
+      for(const p of mano.pon()){
+        v.set(...p).project(ve.camara);
+        const x=v.x*w/2, y=(1-v.y)/2*h;
+        hueco=Math.min(hueco,media(y)-Math.abs(x),y);sube=Math.max(sube,p[1]-hombro);
+      }
+    }});
+    assert.deepEqual(hizo,['saluda'],caso);
+    assert.ok(sube>.1,`${caso}: la mano sube junto a la cara (${sube.toFixed(2)})`);
+    assert.ok(hueco>.012*h,`${caso}: entre la mano y el borde quedan ${hueco.toFixed(1)} puntos`);
+  }
+});
+
+test('Lo que de cerca no se vería lo hace donde se vea: se aparta la cámara, y al acabar vuelve sin tocar lo elegido',async()=>{
+  // [lo que tiene puesto, el alto de la lente, el gesto, hasta dónde se aparta]
+  for(const [toma,h,gesto,hasta] of [['rostro',400,'saluda','medio'],['rostro',400,'gira','entero'],['rostro',400,'niega','rostro'],['medio',400,'gira','entero'],['medio',400,'aplaude','medio'],
+                                     ['entero',400,'saluda','entero'],['rostro',150,'saluda','medio'],['rostro',150,'gira','medio'],['rostro',90,'saluda','rostro'],['rostro',90,'gira','rostro']]){
+    const {cuerpo,ve,dataset,T}=await monta({toma,lente:{w:toma==='rostro'?h:h*.8,h,radios:['50%']}}), _=cuerpo._, caso=`${gesto}, en ${toma} (${h} puntos)`;
+    _.a_mano();_.semilla(7);
+    ve.guardado={};
+    const alto0=_.medidas().vista.alto, v=new T.Vector3(), tomas=[];
+    let antes=alto0, tiron=0, desde=0, empieza=0, mano=null, sube=0;
+    ve.escena.traverse(o=>{if(o.isBone&&/RightHand$/.test(o.name))mano=o});
+    const y0=mano.getWorldPosition(v).y;
+    const hizo=pasa(cuerpo,8,{actos:[[.2,pide(gesto)]],mira(t){
+      const m=_.medidas();
+      if(tomas.at(-1)!==m.toma)tomas.push(m.toma);
+      tiron=Math.max(tiron,Math.abs(Math.log(m.vista.alto/antes)));antes=m.vista.alto;
+      if(!empieza&&_.animador().haciendo()){empieza=t;desde=m.vista.alto}
+      if(gesto==='saluda')sube=Math.max(sube,mano.getWorldPosition(v).y-y0);
+      assert.equal(dataset.encuadre,'rostro');assert.equal(cuerpo.encuadre(),'rostro');        // lo elegido (aquí, el de serie) no cambia ni un momento
+    }});
+    assert.deepEqual(hizo,[gesto],caso);
+    assert.deepEqual(tomas,hasta===toma?[toma]:[toma,hasta,toma],caso);
+    assert.ok(Math.abs(_.medidas().vista.alto/alto0-1)<1e-9,`${caso}: vuelve a donde estaba`);
+    assert.ok(tiron<.14,`${caso}: la cámara va, no salta (${tiron.toFixed(3)})`);
+    if(hasta!==toma)assert.ok(desde>alto0*(hasta==='entero'?1.35:1.6),`${caso}: no empieza hasta que se la ve (${(desde/alto0).toFixed(2)})`);
+    else assert.ok(empieza<.3,`${caso}: enseguida`);
+    if(gesto==='saluda')assert.equal(sube>.3,hasta!=='rostro',`${caso}: la mano ${hasta==='rostro'?'no asoma a medias':'se levanta'} (${sube.toFixed(2)})`);
+    assert.deepEqual(ve.guardado,{},`${caso}: ni se recuerda otra cosa`);
+  }
+});
+
+test('Lo que elige la persona mientras tanto manda, y una lente que cambia de sitio también',async()=>{
+  const {cuerpo,ve,dataset}=await monta({lente:{w:400,h:400,radios:['50%']}}), _=cuerpo._;
+  _.a_mano();
+  pasa(cuerpo,1.5,{actos:[[0,pide('gira')]]});
+  assert.equal(_.medidas().toma,'entero');
+  _.motor.encuadre('medio');ve.toma='medio';           // pulsa el botón: la hoja de estilos cambia con él
+  assert.equal(dataset.encuadre,'medio');
+  _.encuadra('medio');                                 // (lo que hace el bucle de la ventana al leerla)
+  pasa(cuerpo,6);
+  assert.equal(_.medidas().toma,'medio');
+  assert.equal(cuerpo.encuadre(),'medio');
+  // Y si al acabar la hoja de estilos ya dice otra cosa (se ha abierto un panel), vuelve a lo que diga entonces.
+  pasa(cuerpo,2,{actos:[[0,pide('baila')]]});
+  assert.equal(_.medidas().toma,'entero');
+  ve.toma='rostro';
+  pasa(cuerpo,6);
+  assert.equal(_.medidas().toma,'rostro');
+});
+
+test('Lo que se le pide lo hace de uno en uno y por orden, una vez, y mientras no hace otro por lo que dice',async()=>{
+  const {cuerpo}=await monta({toma:'entero',lente:{w:224,h:400,radios:['112px']}}), _=cuerpo._;
+  _.a_mano();
+  const hizo=pasa(cuerpo,14,{actos:[
+    [0,m=>{m.estado('habla');m.voz(.4)}],[.1,m=>m.dice('Lo siento.')],
+    [.8,pide('saluda')],[.9,pide('saluda')],                                     // dos veces seguidas es una
+    [1,pide('reverencia')],[1.1,pide('aplaude')],[1.2,pide('niega')],[1.3,m=>assert.equal(m.gesto('pulgar'),false,'con tres a la espera ya no le caben más')],
+    [2,m=>m.dice('Hecho.')],[5,m=>m.dice('Hola.')],[9,m=>m.dice('Gracias.')]]});
+  assert.deepEqual(hizo,['encoge','saluda','reverencia','aplaude','niega']);
+  // Un rato después, vuelve a acompañar lo que dice; y lo mismo, pedido otra vez, se hace otra vez.
+  assert.deepEqual(pasa(cuerpo,14,{actos:[[4,m=>m.dice('Hecho.')],[9,pide('aplaude')]]}),['pulgar','aplaude']);
+});
+
+test('Con menos movimiento: la vuelta y el baile dan false, y lo demás se hace sin que viaje la cámara',async()=>{
+  const {cuerpo,cara,dataset}=await monta({con_cara:true,calma:true,lente:{w:400,h:400,radios:['50%']}}), _=cuerpo._;
+  _.a_mano();
+  assert.equal(cara.gesto('gira'),false);
+  assert.equal(cara.gesto('baila'),false);
+  assert.equal(cara.gesto('saluda'),true);
+  const vistos=new Set();
+  assert.deepEqual(pasa(cuerpo,5,{mira(){vistos.add(_.medidas().vista.alto.toFixed(4))}}),['saluda']);
+  assert.equal(vistos.size,2,'de un encuadre a otro, de una vez');
+  assert.equal(_.medidas().toma,'rostro');
+  assert.equal(dataset.encuadre,'rostro');
+  assert.equal(cara.encuadre('entero'),'entero','y el encuadre se cambia igual');
+});
+
+test('Al dar la vuelta entera, el pelo pasa por todos sus dibujos sin saltos ni parpadeos',async()=>{
+  const {cuerpo,mallas}=await monta({toma:'medio',lente:{w:320,h:400,radios:['160px']}}), _=cuerpo._, pesos=mallas.pelo[0].material.uniforms.pesos.value;
+  _.a_mano();_.semilla(7);
+  const serie=[];
+  pasa(cuerpo,6,{hz:60,actos:[[.2,pide('gira')]],mira(){serie.push([...pesos])}});
+  let salto=0;
+  serie.forEach((p,i)=>{assert.ok(Math.abs(p[0]+p[1]+p[2]+p[3]-1)<1e-9);if(i)salto=Math.max(salto,...p.map((x,k)=>Math.abs(x-serie[i-1][k])))});
+  assert.ok(salto<.14,`de un cuadro a otro, un dibujo cambia como mucho ${(salto*100).toFixed(0)} centésimas`);
+  // Cada dibujo entra una vez y sale una vez: de frente, su derecha, la espalda, su izquierda y de frente otra vez.
+  const manda=serie.map(p=>p.indexOf(Math.max(...p))).filter((k,i,l)=>k!==l[i-1]);
+  assert.equal(manda.length,5,`mandan, por orden: ${manda}`);
+  assert.deepEqual([manda[0],manda[2],manda[4]],[0,2,0]);
+  assert.deepEqual([manda[1],manda[3]].sort(),[1,3]);
+  for(const k of manda)assert.ok(Math.max(...serie.map(p=>p[k]))>.95,`el dibujo ${k} llega a verse entero`);
+});
+
+test('En los gestos nuevos nada se mete donde no debe: ni las manos una en otra o en la ropa, ni los pies en el suelo o uno en otro',async()=>{
+  const {cuerpo,ve,T,mallas}=await monta({toma:'entero',lente:{w:224,h:400,radios:['112px']}}), _=cuerpo._;
+  _.a_mano();_.semilla(7);
+  const ropa=[...mallas.chaqueta,...mallas.pantalon], trozos={
+    manoI:trozo(T,mallas.piel,/^LeftHand/),manoD:trozo(T,mallas.piel,/^RightHand/),mangaI:trozo(T,ropa,/^Left(ForeArm|Hand)/),mangaD:trozo(T,ropa,/^Right(ForeArm|Hand)/),
+    tronco:trozo(T,ropa,/^(Hips|Spine|Neck|(Left|Right)(UpLeg|Leg|Foot))/),botaI:trozo(T,mallas.botas,/^Left/),botaD:trozo(T,mallas.botas,/^Right/)};
+  const suelo=Math.min(...[...trozos.botaI.pon(),...trozos.botaD.pon()].map(p=>p[1]));
+  const DEDOS=[['manoI','manoD'],['manoD','manoI'],['manoI','tronco'],['manoD','tronco'],['manoI','mangaD'],['manoD','mangaI'],['mangaI','tronco'],['mangaD','tronco']], PIES=[['botaI','botaD'],['botaD','botaI']];
+  for(const [gesto,pares,topes] of [['aplaude',DEDOS,2],['baila',[...DEDOS,...PIES],2],['reverencia',DEDOS,2],['gira',[...DEDOS,...PIES],2]]){
+    let peor={mm:0}, bajo=Infinity, juntas=Infinity;
+    const usa=[...new Set(pares.flat())];
+    pasa(cuerpo,_.animador()?8:0,{hz:60,actos:[[.1,pide(gesto)]],mira(t,i){
+      if(!_.animador().haciendo()||i%(gesto==='aplaude'?2:5))return;
+      ve.escena.updateMatrixWorld(true);
+      for(const n of usa)trozos[n].pon();
+      for(const [a,b] of pares){const mm=mete(trozos[a],trozos[b]);if(mm>peor.mm)peor={mm,a,b,t}}
+      if(pares.length>DEDOS.length)for(const p of [...trozos.botaI,...trozos.botaD])bajo=Math.min(bajo,p[1]);
+      if(gesto==='aplaude'){const x=c=>{let v=c==='manoI'?Infinity:-Infinity;for(const p of trozos[c])v=c==='manoI'?Math.min(v,p[0]):Math.max(v,p[0]);return v};juntas=Math.min(juntas,x('manoI')-x('manoD'))}
+    }});
+    assert.ok(peor.mm<=topes,`${gesto}: ${peor.a} se mete ${peor.mm.toFixed(1)} mm en ${peor.b} (a los ${(peor.t||0).toFixed(2)} s)`);
+    if(bajo<Infinity)assert.ok(bajo>suelo-.006,`${gesto}: las suelas no atraviesan el suelo (${((suelo-bajo)*1000).toFixed(1)} mm)`);
+    if(gesto==='aplaude')assert.ok(juntas<.012,`y al aplaudir las palmas llegan a tocarse (${(juntas*1000).toFixed(0)} mm)`);
+  }
 });

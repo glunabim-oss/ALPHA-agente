@@ -318,7 +318,7 @@ class CatalogoTests(unittest.TestCase):
                           "contactos", "apuntar_contacto", "cambiar_contacto", "borrar_contacto",
                           "proyectos", "apuntar_proyecto", "cambiar_proyecto", "anotar_proyecto", "borrar_proyecto",
                           "reuniones", "grabar_reunion", "reunion_de_archivo", "usar_acta",
-                          "programas", "usar_programa"])
+                          "programas", "usar_programa", "moverse"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 

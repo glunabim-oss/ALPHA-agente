@@ -167,6 +167,13 @@ hablar, mueve los labios con la voz y acompaña con las manos lo que dice.
 Todo se calcula en tu PC: no gasta clave ni internet. Si el PC no puede con
 ella, LIV se queda con su retrato de siempre y todo lo demás sigue igual. Si
 en Windows tienes quitados los efectos de animación, se mueve lo justo.
+TAMBIÉN SE MUEVE SI SE LO PIDES, como cualquier otra orden: «salúdame», «date
+la vuelta», «haz una reverencia», «ponte de cuerpo entero», «acércate». Sabe
+unos cuantos gestos, no cualquiera: si le pides uno que no sabe, te lo dice y
+te ofrece los que hay. Junto a un panel se la ve en pequeño y de cara: si le
+pides verla entera, el panel se quita y vuelve ella al centro. Su retrato no
+hace nada de esto, y sin los efectos de animación de Windows no da vueltas ni
+baila: si es tu caso, la pantalla te lo dice.
 
 Abajo a la izquierda, en pequeño, lo gastado: lo de Claude en el mes y, si
 has puesto su clave, lo de ElevenLabs (los créditos usados, los que da tu
@@ -273,6 +280,7 @@ QUÉ SABE HACER
 - Avisarte cuando llega un archivo a una carpeta.
 - Avisarte a una hora o dentro de un rato.
 - Ejecutar una orden en el PC, solo si la apruebas en la pantalla.
+- Moverse si se lo pides: «salúdame», «date la vuelta», «enséñame el traje».
 
 TUS DOCUMENTOS
 --------------

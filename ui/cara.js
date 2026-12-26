@@ -18,7 +18,12 @@
    pintarse, lo que llega de fuera se le pasa a ella y lo que se pregunta (la boca, la cabeza) lo
    contesta ella. Hacia fuera no cambia nada: todos siguen hablando con LivCara. Si su figura se va
    (LivCara.cuerpo(null)), sigue el retrato, que no ha dejado de estar al tanto. LivCara.dice(texto)
-   le cuenta lo que va diciendo, por si lo acompana con un gesto; el retrato no hace nada con ello. */
+   le cuenta lo que va diciendo, por si lo acompana con un gesto; el retrato no hace nada con ello.
+
+   Y lo que la persona le pide que haga:
+     LivCara.gesto(nombre)      uno de LivGestos.GESTOS (saluda, gira, reverencia...): true si su figura lo va a hacer
+     LivCara.encuadre(nombre)   'rostro', 'medio' o 'entero', como con los botones: devuelve el que queda elegido
+   Las dos dan false si quien esta es el retrato: ni hace gestos ni se le puede ver mas que la cara. */
 const LivCara = (() => {
 const lienzo = document.getElementById('nucleo'), pincel = lienzo.getContext('2d');
 
@@ -546,6 +551,8 @@ return Object.freeze({
   nivel(){ return suave; },
   boca(){ return cuerpo ? cuerpo.boca() : boca; },      // cuanto abre ahora, de 0 a 1
   dice(texto){ if(cuerpo && typeof cuerpo.dice === 'function') cuerpo.dice(texto); },
+  gesto(nombre){ return !!cuerpo && typeof cuerpo.gesto === 'function' && cuerpo.gesto(nombre) === true; },
+  encuadre(nombre){ return cuerpo && typeof cuerpo.encuadre === 'function' ? cuerpo.encuadre(nombre) : false; },
   // Su figura de cuerpo entero ocupa el sitio del retrato (o, con null, lo deja). Dice si se la ha aceptado.
   cuerpo(motor){
     if(!motor){ cuerpo = null; return true; }

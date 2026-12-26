@@ -75,4 +75,15 @@ function brazo(P,L){
   return {codo:angulo(resta(E,S),resta(W,E)),muneca:angulo(resta(W,E),resta(M,W)),mano:W,nudillos:M,hombro:S,codo_en:E};
 }
 
-module.exports={lee,a_escala,coloca,brazo,q_por,q_inv,q_gira,q_eje,grados,entre,resta,largo,uno,punto,angulo};
+// Hacia dónde mira un hueso que ha girado de `reposo` a `mundo`, en grados y visto desde arriba: 0 de frente, 90 a su izquierda.
+const rumbo=(reposo,mundo)=>{const f=q_gira(q_por(mundo,q_inv(reposo)),[0,0,1]);return Math.atan2(f[0],f[2])*180/Math.PI};
+// Lo que se aparta de la vertical, en grados.
+const vence=(reposo,mundo)=>angulo(q_gira(q_por(mundo,q_inv(reposo)),[0,1,0]),[0,1,0]);
+// Una ventana en arco, de `w` por `h` puntos y con las esquinas de arriba de radio `r`: lo que se ve a cada lado de su centro a
+// `y` puntos del borde de arriba. Con r = w/2, medio círculo arriba.
+const arco=(w,h,r)=>{
+  r=Math.min(r,w/2,h);
+  return y=>y<0||y>h?0:y>=r?w/2:w/2-r+Math.sqrt(Math.max(0,r*r-(r-y)*(r-y)));
+};
+
+module.exports={rumbo,vence,arco,lee,a_escala,coloca,brazo,q_por,q_inv,q_gira,q_eje,grados,entre,resta,largo,uno,punto,angulo};
