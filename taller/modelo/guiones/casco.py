@@ -182,3 +182,44 @@ def casco(C, V, partes, orejas, caras=24000):
     print('pelo: la melena, una lamina de %d triangulos; sube hasta %.1f mm sobre los ojos y se separa de la piel %.1f mm de media'
           % (len(tt), 1000 * (v[:, 2].max() - V.z_ojos), 1000 * float((r - np.maximum(piel, 0.03))[vale & (piel > 0.05)].mean())), flush=True)
     return talla.aligera(v, tt, caras)
+
+
+def sin_huecos(v, t, hasta=16):
+    """Tapa los agujeros pequenos de la malla (los que rodean `hasta` aristas o menos): por ellos se veia el fondo."""
+    lados = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); _, cual, veces = np.unique(np.sort(lados, 1), axis=0, return_inverse=True, return_counts=True)
+    sigue = {}
+    for a, b in lados[veces[cual.ravel()] == 1]: sigue.setdefault(int(b), []).append(int(a))          # al reves: asi la tapa mira hacia el mismo lado que lo de al lado
+    nuevas = []; vistos = set()
+    for a0 in list(sigue):
+        if a0 in vistos: continue
+        vuelta = [a0]; vistos.add(a0)
+        while len(vuelta) <= hasta and len(sigue.get(vuelta[-1], [])) == 1 and sigue[vuelta[-1]][0] not in vistos: vuelta.append(sigue[vuelta[-1]][0]); vistos.add(vuelta[-1])
+        if 3 <= len(vuelta) <= hasta and sigue.get(vuelta[-1]) == [a0]: nuevas += [(vuelta[0], vuelta[i], vuelta[i + 1]) for i in range(1, len(vuelta) - 1)]
+    print('pelo: %d triangulos para tapar los agujeros pequenos de la malla' % len(nuevas), flush=True)
+    return np.concatenate([t, np.array(nuevas, dtype=t.dtype)]) if nuevas else t
+
+
+def forro(V, partes, orejas, v, t):
+    """La melena es una sola lamina, y por el hueco de su oreja derecha se ve a traves de ella: al girar un poco la cabeza,
+       entre la sien y el mechon asoma el fondo. Una tira cose el canto de delante de ese hueco a la piel. Devuelve la
+       malla con la tira y, de cada vertice, si es de ella."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    co, tv = partes['cuerpo']; co = np.asarray(co, float); tv = np.asarray(tv); tv = tv[~orejas[tv].any(1)]
+    arbol = BVHTree.FromPolygons([Vector(p) for p in co], [tuple(int(x) for x in f) for f in tv])
+    lados = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); _, cual, veces = np.unique(np.sort(lados, 1), axis=0, return_inverse=True, return_counts=True)
+    canto = lados[veces[cual.ravel()] == 1]; m = v[canto].mean(1); de_dentro = np.asarray([np.cross(v[b] - v[a], [0, 0, 1.0]) for a, b in canto])
+    arriba, abajo = V.z_oreja + 0.026, V.z_oreja - 0.044
+    # el canto de delante del hueco: por delante de la oreja, y con la melena hacia delante (el hueco le queda detras)
+    tri = {tuple(sorted(e)): f for f in t for e in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0]))}
+    hacia = np.array([v[tri[tuple(sorted(e))]].mean(0)[1] for e in canto]) - m[:, 1]
+    son = canto[(m[:, 0] < -0.03) & (m[:, 1] > V.y_oreja - 0.035) & (m[:, 1] < V.y_oreja + 0.030) & (m[:, 2] < arriba) & (m[:, 2] > abajo) & (hacia < 0)]
+    if not len(son): print('pelo: sin forro, no hay canto que coser'); return v, t, np.zeros(len(v), bool)
+    usados, inv = np.unique(son, return_inverse=True); inv = inv.reshape(-1, 2); base = v[usados] + [0, -0.006, 0]          # un poco por delante del canto, debajo de la melena: de perfil no asoma
+    piel_ = np.array([(lambda g: np.array(g[0]) - 0.0008 * np.array(g[1]))(arbol.find_nearest(Vector(p))) for p in base])
+    base = base + (piel_ - base) * (0.0025 / np.maximum(np.linalg.norm(piel_ - base, axis=1, keepdims=True), 0.004))
+    n, m_ = len(v), len(usados); capas = [base, (base + piel_) / 2, piel_]; nuevos = np.concatenate(capas); caras = []
+    for a, b in inv:
+        for c in (0, 1): i, j = n + c * m_, n + (c + 1) * m_; caras += [(i + b, i + a, j + a), (i + b, j + a, j + b)]
+    print('pelo: el forro, %d triangulos; cose %d puntos del canto, de z=%.3f a %.3f, separados de la piel %.1f mm de media' % (len(caras), m_, base[:, 2].min(), base[:, 2].max(), 1000 * np.linalg.norm(piel_ - base, axis=1).mean()), flush=True)
+    return np.concatenate([v, nuevos]), np.concatenate([t, np.array(caras, dtype=t.dtype)]), np.r_[np.zeros(n, bool), np.ones(len(nuevos), bool)]

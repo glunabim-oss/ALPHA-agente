@@ -628,7 +628,7 @@ def densidad_de(co, tv, tuv, N):
 def sin_agujeritos(a, hecho, menor):
     """Un recorte del pelo sin agujeros sueltos en medio de la melena ni motas de pelo en medio de lo que no lo es (de menos
        de `menor` pixeles)."""
-    a = a.copy()
+    a = np.where(hecho, cv2.morphologyEx(np.where(hecho, a, 0).astype(np.float32), cv2.MORPH_CLOSE, disco(0.09 * math.sqrt(menor))), a).astype(np.float32)          # las rendijas de menos de un milimetro y medio, cerradas
     for hay, pon in ((a < 0.55, 1.0), (a > 0.45, 0.0)):
         n, marcas, datos, _ = cv2.connectedComponentsWithStats((hay & hecho).astype(np.uint8), connectivity=8)
         borde = cv2.dilate((~hecho).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
@@ -727,11 +727,14 @@ def pinta(C, V, miradas, co, tv, tuv, etiqueta, suelta, N=2048):
     comun = Col / np.maximum(Wc, 1e-6)[..., None]
     relleno, parte = proyecta.por_la_malla(co, tv, tuv, N, comun, fia, vueltas=300)
     comun = fia[..., None] * comun + (1 - fia[..., None]) * relleno
+    # el forro no lo dibuja ninguna vista: pelo en sombra, entero, se mire desde donde se mire
+    forro = hecho & (extra[..., 1] > 0.5) & (tarj == 0); sombra = 0.42 * np.median(comun[hecho & ~forro & (fia > 0.5)], 0)
+    for n in ORDEN: corte[n] = np.where(forro, 0.0 if n == 'espalda' else 1.0, corte[n]).astype(np.float32)          # desde atras no: seria un bloque negro junto a la oreja
     sale = {}
     for vista, miras in (('frente', ('frente',)), ('lado', ('derecha',)), ('espalda', ('espalda',))):
         t = comun
         for nombre in miras: t = t + mira_a[nombre][..., None] * (proy[nombre] - t)
-        sale[vista] = np.clip(ensancha(t, hecho, 16)[0], 0, 1)
+        sale[vista] = np.clip(ensancha(np.where(forro[..., None], sombra, t).astype(np.float32), hecho, 16)[0], 0, 1)
     for n in ORDEN: corte[n] = sin_agujeritos(corte[n], hecho, int(6e-5 * densidad_de(co, tv, tuv, N) ** 2))
     canales = [np.where(hecho, corte[n], ensancha(corte[n][..., None], hecho, 16)[0][..., 0]) for n in ORDEN]
     de_quien = np.rint(ensancha(np.where(tarj > 0, tarj, 0)[..., None].astype(np.float32), hecho, 16)[0][..., 0]).astype(int); marca = np.array([1.0, *SUELTA_MARCA])[np.clip(de_quien, 0, 3)]
@@ -768,11 +771,11 @@ def peina(C, sin_pelo, orejas, viejo, esq, carpeta, caras=24000, N=2048, ver=Non
             Image.fromarray(como_la_ve_el_visor(V, v, C.img[v])).save('%s-hoja-%s.png' % (ver, v))
     material = viejo.data.materials[0]; malla_vieja = viejo.data
     bpy.data.objects.remove(viejo, do_unlink=True); bpy.data.meshes.remove(malla_vieja)
-    v, t = casco.casco(C, V, sin_pelo, orejas, caras)
+    v, t = casco.casco(C, V, sin_pelo, orejas, caras); t = casco.sin_huecos(v, t); v, t, de_forro = casco.forro(V, sin_pelo, orejas, v, t)
     miradas = Miradas(C, V, sin_pelo)
     if LAMINAS: v, t, etiqueta, suelta = tarjetas(C, V, miradas, v, t, ver=ver and ver + '-tarjetas.png')
     else:
-        etiqueta, suelta = np.zeros(len(v)), np.zeros(len(v))
+        etiqueta, suelta = np.zeros(len(v)), np.where(de_forro, 1.0, 0.0)
         for nombre in miradas.sin: miradas.con[nombre] = np.minimum(miradas.sin[nombre], miradas.pelo(nombre, v, t))
     nuevo = objeto(v, t, esq, material)
     P = sastre.Prenda(nuevo, esq)

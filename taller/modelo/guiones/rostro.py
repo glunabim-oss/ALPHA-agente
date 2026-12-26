@@ -365,19 +365,24 @@ def coloca_orejas(cuerpo, alcance=0.022):
 
 
 def tono_de_la_cara(tex):
-    """El tono (a y b de LAB) de la piel de la cara en su textura: el de las mejillas y la barbilla."""
+    """El color (LAB) que le toca al cuello: el tono de las mejillas y la barbilla, un punto mas oscuro (le da la sombra)."""
     import cv2
     lab = cv2.cvtColor(tex.astype(np.float32), cv2.COLOR_RGB2LAB); N = tex.shape[0]
     zona = lab[int(0.33 * N):int(0.64 * N), int(0.60 * N):int(0.85 * N)].reshape(-1, 3); zona = zona[(zona[:, 0] > 55) & (zona[:, 0] < 92) & (np.abs(zona[:, 1]) < 9)]
-    return np.median(zona[:, 1:], 0)
+    return np.median(zona, 0) * [0.93, 1, 1]
 
 
 def cuello_al_tono(tex, pos, hecho, tono):
-    """El cuello, en la hoja, esta en sombra y pintado con otros grises: con el tono de la cara y la claridad que tenga."""
+    """El cuello, en la hoja, esta en sombra y pintado con otros grises: con el tono de la cara y una claridad pareja."""
     import cv2
     lab = cv2.cvtColor(np.clip(tex, 0, 1).astype(np.float32), cv2.COLOR_RGB2LAB)
-    k = (1 - piel.blando(1.450, 1.468, pos[..., 2])) * piel.blando(-0.078, -0.062, pos[..., 1]) + (1 - piel.blando(1.405, 1.425, pos[..., 2])); k = np.clip(k, 0, 1) * hecho * piel.blando(1.30, 1.34, pos[..., 2]) * 0.85
-    lab[..., 1:] = lab[..., 1:] * (1 - k[..., None]) + tono * k[..., None]
+    techo = 1.450 + 0.050 * piel.blando(-0.010, 0.020, pos[..., 1])          # por detras, la nuca entera, hasta debajo del pelo
+    k = (1 - piel.blando(0, 0.018, pos[..., 2] - techo)) * piel.blando(-0.078, -0.062, pos[..., 1]) + (1 - piel.blando(1.405, 1.425, pos[..., 2])); k = np.clip(k, 0, 1) * hecho * piel.blando(1.30, 1.34, pos[..., 2]) * 0.95
+    lab[..., 1:] = lab[..., 1:] * (1 - k[..., None]) + tono[1:] * k[..., None]
+    # y la claridad, casi pareja: donde se juntan los trozos de cada vista quedaban parches (la sombra la pone el motor)
+    # La misma para la textura de la cara y la del cuerpo, que se juntan a media altura del cuello
+    firme = k > 0.6; print('piel: la claridad del cuello, %.1f; se lleva a %.1f' % (np.median(lab[..., 0][firme]) if firme.any() else 0, tono[0]))
+    lab[..., 0] = lab[..., 0] * (1 - 0.92 * k) + tono[0] * 0.92 * k
     return np.clip(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB), 0, 1)
 
 

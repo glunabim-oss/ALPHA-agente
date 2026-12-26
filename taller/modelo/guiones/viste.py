@@ -145,7 +145,7 @@ json.dump({'z_suelo': 0.0, 'vistas': {v: dict(ancho=int(C.m[v].shape[1]), alto=i
 _, _, tv_c, tl_c, tp_c, uv_c = piel.malla(cuerpo); nor_c = sastre.normales(P_cu.co, tv_c); de_cara = np.array([p.material_index == 1 for p in cuerpo.data.polygons])[tp_c]
 tapan = [partes['cuerpo'], de_cabeza['chaqueta']]
 base_cara = np.asarray(Image.open(os.path.join(SALIDA, 'base-cara.png')).convert('RGB'), np.float32) / 255; ya = np.asarray(Image.open(os.path.join(SALIDA, 'liv-cara-peso.png')).convert('L'), np.float32) / 255
-tono_c = rostro.tono_de_la_cara(base_cara); print('piel: el tono de la cara (LAB), a=%.1f b=%.1f' % tuple(tono_c))
+tono_c = rostro.tono_de_la_cara(base_cara); print('piel: el color del cuello (LAB), %.1f %.1f %.1f' % tuple(tono_c))
 tex_cara = rostro.repasa_lados(base_cara, C, tapan, P_cu.co, nor_c, tv_c[de_cara], uv_c[tl_c[de_cara]], aspecto['luz'], aspecto['claridad'], ya, tono=tono_c)
 piel.guarda(tex_cara, os.path.join(MODELO, 'liv-cara.jpg'), 90)
 alto_c = ~de_cara & (P_cu.co[tv_c][:, :, 2] > 1.36).all(1)
