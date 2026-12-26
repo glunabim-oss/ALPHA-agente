@@ -645,7 +645,7 @@ def _hace(mano, args: dict, ve: str) -> dict:
                               "ordenes": salida.ordenes}, mano)
     if isinstance(salida, list):                  # texto e imagenes: al agente de voz, solo el texto
         salida = " ".join(str(b.get("text") or "") for b in salida if b.get("type") == "text")
-    return caja.con_tema({"ok": True, "ve": ve, "dice": str(salida)[:CABE], "sale": mano.sale}, mano)
+    return caja.con_tema({"ok": True, "ve": ve, "dice": str(salida)[:CABE], "sale": mano.sale}, mano, args)
 
 
 def usa(agente, nombre, args) -> dict:

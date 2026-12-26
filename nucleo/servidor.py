@@ -54,6 +54,22 @@ ARCHIVOS = {
     "/selawik-600.woff2": ("selawik-600.woff2", "font/woff2"),
     "/selawik-700.woff2": ("selawik-700.woff2", "font/woff2"),
     "/atuendo.png": ("atuendo.png", "image/png"),
+    # LIV de cuerpo entero (ui/cuerpo.js): como se mueve (gestos.js), three.js, que viaja con ella en un solo
+    # archivo, y el modelo: la malla con su esqueleto y las formas de la cara (sin imagenes dentro), una imagen
+    # por material (y del pelo, ademas, su color visto de frente, de lado y de espaldas), la luz de la piel y la
+    # postura de la hoja de diseno. El modelo lo trae taller/trae_modelo.py.
+    "/gestos.js": ("gestos.js", "text/javascript"), "/cuerpo.js": ("cuerpo.js", "text/javascript"),
+    "/three.js": ("three.js", "text/javascript"),
+    "/liv.glb": ("liv.glb", "model/gltf-binary"),
+    "/liv-cara.jpg": ("liv-cara.jpg", "image/jpeg"), "/liv-piel.jpg": ("liv-piel.jpg", "image/jpeg"),
+    "/liv-ojos.jpg": ("liv-ojos.jpg", "image/jpeg"), "/liv-dientes.jpg": ("liv-dientes.jpg", "image/jpeg"),
+    "/liv-lengua.jpg": ("liv-lengua.jpg", "image/jpeg"), "/liv-pelo.png": ("liv-pelo.png", "image/png"),
+    "/liv-pelo-frente.jpg": ("liv-pelo-frente.jpg", "image/jpeg"), "/liv-pelo-lado.jpg": ("liv-pelo-lado.jpg", "image/jpeg"),
+    "/liv-pelo-espalda.jpg": ("liv-pelo-espalda.jpg", "image/jpeg"),
+    "/liv-chaqueta.jpg": ("liv-chaqueta.jpg", "image/jpeg"), "/liv-cuello.jpg": ("liv-cuello.jpg", "image/jpeg"),
+    "/liv-pantalon.jpg": ("liv-pantalon.jpg", "image/jpeg"), "/liv-botas.jpg": ("liv-botas.jpg", "image/jpeg"),
+    "/liv-aspecto.json": ("liv-aspecto.json", "application/json"),
+    "/liv-postura-hoja.json": ("liv-postura-hoja.json", "application/json"),
 }
 # La ventana solo habla con este servidor y, en la conversacion fluida, con ElevenLabs.
 NORMA = ("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
@@ -310,7 +326,7 @@ class Puerta(BaseHTTPRequestHandler):
             self._responde(b"No existe.", "text/plain; charset=utf-8", 404)
             return
         nombre, tipo = hallado
-        texto = not tipo.startswith(("image/", "font/")) or tipo == "image/svg+xml"
+        texto = not tipo.startswith(("image/", "font/", "model/")) or tipo == "image/svg+xml"
         self._responde((WEB / nombre).read_bytes(), tipo + ("; charset=utf-8" if texto else ""))
 
     def do_POST(self):

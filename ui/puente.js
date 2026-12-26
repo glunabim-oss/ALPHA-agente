@@ -76,6 +76,29 @@ function rotulo(nombre){
 }
 const LARGA=320, MUCHA=600;
 const oyeNivel=v=>{LivCara.voz(v);LivTablero.micro(v)};
+// Lo que LIV va diciendo, entero hasta aquí: por si su figura lo acompaña con un gesto (un saludo, un «no lo sé»).
+const acompana=texto=>{if(typeof LivCara.dice==='function')LivCara.dice(String(texto||'').slice(0,120))};
+// Lo que le has pedido que haga con su cuerpo («date la vuelta», «ponte de cuerpo entero»): primero cuánto se ve de ella
+// y luego el gesto, que así se hace donde se va a ver. Junto a un panel está siempre en pequeño y de cara: para verla de
+// medio cuerpo o entera hay que volver con ella; por un gesto solo, el panel se queda. Si no se ha podido ver, no se ha
+// hecho: devuelve el paso ya como fallado, y así se lee en la pantalla y así se le cuenta a quien habla.
+const SIN_FIGURA='ahora mismo solo se ve mi retrato, y el retrato no hace eso';
+const EN_CALMA='con los efectos de animación de Windows quitados, eso no lo hago';
+const NO_CABE='en una ventana tan pequeña solo se me ve el rostro: agrándala';
+function noPuede(){                 // por qué ha dicho que no: su figura, si está, lo dice en <body data-encuadre>
+  if(!(document.body.dataset||{}).encuadre)return SIN_FIGURA;
+  return typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches?EN_CALMA:'aún estoy con lo que me has pedido antes';
+}
+function muevete(ev){
+  if(!ev.ok||!(ev.gesto||ev.encuadre))return ev;
+  const hace=(cual,nombre)=>!nombre||(typeof LivCara[cual]==='function'&&!!LivCara[cual](nombre));
+  const no=dice=>({...ev,ok:false,dice});
+  if(!hace('encuadre',ev.encuadre))return no(SIN_FIGURA);
+  const lejos=!!ev.encuadre&&ev.encuadre!=='rostro';
+  if(lejos&&LivEscenas.cual()!=='ella')LivEscenas.pon('ella');
+  if(!hace('gesto',ev.gesto))return no(noPuede());
+  return lejos&&$('encuadres').offsetHeight===0?no(NO_CABE):ev;      // sin sitio, la hoja de estilos esconde el selector y deja el rostro
+}
 function pon(nombre){
   etapa=nombre;
   LivCara.estado(CARA[nombre]||'espera');
@@ -101,6 +124,7 @@ function di(texto,clase='dice'){
   while(hilo.childElementCount>80)hilo.firstElementChild.remove();
   hilo.scrollTop=hilo.scrollHeight;
   if(clase==='pides')LivTablero.orden(texto);
+  if(clase==='dice')acompana(texto);
   return p;
 }
 function aviso(msg='',fijo=false,botones=[]){
@@ -1239,6 +1263,7 @@ function pasa(ev){
     case 'texto':
       if(!parrafo)parrafo=di('','dice');
       parrafo.textContent+=ev.d;
+      acompana(parrafo.textContent);
       // Una respuesta que no cabe entera bajo ella es para leerla: se hace a un lado y deja sitio.
       // Y si es de verdad larga, la letra baja a tamaño de lectura.
       if(parrafo.textContent.length>LARGA||parrafo.offsetHeight>$('hablado').clientHeight-48)document.body.classList.add('lee');
@@ -1247,6 +1272,7 @@ function pasa(ev){
       break;
     case 'sigue': parrafo=null; break;
     case 'accion': {
+      ev=muevete(ev);
       const linea=di(ev.ve+(ev.ok?'':' · '+(ev.dice||'falló')),'hace');
       if(!ev.ok)linea.classList.add('falla');
       if(ev.sale)linea.classList.add('sale');
@@ -1557,6 +1583,7 @@ function manoFluida(nombre){
       });
       return r.dice;
     }
+    r=muevete(r);
     hechoFluido(r);
     return r.ok?r.dice:'Ha fallado: '+r.dice;
   };

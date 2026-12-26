@@ -1,0 +1,106 @@
+<!doctype html><meta charset="utf-8"><title>visor</title>
+<style>html,body{margin:0;background:#8d949c}canvas{display:block}</style>
+<script src="./gestos.js"></script>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as A from './aspecto.js';
+const q = new URLSearchParams(location.search);
+const W = +(q.get('w') || 800), H = +(q.get('h') || 1000);
+const renderer = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true, alpha: true});
+renderer.setSize(W, H); document.body.appendChild(renderer.domElement);
+const en_color = q.get('aspecto') === 'color';
+document.body.style.background = q.get('fondo') || (en_color ? '#8d949c' : '#16324f');
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(+(q.get('fov') || 22), W / H, 0.05, 50);
+window.estado = 'cargando';
+const glb = q.get('glb'), carpeta = glb.slice(0, glb.lastIndexOf('/') + 1);
+const aspecto = await (await fetch(carpeta + 'liv-aspecto.json')).json();
+const luz = n => { const l = (aspecto.luces || {})[n] || aspecto.luz; return [+(q.get('s0') || l.s0), +(q.get('k') || l.k), n === 'cara' || n === 'pelo' ? 1 : +(q.get('cenit') || .8)]; };
+const T = {retrato: A.tabla(A.lee_tonos(A.TONOS_DE_SERIE)), atuendo: A.tabla(A.lee_tonos(A.ATUENDO_DE_SERIE))};
+const PNG = /pelo|pestanas/, TELA = /chaqueta|cuello|pantalon|botas/, PINTADO = /chaqueta|cuello|pantalon|botas|pelo/;      // lo pintado trae su luz de la hoja
+let faltan = 0;
+new GLTFLoader().load(glb, g => {
+  scene.add(g.scene);
+  const mallas = []; g.scene.traverse(o => { if (o.isMesh) { mallas.push(o); o.frustumCulled = false; } });
+  const hechos = {};
+  for (const m of mallas) {
+    const n = m.material.name;
+    if (!hechos[n]) {
+      const trae = ruta => { faltan++; return A.textura(carpeta + ruta, () => { faltan--; }); };
+      const por_vistas = n === 'pelo' && aspecto.pelo && aspecto.pelo.vistas;            // el pelo, con un color por vista de la hoja
+      const mapa = trae(por_vistas ? 'liv-pelo-frente.jpg' : 'liv-' + n + (PNG.test(n) ? '.png' : '.jpg'));
+      hechos[n] = A.material({nombre: n, mapa, tonos: TELA.test(n) ? T.atuendo : T.retrato, luz: PINTADO.test(n) && !q.get('luz') ? [1, 1, 1] : luz(n), en_color,
+        corte: PNG.test(n) ? .5 : 0, doble: PNG.test(n) || TELA.test(n), brillo: n === 'ojos' ? .9 : 0, parpado: n === 'ojos' ? .55 : 0,
+        claridad: PINTADO.test(n) ? 1 : +(q.get('claridad') || 1)*(/cara|piel/.test(n) ? aspecto.claridad : 1), reves: por_vistas ? 1 : n === 'pelo' ? .8 : .62,
+        pelo: por_vistas ? {lado: trae('liv-pelo-lado.jpg'), espalda: trae('liv-pelo-espalda.jpg'), cortes: trae('liv-pelo.png'), encara: +(q.get('encara') || aspecto.pelo.encara || 4), union: +(q.get('union') || aspecto.pelo.union || .93)} : null});
+    }
+    m.material = hechos[n];
+  }
+  // el pelo se pinta segun desde donde se mire la cabeza
+  g.scene.updateMatrixWorld(true);
+  let cabeza = null; g.scene.traverse(o => { if (o.isBone && /Head$/.test(o.name)) cabeza = o; });
+  const reposo_cabeza = cabeza && cabeza.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const fijos = q.get('pesos') ? q.get('pesos').split(',').map(Number) : null;        // para probar: los pesos, a mano
+  for (const m of mallas) if (m.material.defines && m.material.defines.PELO && cabeza)
+    m.onBeforeRender = (r, e, camara) => {
+      const u = m.material.uniforms;
+      A.pesos_del_pelo(camara, cabeza, reposo_cabeza, +(q.get('afila') || aspecto.pelo.afila || 4), u.pesos.value, u.hacia_frente.value, u.hacia_derecha.value);
+      if (fijos) u.pesos.value.set(...fijos);
+      m.material.uniformsNeedUpdate = true;
+    };
+  if (q.get('oculta')) for (const m of mallas) if (m.material.name === q.get('oculta')) m.visible = false;      // para mirar lo que hay debajo
+  if (q.get('barro')) for (const m of mallas) if (/pelo|cara|piel/.test(m.material.name)) m.material.uniforms.plano.value = q.get('barro') === '2' && m.material.name === 'pelo' ? 3 : 2;      // de barro: para ver la forma
+  if (q.get('mascara')) for (const m of mallas) m.material.uniforms.plano.value = m.material.name === q.get('mascara') ? 1 : -1;      // para medir: un material en blanco y lo demas en negro
+  window.mallas = mallas; window.gltf = g; window.THREE = THREE; window.scene = scene;
+  window.forma = (nombre, v) => { let n = 0; for (const m of mallas) { const i = m.morphTargetDictionary && m.morphTargetDictionary[nombre]; if (i !== undefined) { m.morphTargetInfluences[i] = v; n++; } } return n; };
+  window.hueso = (nombre, x, y, z) => { let h = null; g.scene.traverse(o => { if (o.isBone && o.name === nombre) h = o; }); if (!h) return false; h.rotation.x += x; h.rotation.y += y; h.rotation.z += z; return true; };
+  window.mira = (px, py, pz, tx, ty, tz) => { cam.position.set(px, py, pz); cam.lookAt(tx, ty, tz); renderer.render(scene, cam); };
+  // desde donde mira la hoja de diseno, sin perspectiva: los limites, en metros, de lo que entra en la imagen
+  window.mira_orto = (vista, izq, der, arriba, abajo) => {
+    const c = new THREE.OrthographicCamera(izq, der, arriba, abajo, 0.1, 40);
+    c.position.set(...({frente: [0, 0, 20], espalda: [0, 0, -20], lado: [-20, 0, 0]})[vista]); c.lookAt(0, 0, 0); c.updateMatrixWorld(true);
+    renderer.render(scene, c);
+  };
+  // una postura dada como el giro de cada hueso, en el mundo, respecto a su reposo
+  window.postura = giros => {
+    const orden = []; g.scene.traverse(o => { if (o.isBone) orden.push(o); });
+    g.scene.updateMatrixWorld(true);
+    const en_reposo = new Map(orden.map(o => [o, o.getWorldQuaternion(new THREE.Quaternion())])), puesto = new Map();
+    for (const o of orden) {
+      const d = giros[o.name.replace(/^mixamorig:?/, '')];
+      const padre = o.parent.isBone ? puesto.get(o.parent) : o.parent.getWorldQuaternion(new THREE.Quaternion());
+      if (d) { const m = new THREE.Quaternion(d[0], d[1], d[2], d[3]).multiply(en_reposo.get(o)); o.quaternion.copy(padre.clone().invert().multiply(m)); puesto.set(o, m); }
+      else puesto.set(o, padre.clone().multiply(o.quaternion));
+    }
+    g.scene.updateMatrixWorld(true);
+    return orden.length;
+  };
+  window.info = () => mallas.map(m => ({n: m.name, v: m.geometry.attributes.position.count, formas: m.morphTargetDictionary ? Object.keys(m.morphTargetDictionary).length : 0, mat: m.material.name, piel: !!m.skeleton}));
+  // el esqueleto en reposo, para el que mueve a LIV (ui/gestos.js)
+  g.scene.updateMatrixWorld(true);
+  const huesos = {}; g.scene.traverse(o => { if (o.isBone) huesos[o.name.replace(/^mixamorig:?/, '')] = o; });
+  const reposo = Object.entries(huesos).map(([nombre, o]) => ({nombre, local: o.quaternion.toArray(), mundo: o.getWorldQuaternion(new THREE.Quaternion()).toArray(),
+                                                                sitio: o.getWorldPosition(new THREE.Vector3()).toArray()}));
+  const cadera0 = huesos.Hips.position.clone();
+  let semilla = 7; const azar = () => { semilla = (semilla*1103515245 + 12345) % 2147483648; return semilla/2147483648; };
+  const animador = LivGestos.crea(reposo, {azar});
+  window.animador = animador; window.reposo = reposo;
+  // pasos: [{n, dt, entrada, gesto, dice}] : avanza n cuadros con esa entrada (y antes, si lo hay, pide un gesto)
+  window.anima = pasos => {
+    let pose = null;
+    for (const p of pasos) {
+      if (p.gesto) animador.gesto(p.gesto);
+      if (p.dice) animador.dice(p.dice);
+      if (p.clava !== undefined) animador.clava(p.clava);
+      for (let i = 0; i < (p.n || 1); i++) pose = animador.paso(p.dt || 1/60, typeof p.voz === 'string' ? Object.assign({}, p.entrada, {voz: .25 + .2*Math.sin(i*.9) + .15*Math.sin(i*.37)}) : p.entrada || {});
+    }
+    for (const [n, q] of Object.entries(pose.giros)) if (huesos[n]) huesos[n].quaternion.fromArray(q);
+    huesos.Hips.position.set(cadera0.x + pose.cadera[0], cadera0.y + pose.cadera[1], cadera0.z + pose.cadera[2]);
+    for (const m of mallas) if (m.morphTargetDictionary) for (const [n, i] of Object.entries(m.morphTargetDictionary)) m.morphTargetInfluences[i] = pose.formas[n] || 0;
+    return {boca: pose.boca, haciendo: animador.haciendo(), cabeza: animador.cabeza()};
+  };
+  const espera = () => { if (faltan > 0) setTimeout(espera, 50); else window.estado = 'listo'; }; espera();
+}, undefined, e => { window.estado = 'error ' + e; });
+</script>

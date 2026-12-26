@@ -1,4 +1,5 @@
 """Lo que se rompe sin que nada falle: archivos que faltan, lanzadores mal escritos, la página."""
+import json
 import re
 import unittest
 from pathlib import Path
@@ -254,6 +255,53 @@ class PaginaTests(unittest.TestCase):
         self.assertEqual(emitidos - atendidos, set(), "eventos que la ventana ignora")
 
 
+class GraficaTests(unittest.TestCase):
+    """Lo que la ventana le pide a la tarjeta gráfica (WebGL)."""
+    DICHAS = json.loads((RAIZ / "tests" / "datos" / "webgl-constantes.json").read_text(encoding="utf-8"))
+    WEBGL = set(" ".join(DICHAS["webgl"]).split())
+    WEBGL2 = WEBGL | set(" ".join(DICHAS["webgl2"]).split())
+    # Lo que no se escribe aquí: viene hecho, en un solo archivo, y no se edita a mano.
+    DE_FUERA = ("three.js", "elevenlabs.js")
+
+    @staticmethod
+    def malas(fuente: str, existen: set) -> list:
+        """Las constantes que un guion le pide al contexto (gl.NOMBRE) y que no existen."""
+        return sorted({nombre for nombre in re.findall(r"\bgl\.([A-Z][A-Z0-9_]+)\b", fuente) if nombre not in existen})
+
+    def test_every_webgl_constant_the_scripts_use_exists(self):
+        # Una constante que no existe no da ningún error: vale undefined, y la orden que la lleva se queda
+        # sin hacer. Al cambiar el nombre de ALPHA por LIV se cambiaron de paso dos de ellas
+        # (UNPACK_PREMULTIPLY_ALPHA_WEBGL y ONE_MINUS_SRC_ALPHA): el retrato dejó de mezclarse bien con
+        # la ventana y ninguna prueba lo dijo.
+        self.assertGreater(len(self.WEBGL), 250)
+        self.assertGreater(len(self.WEBGL2), len(self.WEBGL) + 200)
+        # La regla caza justo aquel error...
+        self.assertEqual(self.malas("gl.pixelStorei(gl.UNPACK_PREMULTIPLY_LIV_WEBGL, true); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_LIV);",
+                                    self.WEBGL), ["ONE_MINUS_SRC_LIV", "UNPACK_PREMULTIPLY_LIV_WEBGL"])
+        # ...y una de WebGL 2 pedida a un contexto de WebGL 1.
+        self.assertEqual(self.malas("gl.bindVertexArray; gl.TEXTURE_3D", self.WEBGL), ["TEXTURE_3D"])
+        self.assertEqual(self.malas("gl.TEXTURE_3D", self.WEBGL2), [])
+        usadas = 0
+        for ruta in sorted(UI.glob("*.js")):
+            fuente = ruta.read_text(encoding="utf-8")
+            pide = set(re.findall(r"getContext\(\s*['\"](webgl2?|experimental-webgl)['\"]", fuente))
+            if pide and ruta.name not in self.DE_FUERA:
+                # El contexto se guarda siempre en «gl»: con otro nombre, esta prueba no vería sus constantes.
+                self.assertRegex(fuente, r"\bgl\s*=\s*[\w.]+\.getContext\(\s*['\"]webgl", ruta.name)
+            existen = self.WEBGL2 if "webgl2" in pide else self.WEBGL
+            self.assertEqual(self.malas(fuente, existen), [], f"{ruta.name} usa constantes de WebGL que no existen")
+            usadas += len(re.findall(r"\bgl\.[A-Z][A-Z0-9_]+\b", fuente))
+        self.assertGreaterEqual(usadas, 40, "la prueba ya no ve las constantes de la cara")
+
+    def test_the_portrait_blends_over_the_window(self):
+        # Las dos que se rompieron, por su nombre: la imagen sube con el color ya multiplicado por su
+        # transparencia, y cada capa se pinta sobre la anterior (y sobre la ventana) contando con eso.
+        cara = (UI / "cara.js").read_text(encoding="utf-8")
+        for orden in ("gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)", "gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)",
+                      "premultipliedAlpha:true"):
+            self.assertTrue(orden in cara, "cara.js ya no dice " + orden)
+
+
 class CatalogoTests(unittest.TestCase):
     def test_the_tool_list_never_changes_order(self):
         # Cambiar una palabra o el orden invalida la conversación en curso y toda la caché.
@@ -270,7 +318,7 @@ class CatalogoTests(unittest.TestCase):
                           "contactos", "apuntar_contacto", "cambiar_contacto", "borrar_contacto",
                           "proyectos", "apuntar_proyecto", "cambiar_proyecto", "anotar_proyecto", "borrar_proyecto",
                           "reuniones", "grabar_reunion", "reunion_de_archivo", "usar_acta",
-                          "programas", "usar_programa"])
+                          "programas", "usar_programa", "moverse"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 

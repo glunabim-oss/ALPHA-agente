@@ -15,29 +15,29 @@ const vm=require('node:vm');
 
 const codigo=fs.readFileSync(path.join(__dirname,'../ui/cara.js'),'utf8');
 
-function abre({tonos,atuendo,punto,puntos,faltan,conLista}={}){
+function abre({tonos,atuendo,punto,puntos,faltan,conLista,gl}={}){
   const dibujos=[], pintados=[], deQue=[], rellenos=[], lista={hijos:[],replaceChildren(...k){this.hijos=k}};                               // cada trozo de imagen que se pinta, con su transparencia
   const todo=()=>new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>0:todo(),apply:()=>todo(),set:()=>true});
   const lienzoDe=()=>{
-    const c={width:720,height:880,addEventListener(){}};
+    const c={width:720,height:880,addEventListener(){},getBoundingClientRect:()=>({left:100,top:50,width:400,height:400})};
     const g={globalAlpha:1,lienzo:c,
       // Cada lienzo recuerda la última imagen que se le dibujó: así la prueba da a cada foto sus puntos.
-      drawImage(...a){if(a[0]&&a[0].de)c.ultima=a[0].de;if(a.length===9)dibujos.push({de:a[0],y:a[2],alfa:g.globalAlpha})},
+      drawImage(...a){reloj.trazos++;if(a[0]&&a[0].de)c.ultima=a[0].de;if(a.length===9)dibujos.push({de:a[0],y:a[2],alfa:g.globalAlpha})},
       getImageData:(x,y,w,h)=>({data:new Uint8ClampedArray((puntos&&puntos[c.ultima])||punto||4),width:w,height:h}),
       putImageData(px){pintados.push([...px.data]);deQue.push(c.ultima)},
       fillRect(...a){rellenos.push(a)},
       createLinearGradient:()=>todo(),createRadialGradient:()=>todo()};
     const pincel=new Proxy(g,{get:(o,k)=>k in o?o[k]:()=>{},set:(o,k,v)=>{o[k]=v;return true}});
-    c.getContext=tipo=>tipo==='2d'?pincel:null;   // sin WebGL: la cara de frente
+    c.getContext=tipo=>tipo==='2d'?pincel:tipo==='webgl'&&gl?gl:null;   // sin WebGL (lo normal aquí): la cara de frente
     return c;
   };
-  const reloj={t:1000,cuadro:null,azar:7};
+  const reloj={t:1000,cuadro:null,azar:7,trazos:0}, oyentes={};
   const caja={
     document:{getElementById:id=>id==='nucleo'?lienzoDe():id==='lecturas'&&conLista?lista:null,createElement:()=>lienzoDe(),documentElement:{}},
     Image:class{set src(v){this.de=v;queueMicrotask(()=>(faltan||[]).includes(v)?this.onerror&&this.onerror():this.onload&&this.onload())}},
     requestAnimationFrame:fn=>{reloj.cuadro=fn},
     performance:{now:()=>reloj.t},
-    addEventListener(){},queueMicrotask,
+    addEventListener(tipo,fn){oyentes[tipo]=fn},queueMicrotask,innerWidth:1000,innerHeight:800,
   };
   // Los tonos del retrato los pone la hoja de estilos: aquí, lo que la prueba diga.
   if(tonos!==undefined||atuendo!==undefined)
@@ -54,14 +54,18 @@ function abre({tonos,atuendo,punto,puntos,faltan,conLista}={}){
       reloj.t+=paso;
       if(nivel)cara.voz(nivel(pasado/1000));
       dibujos.length=0;
+      const trazos=reloj.trazos;
       reloj.cuadro();
-      serie.push({t:pasado/1000,boca:cara.boca(),capas:dibujos.filter(d=>Math.abs(d.y-.63*880)<1).map(d=>d.alfa)});
+      serie.push({t:pasado/1000,boca:cara.boca(),capas:dibujos.filter(d=>Math.abs(d.y-.63*880)<1).map(d=>d.alfa),
+                  trazos:reloj.trazos-trazos});       // cuántas imágenes se han dibujado en este cuadro: si el retrato se pinta o no
     }
     return serie;
   };
   // Cómo quedó pintada una foto, por su nombre: el orden en que cargan no es cosa de la prueba.
   const pintado=de=>pintados[deQue.indexOf(de)];
-  return {cara,corre,pintados,pintado,rellenos,lista};
+  // El ratón, movido a un punto de la ventana.
+  const raton=(clientX,clientY)=>oyentes.mousemove({clientX,clientY});
+  return {cara,corre,pintados,pintado,rellenos,lista,raton};
 }
 const lista=async()=>{const c=abre();await new Promise(r=>setTimeout(r,5));return c};
 // Cuántas veces abre y cierra: sube de .45 y vuelve a bajar de .2.
@@ -269,4 +273,109 @@ test('La cara no pisa el traje: de la boca se toma lo justo, y por debajo de la 
   assert.deepEqual(con.pintado('/atuendo.png'),[0,0,0,255]);
   const sin=abre({puntos:{'/atuendo.png':[0,0,0,255]}});await espera();
   assert.deepEqual(sin.pintado('/atuendo.png'),[0,0,0,0]);
+});
+
+// ───── La cabeza gira con WebGL ─────
+// Una gráfica fingida que sabe qué constantes existen (tests/datos/webgl-constantes.json) y apunta cada
+// orden con los nombres de lo que se le pasa. Pedirle una que no existe da undefined, como en la de verdad.
+function graficaFingida(){
+  const nombres=JSON.parse(fs.readFileSync(path.join(__dirname,'datos/webgl-constantes.json'),'utf8')).webgl.join(' ').split(' ');
+  const valor=new Map(nombres.map((n,i)=>[n,i+1])), nombre=new Map(nombres.map((n,i)=>[i+1,n]));
+  const llamadas={}, desconocidas=[];
+  const da={getProgramParameter:()=>true,getAttribLocation:()=>0};
+  const contexto=new Proxy({},{get(_,k){
+    if(typeof k!=='string')return undefined;
+    if(/^[A-Z][A-Z0-9_]*$/.test(k)){if(!valor.has(k))desconocidas.push(k);return valor.get(k)}
+    return (...a)=>{(llamadas[k]=llamadas[k]||[]).push(a.map(x=>typeof x==='number'&&nombre.has(x)&&Number.isInteger(x)?nombre.get(x):x));return k in da?da[k]():{}};
+  }});
+  return {contexto,llamadas,desconocidas};
+}
+
+test('La cabeza gira con WebGL pidiendo solo constantes que existen, y sus capas se pintan una sobre otra y sobre la ventana',async()=>{
+  // Al cambiar el nombre de ALPHA por LIV se cambiaron de paso dos constantes (UNPACK_PREMULTIPLY_ALPHA_WEBGL y
+  // ONE_MINUS_SRC_ALPHA): valían undefined, las dos órdenes se quedaban sin hacer y nada daba error.
+  const g=graficaFingida(), v=abre({gl:g.contexto});await espera();
+  v.cara.estado('habla');
+  v.corre(300,60,()=>.4);
+  assert.ok(v.cara.gira(),'con la gráfica a mano, la cabeza gira');
+  assert.deepEqual(g.desconocidas,[],'constantes que no existen');
+  assert.deepEqual(g.llamadas.pixelStorei,[['UNPACK_PREMULTIPLY_ALPHA_WEBGL',true]]);
+  assert.deepEqual(g.llamadas.blendFunc,[['ONE','ONE_MINUS_SRC_ALPHA']]);
+  assert.deepEqual(g.llamadas.enable,[['DEPTH_TEST'],['BLEND']]);
+  // Cada cuadro, dos capas: el traje, quieto, y encima la cabeza.
+  assert.ok(g.llamadas.drawElements.length>=20&&g.llamadas.drawElements.length%2===0,'pinta las dos capas: '+g.llamadas.drawElements.length);
+  assert.ok(g.llamadas.drawElements.every(a=>a[0]==='TRIANGLES'&&a[2]==='UNSIGNED_SHORT'));
+});
+
+// ----- su figura de cuerpo entero (ui/cuerpo.js) ocupa el sitio del retrato -----
+// Una figura fingida: apunta lo que la cara le pasa y contesta lo que se le pregunta.
+function figuraFingida(){
+  const visto=[];
+  const motor={estado:f=>visto.push(['estado',f]),voz:v=>visto.push(['voz',v]),mira:(x,y)=>visto.push(['mira',x,y]),
+    atiende:(...a)=>visto.push(['atiende',...a]),clava:p=>visto.push(['clava',p]),dice:t=>visto.push(['dice',t]),
+    cabeza:()=>({giro:.25,cabeceo:0,ladeo:0,ojos:0,grados:9}),boca:()=>.42,rostro:()=>({x:300,y:200})};
+  return {motor,visto,de:cual=>visto.filter(v=>v[0]===cual).map(v=>v.slice(1))};
+}
+const pinta=serie=>serie.some(s=>s.trazos>0);
+
+test('Con su figura delante, el retrato deja de pintarse, lo de fuera pasa por ella y ella contesta por la boca y la cabeza',async()=>{
+  const {cara,corre}=await lista();
+  const {motor,visto,de}=figuraFingida();
+  cara.dice('Hola.');                                   // sin figura, lo que dice no va a ningún sitio (y no rompe nada)
+  cara.estado('oye');cara.voz(.3);
+  assert.ok(pinta(corre(200,60)),'antes, el retrato se pinta');
+  assert.equal(cara.cuerpo(motor),true);
+  // Al llegar, se le pone al día: en qué está, con qué voz, a dónde mira.
+  assert.deepEqual(visto.slice(0,2),[['estado','oye'],['voz',.3]]);
+  assert.equal(de('mira').length,1);assert.deepEqual(de('clava'),[[null]]);
+  visto.length=0;
+  const serie=corre(500,60);
+  assert.ok(!pinta(serie),'con ella delante, del retrato no se pinta nada');
+  assert.ok(de('mira').length>=25,'y cada cuadro se le dice a dónde mira');
+  // Lo de fuera, a ella; y la voz, acotada como siempre.
+  visto.length=0;
+  cara.estado('habla');cara.voz(2);cara.atiende(.2,.1,3);cara.clava({giro:.1});cara.clava();cara.dice('Hola.');
+  assert.deepEqual(visto,[['estado','habla'],['voz',1],['atiende',.2,.1,3],['clava',{giro:.1}],['clava',null],['dice','Hola.']]);
+  // Lo que se pregunta lo contesta ella.
+  assert.equal(cara.boca(),.42);
+  assert.equal(cara.cabeza().grados,9);
+  assert.equal(cara.gira(),true);
+  // Y el nivel de la voz se sigue llevando aquí, que el tablero lo pinta.
+  corre(1000,60,()=>.8);
+  assert.ok(cara.nivel()>.7,`el nivel sigue a la voz: ${cara.nivel().toFixed(2)}`);
+});
+
+test('Con su figura delante, el ratón se mide desde donde ella tiene la cara, no desde el retrato',async()=>{
+  const {cara,corre,raton}=await lista();
+  const {motor,de}=figuraFingida();
+  cara.cuerpo(motor);
+  raton(300,200);                                      // justo en su cara: mira de frente
+  corre(3000,60);
+  const [x0,y0]=de('mira').at(-1);
+  assert.ok(Math.abs(x0)<.01&&Math.abs(y0)<.01,`de frente: ${x0}, ${y0}`);
+  raton(300+500,200);                                  // a su derecha en la ventana, a la misma altura
+  corre(3000,60);
+  const [x1,y1]=de('mira').at(-1);
+  assert.ok(x1>.5&&Math.abs(y1)<.01,`hacia el ratón: ${x1}, ${y1}`);
+  // Sin ella se mide desde el retrato, como siempre (y ya no se le pregunta nada a la figura).
+  cara.cuerpo(null);
+  motor.rostro=()=>{throw new Error('a la figura que se fue no se le pregunta')};
+  raton(300,210);
+});
+
+test('Una figura a medias no se acepta, y si la figura se va vuelve el retrato sin haber perdido el hilo',async()=>{
+  const {cara,corre}=await lista();
+  assert.equal(cara.cuerpo({estado(){},voz(){}}),false,'le faltan cosas: no se acepta');
+  assert.ok(pinta(corre(200,60)),'y el retrato sigue');
+  const {motor,visto}=figuraFingida();
+  assert.equal(cara.cuerpo(motor),true);
+  cara.estado('habla');
+  assert.ok(!pinta(corre(300,60,()=>.6)));
+  assert.equal(cara.cuerpo(null),true);
+  visto.length=0;
+  const serie=corre(2000,60,()=>.6);
+  assert.ok(pinta(serie),'el retrato vuelve a pintarse');
+  assert.ok(maximo(serie)>.85,'y hablando, que es en lo que estaba');
+  assert.deepEqual(visto,[],'a la figura que se fue ya no se le pasa nada');
+  assert.notEqual(cara.boca(),.42);
 });

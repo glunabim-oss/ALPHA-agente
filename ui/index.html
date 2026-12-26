@@ -13,6 +13,9 @@
 <script defer src="/conexiones.js"></script>
 <script defer src="/escenas.js"></script>
 <script defer src="/puente.js"></script>
+<script defer src="/three.js"></script>
+<script defer src="/gestos.js"></script>
+<script defer src="/cuerpo.js"></script>
 </head>
 <body data-escena="ella">
   <header>
@@ -40,7 +43,8 @@
   </header>
 
   <div class="escenario">
-    <!-- Ella: su retrato dentro de la lente, lo que esta haciendo y la onda de su voz. -->
+    <!-- Ella: su retrato dentro de la lente, lo que esta haciendo y la onda de su voz. Si el equipo puede, encima del
+         retrato va su figura en tres dimensiones (#figura), y debajo, cuanto se ve de ella (#encuadres). -->
     <section class="ella" aria-label="LIV">
       <div class="lente">
         <svg class="anillos" viewBox="0 0 470 470" fill="none" aria-hidden="true">
@@ -50,11 +54,16 @@
             <path d="M382 382a208 208 0 0 1 -92 54" stroke="#0069fe" stroke-width="4" stroke-linecap="round"/>
           </g>
         </svg>
-        <div class="aro"><div class="cristal"><canvas id="nucleo" width="720" height="880" aria-hidden="true"></canvas></div></div>
+        <div class="aro"><div class="cristal"><canvas id="nucleo" width="720" height="880" aria-hidden="true"></canvas><canvas id="figura" aria-hidden="true"></canvas></div></div>
       </div>
       <div class="estado" id="estado" role="status" aria-live="polite"></div>
       <div class="onda" id="onda" aria-hidden="true"></div>
       <ul class="lecturas" id="lecturas" aria-hidden="true"></ul>
+      <div class="encuadres" id="encuadres" role="group" aria-label="Cuánto se ve de LIV">
+        <button type="button" data-encuadre="rostro" aria-pressed="true">Rostro</button>
+        <button type="button" data-encuadre="medio" aria-pressed="false">Medio cuerpo</button>
+        <button type="button" data-encuadre="entero" aria-pressed="false">Cuerpo entero</button>
+      </div>
     </section>
 
     <!-- Mientras hace algo, los pasos: salen a su derecha y se recogen solos. -->
