@@ -394,6 +394,7 @@ class Puerta(BaseHTTPRequestHandler):
             # En la conversacion fluida quien contesta es el agente de ElevenLabs: la ventana
             # cuenta aqui lo que se dijo, para que tambien quede en el diario.
             diario.apunta(str(dato.get("pides") or ""), str(dato.get("dice") or ""))
+            fluida.dicho(dato.get("pides"), dato.get("dice"))       # y por si cuelga y reabre enseguida
             self._responde(_json({"apuntado": True}))
         elif ruta == "fluida_apunta":
             self._responde(_json(fluida.apunta(dato)))

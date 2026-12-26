@@ -83,10 +83,14 @@ Lo que cambia respecto a los otros modos:
 - Se paga por minuto de conversación abierta (unos 8 céntimos de dólar), más
   el modelo que piensa. El plan gratis trae 15 minutos al mes para probar.
   Si te callas dos minutos, cuelga sola, y una conversación dura como mucho
-  media hora: para seguir, pulsa el micrófono otra vez.
+  media hora: para seguir, pulsa el micrófono otra vez. Si le dices que has
+  terminado («eso es todo», «hasta luego»), cuelga ella. Si la vuelves a
+  llamar antes de un cuarto de hora, sigue el hilo de lo último hablado.
 - Quien piensa es un Claude servido por ElevenLabs y cobrado en su factura,
   no con tu clave de Claude. En el botón "voz" eliges cuál: el rápido contesta
-  antes; los otros razonan mejor y tardan y cuestan más.
+  antes; los otros razonan mejor y tardan y cuestan más. Por cada respuesta,
+  Sonnet cuesta unas 20 veces más que el rápido y Opus unas 40: con ellos el
+  modelo puede costar más que la propia línea.
 - Para mirar la pantalla y para buscar en internet, LIV sí usa tu clave de
   Claude: sin ella, en este modo no puede hacer esas dos cosas.
 - Lo que no se deshace sigue esperando tu clic, con la orden a la vista.
@@ -521,7 +525,8 @@ lo de Claude se ve lo que llevas gastado allí: los créditos usados y los que
 da tu plan, una barra, los que quedan y cuándo se renuevan, tal como los
 cuenta ElevenLabs (cambia de color cuando queda poco). Con el botón "voz"
 se lee además qué plan tienes. Al colgar una conversación fluida, LIV
-escribe lo que duró y los créditos que costó.
+escribe lo que duró, los créditos que costó y de qué son: cuántos de la
+línea y cuántos del modelo.
 Si en vez de la cifra pone una raya y "sin dato", a la clave le falta
 permiso para ver el consumo: pasa el ratón por encima y dice cómo dárselo.
 
@@ -529,6 +534,24 @@ Para gastar menos, si vuelves a hablarle tras más de cinco minutos de
 silencio y la conversación ya era larga, empieza una nueva: recuerda lo
 último que hablasteis y lo que le pediste recordar, pero no el detalle de
 antes. En la pantalla sale "conversación nueva" cuando pasa.
+
+PARA GASTAR MENOS EN VOZ. La conversación fluida va como un taxímetro: cuenta
+el tiempo con la línea abierta, hables tú, hable LIV o esté pensando. Los
+silencios de más de diez segundos se cobran a una vigésima parte, según
+ElevenLabs. La voz profesional de los otros dos modos cobra solo las letras
+que LIV dice: escucharte y esperar no cuestan. Por eso:
+- LIV distingue una orden de una conversación. Si le mandas hacer algo, lo
+  hace y lo confirma con dos o tres palabras; lo demás lo tienes en la
+  pantalla. Si le preguntas algo o conversas, contesta con normalidad.
+- En la conversación fluida no te llama cuando te quedas callado (hablar
+  rompería el silencio, que es lo barato) y cuelga cuando te despides.
+- En la conversación fluida conviene el cerebro rápido: los otros
+  multiplican lo que cuesta el modelo. Lo difícil ya lo consulta a tu Claude
+  («pensar a fondo»), si tienes puesta su clave.
+- Para órdenes sueltas sale mucho más barato el modo «en línea» con la voz
+  profesional: ahí no corre el reloj, solo se paga lo que dice.
+La línea que LIV escribe al colgar dice también si habló alguna vez sin que
+le dijeras nada, que es gasto que sobra.
 
 SU CARÁCTER
 -----------

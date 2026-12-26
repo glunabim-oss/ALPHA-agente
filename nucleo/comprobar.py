@@ -368,6 +368,15 @@ def turnos(cuantos: int = 12) -> list[str]:
     seg = lambda v: "-" if v is None else f"{v:.1f}"          # noqa: E731
     lineas = ["", "ULTIMOS TURNOS (segundos: audio / entender / pensar / voz / total)"]
     for t in hechos:
+        if t.get("fluida_cuenta"):
+            # Lo que costo una conversacion fluida, y de que: los minutos de linea y el modelo.
+            ve = lambda v: "?" if v is None else v                    # noqa: E731
+            fin = str(t.get("fin") or "")
+            lineas.append(f"  {str(t.get('cuando', ''))[11:]}  fluida {str(t.get('modelo', '?')).replace('claude-', ''):11}"
+                          f" {t.get('segundos', 0)} s costo {ve(t.get('creditos'))} creditos"
+                          f" (linea {ve(t.get('linea'))}, modelo {ve(t.get('del_modelo'))})"
+                          f"  hablo sin que le dijeran nada: {t.get('sola', 0)}" + (f"  ·  fin: {fin}" if fin else ""))
+            continue
         if t.get("fluida"):
             # Una conversacion fluida entera: lo que importa es si se la pudo cortar.
             lineas.append(f"  {str(t.get('cuando', ''))[11:]}  fluida {str(t.get('modelo', '?')).replace('claude-', ''):11}"

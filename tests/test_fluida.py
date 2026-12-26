@@ -31,6 +31,7 @@ class Eleven:
         self.sin_permiso = False
         self.voces_malas = set()         # modelos de voz que esta cuenta no admite
         self.sin_ajustes = False         # rechaza los ajustes finos (turnos, ritmo)
+        self.sin_sistema = False         # rechaza las herramientas del sistema (callar, colgar)
         self.firmada = ""                # otra direccion firmada que la de costumbre
         self.conversaciones = {}         # id -> lo que ElevenLabs cuenta de ella
         yo = self
@@ -80,6 +81,10 @@ class Eleven:
                     if yo.sin_ajustes and "turn" in ficha:
                         return self._sale(422, {"detail": [{"loc": ["body", "conversation_config", "turn", "turn_timeout"],
                                                             "msg": "Input should be less than or equal to 20", "type": "less_than_equal"}]})
+                    if yo.sin_sistema and "built_in_tools" in ficha["agent"]["prompt"]:
+                        return self._sale(422, {"detail": [{"loc": ["body", "conversation_config", "agent", "prompt",
+                                                                    "built_in_tools", "skip_turn"],
+                                                            "msg": "Extra inputs are not permitted", "type": "extra_forbidden"}]})
                     if any(t not in yo.manos for t in ficha["agent"]["prompt"]["tool_ids"]):
                         return self._sale(400, {"detail": {"status": "tool_not_found", "message": "Unknown tool id"}})
                     if crea:
@@ -157,6 +162,8 @@ class Caso(unittest.TestCase):
     def setUp(self):
         casa_de_prueba(self)
         HECHAS.clear()
+        fluida.ULTIMO.update(cuando=0.0, hablado=[])
+        fluida.CONTADAS.clear()
         self.eleven = con_eleven(self)
         self.agente = agente.Agente(catalogo=(SUMA, BORRA, ROTA))
 
@@ -296,6 +303,105 @@ class CuandoFallaTests(Caso):
         self.assertIn("interruption", ficha["conversation"]["client_events"])
         self.assertEqual(ficha["agent"]["language"], "es")
         self.assertEqual(len(ficha["agent"]["prompt"]["tool_ids"]), 4)
+
+    def test_she_can_stay_quiet_and_hang_up_and_is_told_when(self):
+        fluida.pase(self.agente)
+        cabeza = self.eleven.agentes["agent_1"]["conversation_config"]["agent"]["prompt"]
+        # Como lo pide la referencia de ElevenLabs: nombre, tipo del sistema y cuando usarla.
+        self.assertEqual(cabeza["built_in_tools"], {
+            "skip_turn": {"name": "skip_turn", "description": fluida.DEL_SISTEMA["skip_turn"],
+                          "params": {"system_tool_type": "skip_turn"}},
+            "end_call": {"name": "end_call", "description": fluida.DEL_SISTEMA["end_call"],
+                         "params": {"system_tool_type": "end_call"}}})
+        self.assertIn("CUÁNDO CALLAS Y CUÁNDO CUELGAS", cabeza["prompt"])
+        self.assertIn("no la llames ni le preguntes si sigue ahí", cabeza["prompt"])
+        # Colgar, solo cuando la persona se despide: no por su cuenta al acabar una orden.
+        self.assertIn("solo cuando la persona se despide", cabeza["built_in_tools"]["end_call"]["description"])
+        self.assertEqual(lugar.ajustes()["fluida"]["calla"], True)
+
+    def test_if_the_account_refuses_those_two_tools_she_keeps_everything_else(self):
+        self.eleven.sin_sistema = True
+        fluida.pase(self.agente)
+        ficha = self.eleven.agentes["agent_1"]["conversation_config"]
+        self.assertNotIn("built_in_tools", ficha["agent"]["prompt"])
+        # Sin las herramientas no se le habla de ellas: no puede usar lo que no tiene.
+        self.assertNotIn("skip_turn", ficha["agent"]["prompt"]["prompt"])
+        self.assertNotIn("end_call", ficha["agent"]["prompt"]["prompt"])
+        # Y los ajustes finos siguen: cuelga sola tras el silencio, con su ritmo.
+        self.assertEqual(ficha["turn"]["silence_end_call_timeout"], fluida.CALLADA)
+        self.assertEqual(ficha["tts"]["speed"], 1.15)
+        self.assertEqual(lugar.ajustes()["fluida"]["calla"], False)
+        # Queda aprendido: la siguiente vez no vuelve a intentarlo.
+        antes = len(self.eleven.vistas)
+        memoria.recuerda("Otra cosa.")
+        fluida.pase(self.agente)
+        self.assertEqual(self.eleven.hechas()[antes:], [("PATCH", "/v1/convai/agents/agent_1"),
+                                                        ("GET", "/v1/convai/conversation/token")])
+
+    def test_an_agent_made_before_she_could_stay_quiet_gets_it_in_one_step(self):
+        fluida.pase(self.agente)
+        guardado = dict(lugar.ajustes()["fluida"])
+        del guardado["calla"]                         # como lo dejaba una version anterior
+        guardado["agente_huella"] = "otra"
+        lugar.ajusta(fluida=guardado)
+        antes = len(self.eleven.vistas)
+        fluida.pase(self.agente)
+        self.assertEqual(self.eleven.hechas()[antes:], [("PATCH", "/v1/convai/agents/agent_1"),
+                                                        ("GET", "/v1/convai/conversation/token")])
+        self.assertIn("built_in_tools", self.eleven.agentes["agent_1"]["conversation_config"]["agent"]["prompt"])
+        # Y si la cuenta no las admite, se queda como estaba, con sus ajustes finos.
+        lugar.ajusta(fluida=guardado)
+        self.eleven.sin_sistema = True
+        antes = len(self.eleven.vistas)
+        fluida.pase(self.agente)
+        self.assertEqual(self.eleven.hechas()[antes:], [("PATCH", "/v1/convai/agents/agent_1"),
+                                                        ("PATCH", "/v1/convai/agents/agent_1"),
+                                                        ("GET", "/v1/convai/conversation/token")])
+        ficha = self.eleven.agentes["agent_1"]["conversation_config"]
+        self.assertNotIn("built_in_tools", ficha["agent"]["prompt"])
+        self.assertIn("turn", ficha)
+
+    def test_without_the_fine_settings_there_are_no_system_tools_either(self):
+        self.eleven.sin_ajustes = True
+        fluida.pase(self.agente)
+        ficha = self.eleven.agentes["agent_1"]["conversation_config"]
+        self.assertNotIn("turn", ficha)
+        self.assertNotIn("built_in_tools", ficha["agent"]["prompt"])
+        self.assertEqual((lugar.ajustes()["fluida"]["entera"], lugar.ajustes()["fluida"]["calla"]), (False, False))
+
+    def test_she_is_told_to_say_little_for_orders_and_talk_normally_in_conversation(self):
+        fluida.pase(self.agente)
+        dicho = self.eleven.agentes["agent_1"]["conversation_config"]["agent"]["prompt"]["prompt"]
+        self.assertEqual(dicho.count("CUÁNTO HABLAS"), 1)
+        self.assertLess(dicho.index("CÓMO HABLAS"), dicho.index("CUÁNTO HABLAS"))
+        self.assertLess(dicho.index("CUÁNTO HABLAS"), dicho.index("CÓMO ACTÚAS"))
+        self.assertIn("confírmalo con lo mínimo", dicho)
+        self.assertIn("no lo leas entero: di cuántos son y lo que más importa", dicho)
+
+    def test_a_conversation_reopened_soon_picks_up_the_thread(self):
+        self.assertNotIn("Persona:", fluida.pase(self.agente)["nota"])          # la primera: nada que retomar
+        fluida.dicho("apunta una   reunión con Luis mañana a las diez", "Apuntada.")
+        fluida.dicho("", "Te aviso media hora antes.")
+        fluida.dicho(None, None)                                                # nada dicho: no cuenta
+        nota = fluida.pase(self.agente)["nota"]
+        self.assertRegex(nota, r"^\[\w+ \d+ de \w+ de \d{4}, \d\d:\d\d\]")
+        self.assertIn("Persona: apunta una reunión con Luis mañana a las diez\nTú: Apuntada.\nTú: Te aviso media hora antes.\n",
+                      nota)
+        self.assertIn("no lo repitas ni lo resumas", nota)
+        self.assertTrue(nota.endswith(" Empieza la conversación."))
+        # Solo lo ultimo, y recortado: es contexto, no la conversacion entera.
+        for n in range(20):
+            fluida.dicho(f"pregunta {n} " + "x" * 400, f"respuesta {n}")
+        nota = fluida.pase(self.agente)["nota"]
+        self.assertEqual(nota.count("Persona: "), fluida.HILO)
+        self.assertIn("respuesta 19", nota)
+        self.assertNotIn("respuesta 13", nota)
+        self.assertNotIn("x" * 301, nota)
+
+    def test_after_a_while_it_is_a_new_conversation(self):
+        fluida.dicho("apunta una reunión", "Apuntada.")
+        fluida.ULTIMO["cuando"] -= fluida.RETOMA + 1
+        self.assertNotIn("Persona:", fluida.pase(self.agente)["nota"])
 
     def test_when_nothing_is_accepted_the_reason_elevenlabs_gave_is_shown(self):
         self.eleven.voces_malas = set(fluida.VOCES)
@@ -479,21 +585,68 @@ class CuentaTests(Caso):
 
     def test_it_says_how_long_a_conversation_lasted_and_what_elevenlabs_charged(self):
         self.eleven.conversaciones[self.CUAL] = conversacion()
-        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": True, "segundos": 66, "creditos": 412, "usd": 0.0931})
+        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": True, "segundos": 66, "creditos": 412, "usd": 0.0931,
+                                                    "linea": 400, "modelo": 12, "sola": 0})
         self.assertEqual(self.eleven.hechas(), [("GET", "/v1/convai/conversations/" + self.CUAL)])
 
+    def test_it_says_what_went_to_the_line_and_what_to_the_model_and_how_often_she_spoke_unasked(self):
+        hecha = conversacion()
+        hecha["metadata"]["charging"].update(call_charge=300, llm_charge=112)
+        hecha["transcript"] = [{"role": "user", "message": "apunta una reunión"},
+                               {"role": "agent", "message": "Apuntada."},
+                               {"role": "agent", "message": "¿Sigues ahí?", "platform_event": "user_turn_timeout"},
+                               {"role": "agent", "message": "Aquí estoy.", "platform_event": "user_turn_timeout"},
+                               {"role": "user", "message": "…", "platform_event": "turn_stopped"}, "raro"]
+        self.eleven.conversaciones[self.CUAL] = hecha
+        cuenta = fluida.cuenta(self.CUAL)
+        self.assertEqual((cuenta["linea"], cuenta["modelo"], cuenta["sola"]), (300, 112, 2))
+
+    def test_the_cost_of_each_conversation_goes_to_the_black_box_once(self):
+        hecha = conversacion()
+        hecha["metadata"]["termination_reason"] = "end_call tool was called."
+        self.eleven.conversaciones[self.CUAL] = hecha
+        fluida.cuenta(self.CUAL)
+        fluida.cuenta(self.CUAL)                              # la ventana puede preguntar dos veces
+        lineas = [d for d in registro.ultimos() if d.get("fluida_cuenta")]
+        self.assertEqual(len(lineas), 1)
+        self.assertEqual({k: lineas[0][k] for k in ("conversacion", "modelo", "segundos", "creditos", "usd", "linea",
+                                                    "del_modelo", "sola", "fin")},
+                         {"conversacion": self.CUAL, "modelo": "claude-haiku-5-5", "segundos": 66, "creditos": 412,
+                          "usd": 0.0931, "linea": 400, "del_modelo": 12, "sola": 0, "fin": "end_call tool was called."})
+
+    def test_the_self_check_shows_what_each_conversation_cost_and_of_what(self):
+        hecha = conversacion()
+        hecha["metadata"]["termination_reason"] = "end_call tool was called."
+        self.eleven.conversaciones[self.CUAL] = hecha
+        fluida.cuenta(self.CUAL)
+        visto = "\n".join(comprobar.turnos())
+        self.assertIn("fluida haiku-5-5   66 s costo 412 creditos (linea 400, modelo 12)"
+                      "  hablo sin que le dijeran nada: 0  ·  fin: end_call tool was called.", visto)
+        # Sin precio todavia, no se inventa.
+        registro.apunta({"fluida_cuenta": True, "conversacion": "conv_abc12345", "modelo": "claude-opus-5-5",
+                         "segundos": 30, "creditos": None, "linea": None, "del_modelo": None, "sola": 1, "fin": ""})
+        self.assertIn("fluida opus-5-5    30 s costo ? creditos (linea ?, modelo ?)  hablo sin que le dijeran nada: 1",
+                      "\n".join(comprobar.turnos()))
+
+    def test_a_conversation_still_being_counted_is_not_written_down(self):
+        self.eleven.conversaciones[self.CUAL] = conversacion("processing", cost=None, cost_fiat=None)
+        fluida.cuenta(self.CUAL)
+        self.assertEqual([d for d in registro.ultimos() if d.get("fluida_cuenta")], [])
+
     def test_just_after_hanging_up_it_is_not_ready_and_says_so_instead_of_zero(self):
-        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": False, "segundos": 0, "creditos": None, "usd": None})
-        self.eleven.conversaciones[self.CUAL] = conversacion("processing", cost=None, cost_fiat=None, call_duration_secs=66)
-        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": False, "segundos": 66, "creditos": None, "usd": None})
+        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": False, "segundos": 0, "creditos": None, "usd": None, "linea": None, "modelo": None, "sola": 0})
+        self.eleven.conversaciones[self.CUAL] = conversacion("processing", cost=None, cost_fiat=None, call_duration_secs=66,
+                                                             charging={})
+        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": False, "segundos": 66, "creditos": None, "usd": None, "linea": None, "modelo": None, "sola": 0})
 
     def test_a_conversation_without_a_price_yet_gives_the_time_and_no_made_up_cost(self):
         hecha = conversacion()
-        del hecha["metadata"]["cost"], hecha["metadata"]["cost_fiat"]
+        del hecha["metadata"]["cost"], hecha["metadata"]["cost_fiat"], hecha["metadata"]["charging"]
         self.eleven.conversaciones[self.CUAL] = hecha
-        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": True, "segundos": 66, "creditos": None, "usd": None})
-        self.eleven.conversaciones[self.CUAL] = {"status": "failed", "metadata": "raro"}
-        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": True, "segundos": 0, "creditos": None, "usd": None})
+        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": True, "segundos": 66, "creditos": None, "usd": None, "linea": None, "modelo": None, "sola": 0})
+        fluida.CONTADAS.clear()
+        self.eleven.conversaciones[self.CUAL] = {"status": "failed", "metadata": "raro", "transcript": "raro"}
+        self.assertEqual(fluida.cuenta(self.CUAL), {"lista": True, "segundos": 0, "creditos": None, "usd": None, "linea": None, "modelo": None, "sola": 0})
 
     def test_only_a_conversation_id_goes_into_the_address(self):
         for malo in ("", None, "agent_1", "conv_1/../../agents", "conv_abc?x=1", "../v1/user", "conv_" + "a" * 200):
@@ -607,7 +760,8 @@ class PuertaTests(CasoServidor):
         self.eleven.conversaciones["conv_abc12345"] = conversacion()
         codigo, _, crudo = self.pide("/api/fluida_cuenta", {"conversacion": "conv_abc12345"})
         self.assertEqual(codigo, 200, crudo)
-        self.assertEqual(json.loads(crudo), {"lista": True, "segundos": 66, "creditos": 412, "usd": 0.0931})
+        self.assertEqual(json.loads(crudo), {"lista": True, "segundos": 66, "creditos": 412, "usd": 0.0931,
+                                             "linea": 400, "modelo": 12, "sola": 0})
         self.assertEqual(self.pide("/api/fluida_cuenta", {"conversacion": "room_1"})[0], 400)
         self.assertNotIn(BUENA, crudo.decode())
 

@@ -28,6 +28,17 @@ class CaracterTests(Caso):
         self.assertIn(personalidad.DEFECTO, a.sistema)
         self.assertLess(a.sistema.index("TU CARÁCTER"), a.sistema.index("CÓMO ACTÚAS"))
 
+    def test_she_says_little_for_an_order_and_talks_normally_in_conversation(self):
+        a = self.agente()
+        # Una sola vez, entre como habla y como actua: la voz cuesta, y lo que sobra no se dice.
+        self.assertEqual(a.sistema.count("CUÁNTO HABLAS"), 1)
+        self.assertLess(a.sistema.index("CÓMO HABLAS"), a.sistema.index("CUÁNTO HABLAS"))
+        self.assertLess(a.sistema.index("CUÁNTO HABLAS"), a.sistema.index("CÓMO ACTÚAS"))
+        self.assertIn("hazlo y confírmalo con lo mínimo", a.sistema)
+        self.assertIn("no lo leas entero", " ".join(a.sistema.split()))
+        self.assertIn("contesta con naturalidad, en una a tres frases", " ".join(a.sistema.split()))
+        self.assertIn("Si dudas de cuál de las dos es, es una orden", a.sistema)
+
     def test_your_text_replaces_it_and_comment_lines_are_not_read(self):
         lugar.PERSONALIDAD.write_text("# nota mía\nEres seca y hablas de usted, sin bromas.\n", encoding="utf-8")
         a = self.agente()

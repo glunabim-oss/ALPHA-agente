@@ -1248,6 +1248,14 @@ function falloFluido(e){
 // ElevenLabs tarda unos segundos en apuntar una conversación recién colgada: se le
 // pregunta unas pocas veces y, si no llega, se dice al menos lo que duró.
 const CUENTA_ESPERAS=[2000,4000,8000,14000];
+// De qué es el gasto: los minutos de línea y el modelo que piensa van aparte. Y si habló sin
+// que le dijeras nada, se dice: rompe el silencio, que casi no se cobra, y es gasto que sobra.
+function gastoFluido(c){
+  let dicho='';
+  if(c.linea!=null&&c.modelo!=null)dicho+=' · '+miles(c.linea)+' la línea y '+miles(c.modelo)+' el modelo';
+  if(c.sola>0)dicho+=' · habló '+c.sola+(c.sola===1?' vez':' veces')+' sin que le dijeras nada';
+  return dicho;
+}
 async function cuentaFluida(cual,segundos){
   let dicha=null;
   if(/^conv_[A-Za-z0-9]+$/.test(cual||''))for(const espera of CUENTA_ESPERAS){
@@ -1263,6 +1271,7 @@ async function cuentaFluida(cual,segundos){
   if(duro>0||dicha)di('conversación de '+dura(duro)
     +(dicha&&dicha.creditos!=null?' · '+miles(dicha.creditos)+' créditos de ElevenLabs':'')
     +(dicha&&dicha.usd?' ('+dicha.usd.toFixed(2).replace('.',',')+' $)':'')
+    +(dicha?gastoFluido(dicha):'')
     +(dicha?'':' · ElevenLabs aún no ha dicho lo que costó'),'hace');
   consumoVoz(true);
 }
@@ -1380,8 +1389,10 @@ function cerebroDeFluida(caja){
   const texto=document.createElement('p');
   const fuerte=document.createElement('b');
   fuerte.textContent='Quién piensa en la conversación fluida.';
-  texto.append(fuerte,' Un Claude servido por ElevenLabs y cobrado en su factura, no con tu clave de Claude. '
-    +'El rápido contesta antes; los otros razonan mejor y tardan y cuestan más. Vale desde la próxima conversación.');
+  texto.append(fuerte,' Un Claude servido por ElevenLabs y cobrado de tus créditos de ElevenLabs, aparte de los minutos '
+    +'de línea; no con tu clave de Claude. El rápido contesta antes y casi no gasta. Los otros razonan mejor, pero tardan '
+    +'más y, por cada respuesta, Sonnet cuesta unas 20 veces más y Opus unas 40: con ellos el modelo puede costar más '
+    +'que la propia línea. Vale desde la próxima conversación.');
   caja.append(texto);
   for(const c of estado.fluida.cerebros||[]){
     const b=document.createElement('button');

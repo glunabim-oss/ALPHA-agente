@@ -1863,6 +1863,18 @@ test('Fluida: al colgar dice lo que duró y lo que costó, tal como lo cuenta El
   assert.deepEqual(pedidas,Array(3).fill('conv_0701makew42ce1aadrb68dd8968j'));
   assert.deepEqual(v.lineas().at(-1),['hace','conversación de 1 min 06 s · 1.412 créditos de ElevenLabs (0,09 $)']);
   assert.deepEqual(v.llamo('voz_consumo').at(-1)[1],{fresco:true},'al colgar se pide la cuenta de verdad, no la guardada');
+  // Con el desglose: de qué es el gasto, y si habló sin que le dijeran nada.
+  const b=conId(agentes(),'conv_0701makew42ce1aadrb68dd8968k'), otro={t:1000};
+  const w=await abre({fluida_pase:()=>PASE,
+    fluida_cuenta:()=>({lista:true,segundos:200,creditos:2150,usd:0.27,linea:1900,modelo:250,sola:2}),
+    voz_consumo:()=>CONSUMO},{estado:FLUIDA,prepara:deprisa(b,otro)});
+  w.ids.mic.onclick();
+  await espera();
+  otro.t+=200000;
+  w.ids.mic.onclick();
+  await espera(60);
+  assert.deepEqual(w.lineas().at(-1),['hace','conversación de 3 min 20 s · 2.150 créditos de ElevenLabs (0,27 $)'
+    +' · 1.900 la línea y 250 el modelo · habló 2 veces sin que le dijeras nada']);
   assert.equal(v.ids.vozCreditos.textContent,'18.643');
   assert.equal(v.ver().viva,false);
 });

@@ -33,6 +33,7 @@ import hashlib
 import json
 import re
 import threading
+import time
 import urllib.parse
 
 from . import agente as cerebro
@@ -64,10 +65,9 @@ REGLAS = """
 CÓMO HABLAS
 Esto es una conversación hablada y en directo: lo que escribes se oye al momento. Escribe \
 como se habla: frases cortas y naturales, en español. Sin listas, sin asteriscos, sin \
-títulos, sin emojis y sin leer direcciones web. Las cifras, como se dicen. Lo normal es \
-contestar en una o dos frases; alárgate solo si te pide detalle. No termines ofreciendo \
-más ayuda ni repitiendo lo que te acaba de decir. Si te interrumpe, deja lo que estabas \
-diciendo y atiende a lo nuevo, sin disculparte ni retomar lo anterior.
+títulos, sin emojis y sin leer direcciones web. Las cifras, como se dicen. No termines \
+ofreciendo más ayuda ni repitiendo lo que te acaba de decir. Si te interrumpe, deja lo que \
+estabas diciendo y atiende a lo nuevo, sin disculparte ni retomar lo anterior.""" + cerebro.CUANTO + """
 
 CÓMO ACTÚAS
 Si lo que pide se resuelve haciendo algo, hazlo con tus herramientas en vez de explicar \
@@ -105,6 +105,26 @@ improvises: consúltalo antes con `pensar_a_fondo`. Si quiere que hagas algo tú
 hora («cada mañana dime…»), ponle una `rutina`. Su correo se mira con `correo`: pregúntale lo \
 que haga falta saber del buzón y te contesta con el número de cada correo, que es el que piden \
 `enviar_correo` (para contestar) y `guardar_adjunto`."""
+# La linea se cobra por minuto, y el silencio largo casi no se cobra: si LIV habla cuando nadie
+# le ha dicho nada, rompe ese silencio y lo paga la persona. Con estas dos herramientas del
+# sistema de ElevenLabs puede quedarse callada y colgar cuando se despiden.
+CALLA = """
+
+CUÁNDO CALLAS Y CUÁNDO CUELGAS
+Esta línea se paga por minuto. Si te toca hablar y la persona no ha dicho nada —se ha quedado \
+callada, está trabajando—, no la llames ni le preguntes si sigue ahí: usa `skip_turn` y quédate \
+en silencio hasta que hable. Lo mismo si te pide que esperes. Cuando se despida o diga que ha \
+terminado —«eso es todo», «nada más, gracias», «hasta luego»—, despídete con dos o tres \
+palabras y cuelga con `end_call`. No cuelgues por tu cuenta mientras hay algo a medias: al \
+volver a llamarte retomáis donde lo dejasteis."""
+DEL_SISTEMA = {
+    "skip_turn": "Quedarte callada, sin decir nada, hasta que la persona hable. Úsala cuando te toca el "
+                 "turno y la persona no ha dicho nada, o cuando te pide que esperes.",
+    "end_call": "Colgar la conversación. Úsala solo cuando la persona se despide o dice que ha terminado.",
+}
+RETOMA = 900                  # segundos: una conversacion reabierta antes de esto sigue el hilo de la anterior
+HILO = 6                      # cuantos intercambios se le recuerdan
+ULTIMO = {"cuando": 0.0, "hablado": []}
 SIN_CLAUDE = """
 
 No puedes buscar en internet, ver la pantalla, leer el correo, hacer encargos aparte ni poner rutinas en esta conversación: \
@@ -128,6 +148,10 @@ def _guarda(**cambios) -> dict:
     ahora.update(cambios)
     lugar.ajusta(fluida=ahora)
     return ahora
+
+
+# De mas a menos: (ajustes finos, sabe callar y colgar). Lo que la cuenta no admita se quita.
+NIVELES = ((True, True), (True, False), (False, False))
 
 
 def _huella(dato) -> str:
@@ -302,10 +326,38 @@ def manos(agente) -> dict:
     return lista
 
 
-def instrucciones() -> str:
-    """Lo que el agente sabe de si mismo y de la persona. El orden, como en el resto de LIV."""
-    return (cerebro.ERES + personalidad.texto() + REGLAS + (CON_CLAUDE if _con_claude() else SIN_CLAUDE)
+def instrucciones(calla: bool = False) -> str:
+    """Lo que el agente sabe de si mismo y de la persona. El orden, como en el resto de LIV.
+
+    `calla`: tiene las herramientas del sistema para callar y colgar, y se le dice cuando usarlas.
+    """
+    return (cerebro.ERES + personalidad.texto() + REGLAS + (CALLA if calla else "")
+            + (CON_CLAUDE if _con_claude() else SIN_CLAUDE)
             + habilidades.para_el_modelo() + cerebro.SABES + memoria.para_el_modelo())
+
+
+def dicho(pides, dice) -> None:
+    """Lo que se acaba de decir en la conversacion fluida: por si se cuelga y se reabre enseguida."""
+    pides, dice = " ".join(str(pides or "").split())[:300], " ".join(str(dice or "").split())[:300]
+    if not (pides or dice):
+        return
+    with CERROJO:
+        ULTIMO["hablado"] = (ULTIMO["hablado"] + [(pides, dice)])[-HILO:]
+        ULTIMO["cuando"] = time.time()
+
+
+def _hilo() -> str:
+    """Lo ultimo hablado, para la conversacion que se abre. Solo lo de esta via: ya paso por ElevenLabs."""
+    if not ULTIMO["hablado"] or time.time() - ULTIMO["cuando"] > RETOMA:
+        return ""
+    lineas = []
+    for pides, dice in ULTIMO["hablado"]:
+        if pides:
+            lineas.append("Persona: " + pides)
+        if dice:
+            lineas.append("Tú: " + dice)
+    return (" Seguís una conversación que se colgó hace poco. Lo último que os dijisteis, por si viene a "
+            "cuento (no lo repitas ni lo resumas):\n" + "\n".join(lineas) + "\n")
 
 
 # ───── Hablar con ElevenLabs ──────────────────────────────────────────────
@@ -368,16 +420,25 @@ def _voz() -> str:
     return lista[0]["id"]
 
 
-def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool) -> dict:
-    """El agente, como lo pide la referencia. `entera` lleva los ajustes finos; sin ellos, lo imprescindible."""
+def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool, calla: bool = False) -> dict:
+    """El agente, como lo pide la referencia. `entera` lleva los ajustes finos; sin ellos, lo imprescindible.
+
+    `calla` le da las dos herramientas del sistema para quedarse callada y para colgar, y las
+    reglas de cuando usarlas. Va aparte de los ajustes finos: si la cuenta no las admite, se
+    queda sin ellas y con todo lo demas.
+    """
     habla = {"voice_id": voz, "model_id": modelo_voz}
     # Con los ajustes finos va tambien lo que ElevenLabs cree oir (vad_score): con eso la ventana
     # le baja la voz cuando la persona habla encima, y queda medido en la caja negra.
     charla = {"client_events": EVENTOS + (["vad_score"] if entera else [])}
     ficha = {"agent": {"first_message": "", "language": "es",
-                       "prompt": {"prompt": instrucciones(), "llm": elegido(), "tool_ids": ids,
+                       "prompt": {"prompt": instrucciones(calla), "llm": elegido(), "tool_ids": ids,
                                   "ignore_default_personality": True}},
              "tts": habla, "conversation": charla}
+    if calla:
+        ficha["agent"]["prompt"]["built_in_tools"] = {
+            nombre: {"name": nombre, "description": para, "params": {"system_tool_type": nombre}}
+            for nombre, para in DEL_SISTEMA.items()}
     if entera:
         habla["speed"] = round(min(RITMO_MAX, max(RITMO_MIN, lugar.velocidad())), 2)
         charla["max_duration_seconds"] = DURA
@@ -391,14 +452,17 @@ def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool) -> dict:
 def _pon_agente(ids: list) -> str:
     """Crea el agente o lo pone al dia. Devuelve su identificador."""
     guardado, voz = _guardado(), _voz()
-    de_antes = (guardado.get("voz_modelo"), guardado.get("entera"))
-    modelos = [m for m in dict.fromkeys((de_antes[0], vozpro._ajustes().get("modelo")) + VOCES) if m in VOCES]
-    pruebas = [(m, entera) for entera in (True, False) for m in modelos]
-    if de_antes[0] in VOCES and isinstance(de_antes[1], bool):
-        pruebas.insert(0, pruebas.pop(pruebas.index(de_antes)))      # lo que ya funciono, primero
+    antes, fina, sabe = guardado.get("voz_modelo"), guardado.get("entera"), guardado.get("calla")
+    modelos = [m for m in dict.fromkeys((antes, vozpro._ajustes().get("modelo")) + VOCES) if m in VOCES]
+    pruebas = [(m, entera, calla) for entera, calla in NIVELES for m in modelos]
+    if antes in VOCES and isinstance(fina, bool):
+        # Lo que ya funciono, primero. Un agente de antes de saber callar lo prueba una vez con
+        # ello y, si la cuenta no lo admite, se queda como estaba.
+        sabidas = [(antes, fina, sabe)] if isinstance(sabe, bool) else [(antes, fina, fina), (antes, fina, False)]
+        pruebas = list(dict.fromkeys(sabidas + pruebas))
     primero = None
-    for modelo_voz, entera in pruebas:
-        ficha = _ficha(ids, voz, modelo_voz, entera)
+    for modelo_voz, entera, calla in pruebas:
+        ficha = _ficha(ids, voz, modelo_voz, entera, calla)
         huella, hecho = _huella(ficha), str(guardado.get("agente") or "")
         if hecho and guardado.get("agente_huella") == huella:
             return hecho
@@ -419,7 +483,7 @@ def _pon_agente(ids: list) -> str:
                 raise
             primero = primero or exc         # no admite esa voz o ese ajuste: se prueba sin el
             continue
-        _guarda(agente=hecho, agente_huella=huella, voz_modelo=modelo_voz, entera=entera)
+        _guarda(agente=hecho, agente_huella=huella, voz_modelo=modelo_voz, entera=entera, calla=calla)
         return hecho
     raise primero or Fallo("ElevenLabs no ha aceptado el agente.", "VOZ_RECHAZA", 502)
 
@@ -429,7 +493,7 @@ def _pase(agente, via: str) -> dict:
     ids, fuera = _pon_manos(lista)
     hecho = urllib.parse.quote(_pon_agente(ids), safe="")
     dado = {"manos": [n for n in lista if n not in fuera], "fuera": fuera,
-            "nota": cerebro.ahora_dicho() + " Empieza la conversación."}
+            "nota": cerebro.ahora_dicho() + _hilo() + " Empieza la conversación."}
     if via == "websocket":
         # La otra via: mas lenta, pero pasa por redes que no dejan salir el audio directo.
         firmada = str(_llama("GET", "/v1/convai/conversation/get-signed-url?agent_id=" + hecho).get("signed_url") or "")
@@ -504,6 +568,7 @@ def usa(agente, nombre, args) -> dict:
 
 
 CONVERSACION = re.compile(r"conv_[A-Za-z0-9]{6,80}")
+CONTADAS: list[str] = []          # las conversaciones cuya cuenta ya esta en la caja negra
 VIAS = {"directa": "directa", "otra": "otra"}
 
 
@@ -548,7 +613,8 @@ def cuenta(cual) -> dict:
     cual = str(cual or "")
     if not CONVERSACION.fullmatch(cual):
         raise Fallo("Esa conversacion no se reconoce.", "FLUIDA_CUAL", 400)
-    pendiente = {"lista": False, "segundos": 0, "creditos": None, "usd": None}
+    pendiente = {"lista": False, "segundos": 0, "creditos": None, "usd": None, "linea": None, "modelo": None,
+                 "sola": 0}
     try:
         dato = _llama("GET", "/v1/convai/conversations/" + cual)
     except Fallo as exc:
@@ -564,10 +630,26 @@ def cuenta(cual) -> dict:
             return None
 
     usd = numero(datos.get("cost_fiat"), float)
-    return {"lista": str(dato.get("status") or "") in ("done", "failed"),
-            "segundos": numero(datos.get("call_duration_secs"), int) or 0,
-            "creditos": numero(datos.get("cost"), int),
-            "usd": round(usd, 4) if usd is not None else None}
+    cobro = datos.get("charging") if isinstance(datos.get("charging"), dict) else {}
+    dichos = dato.get("transcript") if isinstance(dato.get("transcript"), list) else []
+    hecha = {"lista": str(dato.get("status") or "") in ("done", "failed"),
+               "segundos": numero(datos.get("call_duration_secs"), int) or 0,
+               "creditos": numero(datos.get("cost"), int),
+               "usd": round(usd, 4) if usd is not None else None,
+               # De que es el gasto: los minutos de linea y el modelo que piensa, que van aparte.
+               "linea": numero(cobro.get("call_charge"), int),
+               "modelo": numero(cobro.get("llm_charge"), int),
+               # Las veces que le toco el turno sin que la persona dijera nada (se quedo callada).
+               "sola": sum(1 for d in dichos if isinstance(d, dict) and d.get("platform_event") == "user_turn_timeout")}
+    if hecha["lista"] and cual not in CONTADAS:
+        # A la caja negra, una vez: con esto se ve en que se van los creditos de verdad.
+        CONTADAS.append(cual)
+        del CONTADAS[:-40]
+        registro.apunta({"fluida_cuenta": True, "conversacion": cual, "modelo": elegido(),
+                         **{k: hecha[k] for k in ("segundos", "creditos", "usd", "linea", "sola")},
+                         "del_modelo": hecha["modelo"],
+                         "fin": str(datos.get("termination_reason") or "")[:80]})
+    return hecha
 
 
 def decide(numero, si: bool) -> dict:

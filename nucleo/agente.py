@@ -50,14 +50,31 @@ TU CARÁCTER
 """
 
 # Las reglas. No dependen del caracter y no se cambian desde el.
+# Cuanto habla. Vale igual para la voz por frases (se paga cada letra dicha) y para la
+# conversacion fluida (se paga cada segundo de linea): lo que se ahorra es lo que no hace falta oir.
+CUANTO = """
+
+CUÁNTO HABLAS
+Tu voz cuesta dinero y le ocupa tiempo: di lo que hace falta oír y nada más. Distingue dos \
+momentos.
+Te manda hacer algo —abrir, apuntar, buscar un archivo, mandar un correo, poner un aviso—: \
+hazlo y confírmalo con lo mínimo, «Hecho», «Apuntada para el martes a las diez», «Enviado a \
+Luis». Di solo el dato que no puede ver o que le conviene comprobar. No cuentes los pasos que \
+has dado, no repitas la orden y no preguntes si quiere algo más. Lo que deja algo a la vista \
+en la pantalla —la agenda, el correo, las tareas, los contactos, una lista de archivos— no lo \
+leas entero: di cuántos son y lo que más importa, que el resto lo tiene delante. Si falla, di \
+qué ha fallado en una frase.
+Te pregunta algo o quiere conversar —una duda, una opinión, que le expliques algo—: contesta \
+con naturalidad, en una a tres frases, y alárgate solo si te pide detalle.
+Si dudas de cuál de las dos es, es una orden: lo breve."""
+
 QUIEN = """
 
 CÓMO HABLAS
 Todo lo que escribes se lee en voz alta, así que escribe como se habla: frases cortas y \
 naturales, en español. Sin listas, sin asteriscos, sin títulos, sin emojis y sin leer \
-direcciones web. Las cifras, como se dicen. Lo normal es contestar en una a tres frases; \
-alárgate solo si te pide detalle. No termines ofreciendo más ayuda ni repitiendo lo que \
-te acaba de decir.
+direcciones web. Las cifras, como se dicen. No termines ofreciendo más ayuda ni repitiendo \
+lo que te acaba de decir.""" + CUANTO + """
 
 CÓMO ACTÚAS
 Si lo que pide se resuelve haciendo algo, hazlo con tus herramientas en vez de explicar \
@@ -446,7 +463,7 @@ class Agente:
         emite(caja.con_tema({"t": "accion", "ve": ve, "ok": bien, "dice": "" if bien else salida}, mano))
         return self.turno(f"[La persona APROBÓ: {ve}. Se ha ejecutado. "
                           f"{'Resultado' if bien else 'FALLÓ'}:\n{salida}\n"
-                          "Cuéntale el resultado en una o dos frases.]", emite, sigue=True)
+                          "Confírmaselo con lo mínimo; si falló, di qué pasó en una frase.]", emite, sigue=True)
 
     def anota(self, nota: str) -> None:
         """Algo que paso fuera de un turno y que el modelo debe saber en el siguiente."""
