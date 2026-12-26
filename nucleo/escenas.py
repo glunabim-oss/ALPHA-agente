@@ -8,7 +8,7 @@ por el modelo ni se guarda.
 """
 from __future__ import annotations
 
-from . import agenda, contactos, correo, proyectos, reuniones, tareas
+from . import agenda, contactos, correo, programas, proyectos, reuniones, tareas
 from .errores import Fallo
 
 ABIERTO = "[La persona ha abierto en la ventana el correo"
@@ -22,6 +22,8 @@ def datos(dato: dict) -> dict:
         # Con las citas del mes van las tareas que vencen en el: el calendario ensena las dos cosas.
         return {"mes": agenda.del_mes(dato.get("anio"), dato.get("mes")),
                 "tareas": tareas.del_mes(dato.get("anio"), dato.get("mes"))}
+    if cual == "conexiones":
+        return programas.panel()
     if cual == "correo":
         cuenta = correo.estado()
         if not cuenta["puesta"]:

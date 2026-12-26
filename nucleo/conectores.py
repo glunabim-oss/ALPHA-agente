@@ -92,7 +92,7 @@ def _nombre(servidor: str, herramienta: str) -> str:
     return ("mcp__" + LIMPIO.sub("_", servidor) + "__" + LIMPIO.sub("_", herramienta))[:64]
 
 
-def _resultado(hecho) -> object:
+def _resultado(hecho, cabe: int = CABE) -> object:
     """Lo que devuelve una herramienta MCP, en lo que entiende Claude: texto, o texto e imagenes."""
     partes, texto = [], []
     for bloque in getattr(hecho, "content", None) or []:
@@ -108,8 +108,8 @@ def _resultado(hecho) -> object:
     if not dicho and not partes:
         estructura = getattr(hecho, "structured_content", None)
         dicho = json.dumps(estructura, ensure_ascii=False) if estructura else "(sin resultado)"
-    if len(dicho) > CABE:
-        dicho = dicho[:CABE] + "\n[…resultado cortado: era más largo]"
+    if len(dicho) > cabe:
+        dicho = dicho[:cabe] + "\n[…resultado cortado: era más largo]"
     if getattr(hecho, "is_error", False):
         raise Fallo(dicho or "La herramienta ha fallado sin decir por qué.", "MCP_FALLO", 502)
     return partes + [{"type": "text", "text": dicho or "Hecho."}] if partes else dicho

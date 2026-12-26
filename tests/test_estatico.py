@@ -219,7 +219,8 @@ class PaginaTests(unittest.TestCase):
         nav = pagina[pagina.index('<nav class="temas"'):pagina.index("</nav>")]
         self.assertEqual(re.findall(r'data-escena="(\w+)" aria-pressed="(\w+)"', nav),
                          [("ella", "true"), ("agenda", "false"), ("proyectos", "false"), ("reuniones", "false"),
-                          ("correo", "false"), ("contactos", "false"), ("archivos", "false"), ("pc", "false"), ("charla", "false")])
+                          ("correo", "false"), ("contactos", "false"), ("conexiones", "false"), ("archivos", "false"),
+                          ("pc", "false"), ("charla", "false")])
 
     def test_every_served_file_exists(self):
         for ruta, (nombre, _) in servidor.ARCHIVOS.items():
@@ -268,7 +269,8 @@ class CatalogoTests(unittest.TestCase):
                           "enviar_cita", "tareas", "apuntar_tarea", "cambiar_tarea", "borrar_tarea",
                           "contactos", "apuntar_contacto", "cambiar_contacto", "borrar_contacto",
                           "proyectos", "apuntar_proyecto", "cambiar_proyecto", "anotar_proyecto", "borrar_proyecto",
-                          "reuniones", "grabar_reunion", "reunion_de_archivo", "usar_acta"])
+                          "reuniones", "grabar_reunion", "reunion_de_archivo", "usar_acta",
+                          "programas", "usar_programa"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 
@@ -288,7 +290,8 @@ class CatalogoTests(unittest.TestCase):
                           "contactos",                                           # la gente con la que trabaja, al mirarla
                           "proyectos",                                           # y sus proyectos, con lo que tienen dentro
                           "reuniones",                                           # lo que se dijo en ellas, y su acta
-                          "reunion_de_archivo"})                                 # su texto va a Claude, para el acta
+                          "reunion_de_archivo",                                  # su texto va a Claude, para el acta
+                          "usar_programa"})                                      # lo que hay en sus programas
 
     def test_every_schema_is_valid_and_closed(self):
         for h in herramientas.CATALOGO:

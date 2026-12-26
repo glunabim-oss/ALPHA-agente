@@ -80,7 +80,7 @@ function abre(contesta=()=>null,guarda=()=>null,piezas={}){
     setTimeout:(fn,ms)=>relojes.push({fn,ms}),clearTimeout:n=>{if(relojes[n-1])relojes[n-1].fn=null},
   };
   vm.createContext(caja);
-  vm.runInContext(ui('reuniones.js')+'\n'+ui('escenas.js')+'\nthis.E=LivEscenas;this.R=LivReuniones;',caja);
+  vm.runInContext(ui('reuniones.js')+'\n'+ui('conexiones.js')+'\n'+ui('escenas.js')+'\nthis.E=LivEscenas;this.R=LivReuniones;',caja);
   const E=caja.E;
   E.arranca(manos);
   const espera=()=>new Promise(r=>setImmediate(r));
@@ -131,7 +131,7 @@ test('Volver con ella dice si había de dónde volver',()=>{
 
 test('Las pestañas y los botones «volver» cambian de escena, y las frases de un panel se dicen',()=>{
   const v=abre();
-  assert.deepEqual([...new Set(v.deEscena.map(b=>b.dataset.escena))].sort(),['agenda','archivos','charla','contactos','correo','ella','pc','proyectos','reuniones']);
+  assert.deepEqual([...new Set(v.deEscena.map(b=>b.dataset.escena))].sort(),['agenda','archivos','charla','conexiones','contactos','correo','ella','pc','proyectos','reuniones']);
   v.pestana('pc').onclick();
   assert.equal(v.E.cual(),'pc');
   assert.deepEqual(v.hecho.at(-1),['refresca'],'al abrir tu PC se piden sus medidas ya, sin esperar a la ronda');

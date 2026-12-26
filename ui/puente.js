@@ -1548,9 +1548,10 @@ function manoFluida(nombre){
       // No se hace: espera tu clic con la orden a la vista. Al decidir, se le cuenta al agente.
       LivTablero.paso({ve:r.ve,espera:true});
       LivEscenas.paso(r);
-      permiso({ve:r.ve,detalle:r.detalle,bandeja:r.bandeja},async quiere=>{
+      // En un programa puede pedir varios cambios de una vez: cada uno, su caja y su clic.
+      for(const o of [r,...(r.otros||[])])permiso({ve:o.ve,detalle:o.detalle,bandeja:o.bandeja},async quiere=>{
         let d;
-        try{d=await dame('fluida_decide',{n:r.permiso,si:quiere})}catch(e){fallo(e);return}
+        try{d=await dame('fluida_decide',{n:o.permiso,si:quiere})}catch(e){fallo(e);return}
         hechoFluido(d);
         if(sesion&&d.nota){try{sesion.sendUserMessage(d.nota)}catch(e){}}
       });
@@ -1986,6 +1987,9 @@ const MANOS={
   suelta:url=>{try{URL.revokeObjectURL(url)}catch(e){}},
   adjunto:cuerpo=>dame('correo_adjunto',cuerpo),
   carpeta:()=>dame('correo_carpeta'),
+  // Los programas conectados: lo que se pulsa en su panel, y la última imagen que ha devuelto uno.
+  conexion:cuerpo=>dame('conexion',cuerpo),
+  programaImagen:async n=>URL.createObjectURL(await(await pide('conexion_imagen',{n})).blob()),
   refresca:()=>vigila(),
 };
 async function arranca(){

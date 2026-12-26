@@ -12,7 +12,8 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
-from nucleo import contactos, correo, encargos, fluida, lugar, proyectos, reuniones, rutinas, tiempo
+from nucleo import (contactos, correo, encargos, enlaces, fluida, google, lugar, programas, proyectos, reuniones, rutinas,
+                    tiempo)
 
 
 def _http():
@@ -42,7 +43,8 @@ def casa_de_prueba(caso):
                           ("PROYECTOS", raiz / "proyectos.json"),
                           ("REUNIONES", raiz / "reuniones.json"), ("SALA", raiz / "reuniones"),
                           ("PERSONALIDAD", raiz / "personalidad.txt"), ("HABILIDADES", raiz / "habilidades"),
-                          ("MCP", raiz / "mcp.json"),
+                          ("MCP", raiz / "mcp.json"), ("CONEXIONES", raiz / "conexiones.json"),
+                          ("ACTOS", raiz / "conexiones.jsonl"), ("PROGRAMAS", raiz / "programas"),
                           ("CAPTURAS", raiz / "capturas"), ("VENTANA", raiz / "ventana"),
                           ("TABLERO", raiz / "tablero.json"),
                           ("PAQUETES", raiz / "paquetes")):
@@ -74,6 +76,17 @@ def casa_de_prueba(caso):
         parche.start()
         caso.addCleanup(parche.stop)
     caso.addCleanup(reuniones.cierra)
+    # Las conexiones: ni una abierta ni una llave de otra prueba, y ninguna llega a Google ni abre el navegador.
+    abiertos = enlaces.Enlaces()
+    for donde, nombre, valor in (
+            (enlaces, "ACTIVOS", abiertos), (programas, "_HACE", {}), (programas, "_FALLO", {}), (programas, "_VISTA", {}),
+            (programas, "_PREPARADO", []), (google, "_ACCESO", {}), (google, "_CURSO", {}),
+            (google, "_pide", mock.Mock(side_effect=AssertionError("una prueba ha intentado llamar a Google"))),
+            (google.webbrowser, "open", mock.Mock(side_effect=AssertionError("una prueba ha abierto el navegador")))):
+        parche = mock.patch.object(donde, nombre, valor)
+        parche.start()
+        caso.addCleanup(parche.stop)
+    caso.addCleanup(abiertos.cierra_todo)
     # El tiempo: lo que se tenga leido es de otra prueba, y ninguna sale a internet por descuido.
     for nombre, valor in (("ESTADO", tiempo._Estado()), ("_pide", mock.Mock(side_effect=AssertionError(
             "una prueba ha intentado salir a internet a por el tiempo")))):

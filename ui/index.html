@@ -10,6 +10,7 @@
 <script defer src="/tablero.js"></script>
 <script defer src="/graba.js"></script>
 <script defer src="/reuniones.js"></script>
+<script defer src="/conexiones.js"></script>
 <script defer src="/escenas.js"></script>
 <script defer src="/puente.js"></script>
 </head>
@@ -252,6 +253,65 @@
             </div>
           </section>
         </div>
+      </div>
+    </section>
+
+    <section class="tema" id="tConexiones" aria-label="Conexiones">
+      <div class="cabeza">
+        <h2>Conexiones</h2>
+        <span class="nota">Trabajo en tus programas cuando me lo pides. Lo que cambie algo espera tu clic.</span>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
+      </div>
+      <div class="cuerpo c-conexiones">
+        <section class="panel cx-lista" aria-label="Tus programas">
+          <h3>Tus programas <i id="xCuenta"></i></h3>
+          <div id="xLista"></div>
+        </section>
+        <section class="panel cx-ficha" id="xFicha" aria-label="El programa elegido">
+          <div class="cx-cabeza">
+            <h4 id="xNombre"></h4>
+            <span class="cx-estado" id="xEstado"></span>
+          </div>
+          <p class="cx-para" id="xPara"></p>
+          <p class="callado" id="xComo" role="status"></p>
+          <p class="callado" id="xContesta" hidden></p>
+          <p class="callado cae" id="xDice" role="alert" hidden></p>
+          <ol class="cx-pasos" id="xPasos" hidden></ol>
+          <form class="cx-forma" id="xToken" aria-label="La llave de Monday" hidden>
+            <input type="password" id="xTokenQue" autocomplete="off" spellcheck="false" maxlength="3000" placeholder="Pega aquí la llave" aria-label="La llave de Monday">
+            <button type="submit" class="lleno" id="xTokenVa">Conectar</button>
+          </form>
+          <form class="cx-forma" id="xCliente" aria-label="Tu cliente de Google" hidden>
+            <input type="text" id="xClienteQue" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Client ID" aria-label="Client ID">
+            <input type="password" id="xSecretoQue" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Client secret" aria-label="Client secret">
+            <button type="submit" class="lleno" id="xClienteVa">Conectar</button>
+          </form>
+          <div class="elige cx-elige" id="xElige" hidden>
+            <div class="migas" id="xMigas"></div>
+            <div class="atajos" id="xAtajos"></div>
+            <ul id="xCarpetas"></ul>
+            <p class="callado cae" id="xCarpetasDice" role="alert" hidden></p>
+            <div class="hacer">
+              <button type="button" class="lleno" id="xUsa">Usar esta carpeta</button>
+              <button type="button" id="xEligeCierra">Cancelar</button>
+            </div>
+          </div>
+          <div class="hacer" id="xHacer"></div>
+          <label class="cx-scripts" id="xScripts" hidden>
+            <input type="checkbox" id="xScriptsSi">
+            <span><b id="xScriptsQue"></b> Un script puede hacer cualquier cosa en el programa y en este PC. Cada uno te lo enseño entero y espera tu clic.</span>
+          </label>
+          <dl class="cx-puede" id="xPuede" hidden></dl>
+          <figure class="cx-vista" id="xVista" hidden>
+            <img id="xVistaImg" alt="La última vista del programa">
+            <figcaption class="callado" id="xVistaDe"></figcaption>
+          </figure>
+          <p class="callado cx-pie" id="xPie"></p>
+        </section>
+        <section class="panel cx-actos" aria-label="Lo que ha hecho LIV en tus programas">
+          <h3>Lo que he hecho</h3>
+          <ul id="xActos"></ul>
+        </section>
       </div>
     </section>
 
@@ -526,6 +586,7 @@
     <button type="button" data-escena="reuniones" aria-pressed="false">Reuniones <b id="cReuniones" hidden></b></button>
     <button type="button" data-escena="correo" aria-pressed="false">Correo <b id="cCorreo" hidden></b></button>
     <button type="button" data-escena="contactos" aria-pressed="false">Contactos</button>
+    <button type="button" data-escena="conexiones" aria-pressed="false">Conexiones</button>
     <button type="button" data-escena="archivos" aria-pressed="false">Archivos <b id="cArchivos" hidden></b></button>
     <button type="button" data-escena="pc" aria-pressed="false">Tu PC</button>
     <button type="button" data-escena="charla" aria-pressed="false">Conversación</button>

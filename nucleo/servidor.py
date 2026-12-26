@@ -20,7 +20,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, agenda, avisos, conectores, contactos, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, proyectos, registro, reuniones, rutinas, tareas,
+from . import (VERSION, agenda, avisos, conectores, contactos, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, programas, proyectos, registro, reuniones, rutinas, tareas,
                tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
@@ -35,6 +35,8 @@ ARCHIVOS = {
     "/escenas.js": ("escenas.js", "text/javascript"),
     # Las reuniones: grabarlas con el microfono de la ventana, y su panel.
     "/graba.js": ("graba.js", "text/javascript"), "/reuniones.js": ("reuniones.js", "text/javascript"),
+    # Las conexiones con los programas de la persona, y su panel.
+    "/conexiones.js": ("conexiones.js", "text/javascript"),
     # La libreria oficial de ElevenLabs para la conversacion fluida, y su audio. Solo se pide en ese modo.
     "/elevenlabs.js": ("elevenlabs.js", "text/javascript"),
     "/elevenlabs-entra.js": ("elevenlabs-entra.js", "text/javascript"),
@@ -602,6 +604,12 @@ class Puerta(BaseHTTPRequestHandler):
             # Un clic en la carpeta de un proyecto o en uno de sus archivos: lo abre este PC.
             self._responde(_json({"dice": proyectos.abre(proyectos._solo_numero(dato.get("n")), dato.get("rel"),
                                                          tablero.anota_archivo)}))
+        elif ruta == "conexion":
+            # Lo que la persona pulsa en «Conexiones»: conectar, poner una llave, encender scripts.
+            self._responde(_json(programas.desde_ventana(dato)))
+        elif ruta == "conexion_imagen":
+            crudo, tipo = programas.imagen(dato.get("n"))
+            self._responde(crudo, tipo)
         elif ruta == "reunion":
             # Un clic en el panel de reuniones: grabar, traer un audio, pasarlo a texto, o usar su acta.
             self._responde(_json(reuniones.desde_ventana(dato, tablero.anota_archivo)))

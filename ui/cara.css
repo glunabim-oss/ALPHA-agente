@@ -472,7 +472,7 @@ body:not([data-escena="ella"]) .mic svg{width:25px;height:25px}
 body:not([data-escena="ella"]) .pie{display:none}
 body[data-escena="agenda"] #tAgenda,body[data-escena="correo"] #tCorreo,body[data-escena="contactos"] #tContactos,
 body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc,body[data-escena="proyectos"] #tProyectos,
-body[data-escena="reuniones"] #tReuniones{display:flex}
+body[data-escena="reuniones"] #tReuniones,body[data-escena="conexiones"] #tConexiones{display:flex}
 
 /* El panel de un tema: una hoja blanca que ocupa todo lo que queda. */
 .tema,body[data-escena="charla"] main{
@@ -497,6 +497,7 @@ body[data-escena="reuniones"] #tReuniones{display:flex}
 .c-proyectos{grid-template-columns:minmax(300px,.75fr) minmax(0,1.8fr) minmax(300px,.8fr)}
 .c-reuniones{grid-template-columns:minmax(300px,.62fr) minmax(0,1.6fr);grid-template-rows:auto minmax(0,1fr)}
 .c-reuniones .junta{grid-column:2;grid-row:1/3}
+.c-conexiones{grid-template-columns:minmax(280px,.7fr) minmax(0,1.5fr) minmax(270px,.75fr)}
 .c-archivos{grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr)}
 .c-pc{grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
 .c-pc .vivo{grid-row:span 2}
@@ -966,6 +967,69 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
 .sitio span{display:block;font-size:12px;color:var(--apagado);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* accesos */
+/* ===== las conexiones: los programas, como se conecta cada uno y lo que se ha hecho en ellos ===== */
+.cx-lista,.cx-ficha,.cx-actos{overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+.cx-grupo{margin:14px 0 4px;font-size:12px;font-weight:600;color:var(--apagado)}
+.cx-grupo:first-child{margin-top:0}
+.cx-lista ul{margin:0 -8px}
+.panel li.cx-fila{align-items:flex-start;padding:8px}
+.panel li.cx-fila:first-child{padding-top:8px}
+.panel li.cx-fila:last-child{padding-bottom:8px}
+.cx-luz{flex:none;width:9px;height:9px;margin-top:6px;border-radius:50%;background:transparent;border:1.5px solid var(--borde-vivo)}
+.cx-luz.cx-puesta{background:var(--bien);border-color:var(--bien)}
+.cx-luz.cx-fallo{background:var(--aviso);border-color:var(--aviso)}
+.cx-luz.cx-cerrado{border-color:var(--bien)}
+.cx-luz.cx-yendo{background:var(--acento);border-color:var(--acento)}
+.cx-luz.cx-liv{background:var(--borde-vivo)}
+.cx-de{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.panel li.cx-fila .cx-de b{font-weight:600;color:var(--texto)}
+.cx-ficha{display:flex;flex-direction:column;gap:12px;padding:20px 24px 22px}
+.cx-ficha>*{flex:none}
+.cx-cabeza{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px}
+.cx-cabeza h4{font-size:22px;font-weight:700;letter-spacing:-.01em;color:var(--texto)}
+.cx-estado{font-size:13.5px;font-weight:600;color:var(--apagado)}
+.cx-estado.cx-puesta{color:var(--bien)}
+.cx-estado.cx-fallo{color:var(--aviso-hondo)}
+.cx-estado.cx-yendo{color:var(--enlace)}
+.cx-para{font-size:15.5px;line-height:1.5;color:var(--suave)}
+.cx-pasos{list-style:none;counter-reset:paso;display:flex;flex-direction:column;gap:10px;margin:4px 0;max-width:68ch}
+.cx-ficha .cx-pasos li{display:block;border:0;position:relative;padding:0 0 0 36px;min-height:24px;font-size:15px;line-height:1.55;color:var(--texto);counter-increment:paso}
+.cx-pasos li::before{
+  content:counter(paso);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;
+  display:grid;place-items:center;background:var(--alza);font-size:13px;font-weight:700;color:var(--enlace);
+}
+.cx-forma{display:flex;flex-wrap:wrap;gap:10px;max-width:680px}
+.cx-forma input{
+  flex:1 1 230px;min-width:0;padding:11px 14px;background:var(--hueco);border:1px solid var(--borde);border-radius:11px;
+  color:var(--texto);font-family:inherit;font-size:14.5px;outline:none;
+}
+.cx-forma input:focus{border-color:var(--acento);background:var(--tarjeta)}
+.cx-forma button{
+  min-height:44px;padding:0 20px;border:0;border-radius:12px;background:var(--degradado);cursor:pointer;
+  font-size:14.5px;font-weight:700;color:var(--sobre-acento);
+}
+.cx-forma button:hover:not(:disabled){filter:brightness(1.08)}
+.cx-forma button:disabled,.cx-ficha .hacer button:disabled{opacity:.55;cursor:default}
+.cx-ficha .hacer{align-items:center;padding-top:0}
+.cx-ficha .hacer:empty{display:none}
+.cx-abre{min-height:44px;display:inline-flex;align-items:center;padding:0 18px;border:1px solid var(--borde-vivo);border-radius:12px;font-size:14.5px;font-weight:600;color:var(--enlace);text-decoration:none}
+.cx-abre:hover{border-color:var(--acento-claro);background:var(--hueco)}
+.hacer button.cx-seguro{border-color:var(--aviso);color:var(--aviso-hondo);font-weight:600}
+.cx-elige{max-width:560px;padding:12px 16px 14px;border:1px solid var(--borde);border-radius:12px}
+.cx-elige .hacer{margin-top:10px}
+.cx-scripts{display:flex;align-items:flex-start;gap:11px;max-width:68ch;padding:13px 16px;border-radius:12px;background:var(--hueco);font-size:13.5px;line-height:1.5;color:var(--suave);cursor:pointer}
+.cx-scripts input{flex:none;width:18px;height:18px;margin:1px 0 0;accent-color:var(--acento);cursor:pointer}
+.cx-scripts b{display:block;font-size:14.5px;font-weight:600;color:var(--texto)}
+.cx-puede{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 20px;padding-top:14px;border-top:1px solid var(--borde);font-size:14.5px;line-height:1.5}
+.cx-puede dt{font-weight:600;color:var(--apagado)}
+.cx-puede dd{margin:0;color:var(--texto)}
+.cx-vista img{display:block;max-width:100%;max-height:420px;border:1px solid var(--borde);border-radius:10px}
+.cx-vista figcaption{margin-top:6px}
+.cx-pie{overflow-wrap:anywhere;font-size:12.5px}
+.panel li.cx-acto{align-items:flex-start;gap:12px;padding:9px 0}
+.cx-que{font-size:14px;color:var(--texto);overflow-wrap:anywhere}
+.cx-mas{font-size:12.5px;line-height:1.45;color:var(--apagado);overflow-wrap:anywhere}
+.cx-mal .cx-mas{color:var(--aviso-hondo)}
 /* ===== las reuniones: grabar, la lista y la ficha con el acta ===== */
 .junta-nueva{display:flex;flex-direction:column;gap:12px}
 .junta-datos{display:flex;flex-direction:column;gap:9px}
@@ -1175,6 +1239,11 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
   body[data-escena="ella"] .flota{display:none}
   #fecha{display:none}
 }
+/* Las conexiones con menos anchura: lo que se ha hecho baja debajo del programa. */
+@media (min-width:1100px) and (max-width:1699px){
+  .c-conexiones{grid-template-columns:minmax(270px,.62fr) minmax(0,1.5fr);grid-template-rows:minmax(0,1.9fr) minmax(0,1fr)}
+  .c-conexiones .cx-lista{grid-row:1/3}
+}
 /* Las reuniones con menos anchura: la lista, algo mas estrecha. */
 @media (min-width:1100px) and (max-width:1479px){
   .c-reuniones{grid-template-columns:minmax(270px,.6fr) minmax(0,1.4fr)}
@@ -1204,12 +1273,16 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
 }
 /* Ventana mediana con un panel: arriba, en una franja, ella en pequeno y lo que dice; debajo, el panel
    entero; y abajo, el microfono junto a la barra de escribir. */
+@media (max-width:1199px){
+  .temas button{padding-left:14px;padding-right:14px}
+  .temas button::after{left:14px;right:calc(14px + .2em)}
+}
 @media (max-width:1099px){
   header{padding:0 24px;gap:14px}
   .escenario{padding:0 24px}
   .temas{padding:0 24px 14px}
-  .temas button{padding-left:14px;padding-right:14px}
-  .temas button::after{left:14px;right:calc(14px + .2em)}
+  .temas button{padding-left:10px;padding-right:10px}
+  .temas button::after{left:10px;right:calc(10px + .2em)}
   body:not([data-escena="ella"]){--lente:72px}
   body:not([data-escena="ella"]) .escenario,
   body:has(#hablado .permiso):not([data-escena="ella"]) .escenario{
@@ -1250,6 +1323,9 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
   .c-proyectos{grid-template-columns:minmax(0,1fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
   .c-reuniones{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:max-content;align-content:start;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
   .c-reuniones .junta{grid-column:auto;grid-row:auto}
+  .c-conexiones{grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+  .cx-lista{max-height:300px}
+  .cx-ficha,.cx-actos{overflow:visible}
   .junta-dicho ol{max-height:420px}
   .obras{min-height:260px;max-height:330px}
   .juntas{min-height:150px}

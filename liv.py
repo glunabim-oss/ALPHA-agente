@@ -5,7 +5,7 @@ import sys
 import threading
 import time
 
-from nucleo import VERSION, conectores, correo, instala, limpia, lugar, nube, pc, personalidad, tecla, ventana, vozpro
+from nucleo import VERSION, conectores, correo, instala, limpia, lugar, nube, pc, personalidad, programas, tecla, ventana, vozpro
 from nucleo.servidor import Liv, Servidor
 
 SIN_VENTANA = 150          # segundos sin noticias de la ventana para darla por cerrada
@@ -90,6 +90,7 @@ def main() -> int:
         pass
     try:
         conectores.ACTIVOS.cierra()
+        programas.cierra()
     except Exception:                             # noqa: BLE001
         pass
     servidor.shutdown()

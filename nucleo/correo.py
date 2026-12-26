@@ -48,7 +48,7 @@ from email.headerregistry import Address
 from email.message import EmailMessage
 from pathlib import Path
 
-from . import agenda, archivos, lugar, pc
+from . import agenda, archivos, cofre, lugar, pc
 from .diario import DIAS, MESES
 from .errores import Fallo
 
@@ -144,47 +144,12 @@ _CERROJO = threading.Lock()
 
 # ───── La cuenta ──────────────────────────────────────────────────────────
 
-def _dpapi(datos: bytes, cifrar: bool) -> bytes:
-    """El cifrado de Windows para datos de un usuario: solo su sesion los vuelve a abrir."""
-    import ctypes
-    from ctypes import wintypes
-
-    class Trozo(ctypes.Structure):
-        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
-
-    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    funcion = crypt32.CryptProtectData if cifrar else crypt32.CryptUnprotectData
-    funcion.argtypes = [ctypes.POINTER(Trozo), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
-                        ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(Trozo)]
-    funcion.restype = wintypes.BOOL
-    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
-    kernel32.LocalFree.restype = ctypes.c_void_p
-    tampon = ctypes.create_string_buffer(datos, len(datos))
-    entra = Trozo(len(datos), ctypes.cast(tampon, ctypes.POINTER(ctypes.c_char)))
-    sale = Trozo()
-    if not funcion(ctypes.byref(entra), None, None, None, None, 0x1, ctypes.byref(sale)):   # 0x1: sin ventanas
-        raise OSError(ctypes.get_last_error(), "Windows no ha querido cifrar")
-    try:
-        return ctypes.string_at(sale.pbData, sale.cbData)
-    finally:
-        kernel32.LocalFree(ctypes.cast(sale.pbData, ctypes.c_void_p))
-
-
-def _cifra(clave: str) -> dict:
-    crudo = clave.encode("utf-8")
-    if sys.platform == "win32":
-        return {"como": "windows", "dato": base64.b64encode(_dpapi(crudo, True)).decode("ascii")}
-    return {"como": "claro", "dato": base64.b64encode(crudo).decode("ascii")}       # fuera de Windows: solo pruebas
+_dpapi, _cifra = cofre.dpapi, cofre.cifra       # la contrasena, cifrada por Windows
 
 
 def _clave(cuenta: dict) -> str:
-    secreto = cuenta.get("secreto") if isinstance(cuenta.get("secreto"), dict) else {}
     try:
-        crudo = base64.b64decode(str(secreto.get("dato") or ""), validate=True)
-        if secreto.get("como") == "windows":
-            crudo = _dpapi(crudo, False)
-        dicha = crudo.decode("utf-8")
+        dicha = cofre.abre(cuenta.get("secreto"))
     except (OSError, ValueError, AttributeError) as exc:
         raise Fallo("No puedo abrir la contraseña del correo guardada en este PC. Pulsa «correo» y ponla otra vez.",
                     "CORREO_CLAVE_ROTA", 409) from exc

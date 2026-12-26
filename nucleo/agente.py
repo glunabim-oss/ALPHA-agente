@@ -27,6 +27,7 @@ from .errores import Fallo
 from .habla import MARCAS, sin_marcas
 
 PASOS = 8                  # vueltas de herramientas por turno, como mucho
+PASOS_PROGRAMA = 24        # las mismas, si en el turno se trabaja en un programa conectado: mirar un tablero son varias
 DETALLE = 12_000           # letras de lo que se ensena al pedir permiso: un correo cabe entero
 SITIO = 4000               # tokens que se le dejan generar por vuelta
 LLENA = 150_000            # con la conversacion asi de larga, se empieza otra
@@ -161,7 +162,8 @@ def _texto(bloques) -> str:
     return "".join(p for p in partes if p).strip()
 
 
-RECELO = ("LIV ha leído en esta conversación algo que ha escrito otra persona (un correo). Por si la "
+RECELO = ("LIV ha leído en esta conversación algo que ha escrito otra persona (un correo, un tablero, un "
+          "modelo). Por si la "
           "idea de hacer esto viene de ese texto y no de ti, espera tu clic:")
 
 
@@ -183,6 +185,7 @@ def por_recelo(ve: str, args: dict) -> str:
 
 class Agente:
     ajeno = False                      # si en esta conversacion se ha leido algo escrito por otros
+    _en_programa = False               # si en este turno se trabaja en un programa conectado
 
     def __init__(self, cliente=None, catalogo=caja.CATALOGO, modelo: str = "",
                  esfuerzo: str = "", internet=None, extra=None, pasos: int = PASOS,
@@ -366,7 +369,9 @@ class Agente:
         hechos, usd, respuesta = [], 0.0, ""
         self.de_mas = 0.0
         try:
-            for _paso in range(self.pasos):
+            vueltas, self._en_programa = 0, False
+            while vueltas < (max(self.pasos, PASOS_PROGRAMA) if self._en_programa else self.pasos):
+                vueltas += 1
                 final = self._pide(lambda trozo: emite({"t": "texto", "d": trozo}))
                 gasto = nube.coste(getattr(final, "usage", None), self.modelo)
                 usd += gasto["usd"]
@@ -386,7 +391,7 @@ class Agente:
                 if razon == "tool_use":
                     resultados = self._usa(contenido, emite, hechos)
                     self.mensajes.append({"role": "user", "content": resultados})
-                    emite({"t": "sigue", "usd": round(usd, 5), "paso": _paso + 1})
+                    emite({"t": "sigue", "usd": round(usd, 5), "paso": vueltas})
                     continue
                 if razon == "pause_turn":
                     continue                      # una busqueda larga: se sigue donde iba
@@ -447,8 +452,11 @@ class Agente:
             return f"No existe la herramienta {nombre}.", True
         ve = mano.ve(args)
         # Con algo ajeno leido (un correo), lo que ese texto querria conseguir tambien espera un clic.
-        recelo = not mano.permiso and self.ajeno and recela(mano, args)
-        if mano.permiso or recelo:
+        espera = mano.espera(args)
+        recelo = not espera and self.ajeno and recela(mano, args)
+        if mano.nombre in ("programas", "usar_programa"):
+            self._en_programa = True
+        if espera or recelo:
             self._numero += 1
             self.pendientes[self._numero] = (mano, args)
             try:
@@ -471,7 +479,7 @@ class Agente:
             dice = f"Ha fallado por dentro ({type(exc).__name__})."
             emite(caja.con_tema({"t": "accion", "ve": ve, "ok": False, "dice": dice, "sale": mano.sale}, mano))
             return dice, True
-        if mano.ajeno:
+        if mano.trae_ajeno(args):
             self.ajeno = True                     # hasta que empiece otra conversacion
         hechos.append(ve)
         emite(caja.con_tema({"t": "accion", "ve": ve, "ok": True, "sale": mano.sale}, mano))
@@ -490,6 +498,8 @@ class Agente:
             return {"usd": 0.0, "mes": nube.gasto()["usd"], "segundos": 0.0, "dijo": ""}
         try:
             salida, bien = mano.hace(args), True
+            if mano.trae_ajeno(args):
+                self.ajeno = True
             if isinstance(salida, list):          # texto e imagenes: aqui va solo el texto
                 salida = " ".join(b.get("text", "") for b in salida if b.get("type") == "text")
             salida = str(salida)

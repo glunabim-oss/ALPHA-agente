@@ -221,7 +221,7 @@ def _campos(esquema: dict) -> dict:
 def _config(mano: caja.Herramienta) -> dict:
     """La herramienta tal como la quiere ElevenLabs: del lado del cliente y esperando respuesta."""
     esquema = mano.esquema()
-    lenta = mano.nombre in ("ver_pantalla", "buscar_en_internet", "mirar_archivo", "correo")
+    lenta = mano.nombre in ("ver_pantalla", "buscar_en_internet", "mirar_archivo", "correo", "usar_programa")
     config = {"type": "client", "name": mano.nombre,
               "description": " ".join(str(esquema.get("description") or mano.nombre).split())[:1800],
               "expects_response": True,
@@ -230,6 +230,31 @@ def _config(mano: caja.Herramienta) -> dict:
     if campos["properties"]:
         config["parameters"] = {"type": "object", **campos}
     return config
+
+
+@dataclasses.dataclass
+class EnEspera:
+    """Lo que contesta el Claude de LIV cuando para seguir hace falta el clic de la persona."""
+    dice: str
+    ordenes: list
+
+
+def _en_programa(agente, args: dict):
+    """Un encargo en un programa conectado, hecho por el Claude de LIV: mira, piensa los pasos y los da.
+
+    Lo que solo mira lo hace. Lo que cambia algo vuelve como orden pendiente, para que la
+    persona la vea entera y la apruebe aqui.
+    """
+    programa, encargo = str(args.get("programa") or "").strip(), str(args.get("encargo") or "").strip()
+    suyas = tuple(m for m in agente.catalogo if m.nombre in ("programas", "usar_programa"))
+    otro = cerebro.Agente(cliente=agente._cliente, catalogo=suyas, modelo=agente.modelo, esfuerzo=agente.esfuerzo,
+                          internet=False)
+    dicho = str(otro.turno(
+        f"Trabaja en {programa} con tus herramientas (empieza por `programas` con ese programa) y haz esto: "
+        f"{encargo}\nContesta en dos o tres frases, para decirlas en voz alta, con las unidades y los avisos que "
+        "importen. Si hay que cambiar algo, pídelo con usar_programa: se le enseña a la persona y lo aprueba. Si falta "
+        "un dato, di cuál.", lambda _ev: None).get("dijo") or "").strip() or "No he sacado nada en claro."
+    return EnEspera(dicho, list(otro.pendientes.values())) if otro.pendientes else dicho
 
 
 def _aparte(agente, catalogo, internet: bool, dicho: str) -> str:
@@ -304,6 +329,24 @@ def manos(agente) -> dict:
                     + (str(args.get("pregunta") or "").strip() or "¿qué se ve?")),
                 lambda a: "archivo enseñado a Claude · " + caja._corta(a.get("ruta"), 60),
                 obligado=("ruta", "pregunta"), sale=True)
+        elif mano.nombre == "programas":
+            continue                         # quien conversa no los maneja: se lo encarga al Claude de LIV
+        elif mano.nombre == "usar_programa":
+            if not claude:
+                continue                     # lo que hay en un tablero o en un modelo no se le manda crudo
+            mano = caja.Herramienta(
+                "usar_programa",
+                "Hace algo en un programa de la persona: Monday, Gmail, Google Calendar y Meet, Revit, AutoCAD, "
+                "Blender o GELA (su motor de cálculo de ventilación y ductos). Dile qué programa y qué hay que "
+                "averiguar o hacer, con todos los datos, y te devuelve la respuesta ya resumida. Lo que cambie "
+                "algo se enseña en pantalla y espera el clic de la persona. Los cálculos de ventilación y ductos se "
+                "piden siempre a GELA: no los hagas tú. Si un programa no está conectado, lo dice. Tarda unos "
+                "segundos: avisa con dos palabras antes de usarla.",
+                {"programa": {"type": "string", "description": "El programa: Monday, Revit, GELA…"},
+                 "encargo": {"type": "string", "description": "Qué hay que averiguar o hacer, con todos los datos."}},
+                lambda args: _en_programa(agente, args),
+                lambda a: caja._corta(a.get("programa"), 20) + " · " + caja._corta(a.get("encargo"), 40),
+                obligado=("programa", "encargo"), sale=True, mancha=mano.mancha)
         elif mano.nombre == "tiempo_que_hace":
             # Aqui quien piensa es el modelo de ElevenLabs: le llegan los grados, no que ciudad es.
             mano = dataclasses.replace(
@@ -597,6 +640,9 @@ def _hace(mano, args: dict, ve: str) -> dict:
     except Exception as exc:                      # noqa: BLE001 - una herramienta no tumba la conversacion
         return caja.con_tema({"ok": False, "ve": ve, "dice": f"Ha fallado por dentro ({type(exc).__name__}).",
                               "sale": mano.sale}, mano)
+    if isinstance(salida, EnEspera):
+        return caja.con_tema({"ok": True, "ve": ve, "dice": salida.dice[:CABE], "sale": mano.sale,
+                              "ordenes": salida.ordenes}, mano)
     if isinstance(salida, list):                  # texto e imagenes: al agente de voz, solo el texto
         salida = " ".join(str(b.get("text") or "") for b in salida if b.get("type") == "text")
     return caja.con_tema({"ok": True, "ve": ve, "dice": str(salida)[:CABE], "sale": mano.sale}, mano)
@@ -610,8 +656,9 @@ def usa(agente, nombre, args) -> dict:
     args = dict(args) if isinstance(args, dict) else {}
     ve = mano.ve(args)
     # Con un correo leido en la conversacion, lo que ese texto querria conseguir tambien espera un clic.
-    recelo = not mano.permiso and _AJENO[0] and cerebro.recela(mano, args)
-    if mano.permiso or recelo:
+    espera = mano.espera(args)
+    recelo = not espera and _AJENO[0] and cerebro.recela(mano, args)
+    if espera or recelo:
         _NUMERO[0] += 1
         PENDIENTES[_NUMERO[0]] = (mano, args)
         try:
@@ -623,9 +670,28 @@ def usa(agente, nombre, args) -> dict:
         return caja.con_tema({"ok": True, "ve": ve, "dice": PIDE_PERMISO, "permiso": _NUMERO[0],
                               "detalle": detalle[:cerebro.DETALLE]}, mano)
     hecho = _hace(mano, args, ve)
-    if hecho["ok"] and mano.ajeno:
+    if hecho["ok"] and mano.trae_ajeno(args):
         _AJENO[0] = True                     # hasta que empiece otra conversacion
-    return hecho
+    ordenes = hecho.pop("ordenes", None)
+    return _pide_por_el(hecho, ordenes) if ordenes else hecho
+
+
+def _pide_por_el(hecho: dict, ordenes: list) -> dict:
+    """Lo que el Claude de LIV ha dejado esperando permiso, a la pantalla: cada orden, su caja."""
+    piden, fallos = [], []
+    for mano, args in ordenes[:6]:
+        ve = mano.ve(args)
+        try:
+            detalle = mano.detalle(args) if mano.detalle else ""
+        except Fallo as exc:
+            fallos.append(str(exc))
+            continue
+        _NUMERO[0] += 1
+        PENDIENTES[_NUMERO[0]] = (mano, args)
+        piden.append(caja.con_tema({"permiso": _NUMERO[0], "ve": ve, "detalle": detalle[:cerebro.DETALLE]}, mano))
+    if not piden:
+        return {**hecho, "ok": False, "dice": " ".join(fallos) or hecho["dice"]}
+    return {**hecho, **piden[0], "otros": piden[1:], "dice": hecho["dice"] + "\n" + PIDE_PERMISO}
 
 
 CONVERSACION = re.compile(r"conv_[A-Za-z0-9]{6,80}")
@@ -726,6 +792,8 @@ def decide(numero, si: bool) -> dict:
         return {"ok": True, "ve": ve + " · no", "hecho": False,
                 "nota": f"[Nota de LIV: la persona ha dicho que NO a: {ve}. No se ha hecho.]"}
     hecho = _hace(mano, args, ve)
+    if hecho["ok"] and mano.trae_ajeno(args):
+        _AJENO[0] = True
     que = "Resultado: " if hecho["ok"] else "Ha fallado: "
     return {**hecho, "hecho": True,
             "nota": f"[Nota de LIV: la persona ha aprobado: {ve}. {que}{hecho['dice'][:1500]}]"}

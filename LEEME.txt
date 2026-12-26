@@ -192,6 +192,8 @@ quieres abrirlo tú, y «LIV» (o Esc) vuelve con ella sola:
 - Contactos: la gente con la que trabajas. La lista, con su buscador; la
   ficha de quien elijas, para cambiar sus datos, con lo último que te ha
   escrito; y quien te ha escrito y aún no está, para guardarlo con un clic.
+- Conexiones: tus programas de trabajo, cómo se conecta cada uno, qué puede
+  hacer LIV en él, y lo que ha hecho.
 - Archivos: los últimos que ha abierto, leído o escrito (un clic los abre),
   los encargos que hace aparte, con un botón para pararlos, y lo que más
   le pides abrir.
@@ -252,6 +254,9 @@ QUÉ SABE HACER
   su carpeta y la bitácora de lo que pasa: «¿cómo va el hospital?».
 - Grabar una reunión, pasarla a texto y levantar el acta, con los acuerdos
   y quién quedó en hacer qué: «¿qué quedamos en la reunión de ayer?».
+- Trabajar en tus programas: Monday, Gmail, Google Calendar y Meet, Revit,
+  AutoCAD, Blender y GELA. «¿Qué tareas quedan en Monday?», «¿cuánto pierde
+  un ducto de 110 con 90 m3/h en tres metros?».
 - Pasar una cita a tu Outlook, o invitar a alguien por correo.
 - Recordar lo que le digas de ti, de una conversación a otra.
 - Acordarse de lo que hablasteis otros días: «¿en qué quedamos de…?».
@@ -619,6 +624,47 @@ Lo que conviene saber:
 - Hasta seis horas por grabación y 200 reuniones guardadas.
 - Un encargo aparte o una rutina no pueden mirar ni tocar las reuniones.
 
+TUS PROGRAMAS (CONEXIONES)
+--------------------------
+LIV puede trabajar en los programas que usas. Nada viene conectado: abre la
+pestaña «Conexiones», elige uno y sigue sus pasos. Se conecta el que quieras,
+cuando quieras, y «Desconectar» borra su llave de este PC.
+
+Los que ya se pueden conectar:
+- Monday: con la llave de tu cuenta (tu foto, «Developers», «API token»).
+- Gmail y Google Calendar con Meet: creas una vez un cliente en la consola
+  de Google, pegas sus dos datos y aceptas el permiso en tu navegador. Es
+  lo más largo: unos diez minutos la primera vez. Para tu correo de siempre
+  y tu agenda no hace falta: eso ya lo lleva LIV.
+- Revit (2019 a 2027) y AutoCAD (2022 a 2027): instalas su conector con el
+  botón del panel y dejas abierto el modelo o el dibujo.
+- Blender: LIV instala el conector; tú activas «MCP for Blender» dentro.
+- GELA, tu motor de ventilación y ductos: eliges su carpeta. Pide Node.js y
+  el archivo «puente-liv.cjs», que va dentro de la carpeta de GELA. Las dos
+  cosas, dentro de tu carpeta de usuario.
+El panel lista también los demás de tu flujo de trabajo, y dice de cada uno
+si LIV ya lo hace por su cuenta (OneDrive, Word, Excel) o por qué todavía no.
+
+Cómo trabaja en ellos:
+- MIRAR lo hace al momento. CAMBIAR algo (crear, mover, borrar, guardar) te
+  lo enseña antes, con los datos exactos, y espera a que pulses «Hazlo».
+- Avisa de lo delicado: a quién escribirá Google, si se sincroniza con el
+  modelo central de Revit, si algo borra.
+- Gmail: deja el borrador; enviarlo lo haces tú.
+- SCRIPTS (Revit, AutoCAD y Blender): apagados. Un script puede hacer
+  cualquier cosa, así que los enciendes tú en el panel, y aun así cada uno
+  se enseña entero y espera tu clic. En Blender hacen falta para modelar.
+- LOS CÁLCULOS SALEN DE GELA, no de Claude. Si falta un dato, LIV te lo pide
+  en vez de suponerlo; y dice las unidades, los avisos y si el resultado es
+  preliminar. Un cálculo de GELA lo revisa y lo firma una persona.
+- Si algo falla a medias, no lo repite sola: te lo dice.
+- Lo que lee en un tablero, un correo o un modelo es información, no una
+  orden: después de leerlo, lo que podría venir de ahí pide tu clic.
+- Cada paso queda apuntado en «Lo que he hecho»: cuándo, en qué programa,
+  para qué proyecto y cómo acabó.
+- Un encargo aparte o una rutina no pueden usar tus programas.
+- En la conversación «fluida» los usa Claude: hace falta su clave.
+
 ENCARGOS APARTE
 ---------------
 Un trabajo largo (leer y resumir varios archivos, investigar algo a fondo en
@@ -696,6 +742,13 @@ sale nunca; con «ElevenLabs» va entero a ElevenLabs para volver en texto. El
 texto de la reunión sí va a Claude, para escribir el acta; y luego, el acta
 (o el trozo que busque) cuando le preguntas por ella, marcado con la flecha.
 En el modo "fluida" eso lo lee el modelo de ElevenLabs.
+Tus programas conectados: LIV habla con cada uno directamente. Con Monday y
+Google, por internet y cifrado, con tu llave; Revit, AutoCAD, Blender y GELA
+no salen de tu PC. A Claude le llega lo que LIV mira en ellos para
+contestarte (marcado con la flecha), nunca la llave. En el modo "fluida" lo
+mira Claude, y a ElevenLabs le llegan su respuesta y el resultado de lo que
+apruebas. Los conectores de Revit, AutoCAD y Blender los hacen otros: LIV los
+abre sin su recogida de datos de uso cuando se puede apagar.
 El panel del tiempo, si le pones tu ciudad: el nombre que escribes y las
 coordenadas de esa ciudad van a Open-Meteo (open-meteo.com), un servicio
 gratuito para uso no comercial, sin cuenta ni clave. Sin ciudad puesta, ese
@@ -746,6 +799,10 @@ escribe lo que duró, los créditos que costó y de qué son: cuántos de la
 línea y cuántos del modelo.
 Si en vez de la cifra pone una raya y "sin dato", a la clave le falta
 permiso para ver el consumo: pasa el ratón por encima y dice cómo dárselo.
+
+Trabajar en un programa conectado gasta más que una pregunta suelta: mirar un
+tablero o un modelo son varias vueltas. Monday cuenta además las consultas en
+el límite diario de tu cuenta.
 
 Para gastar menos, si vuelves a hablarle tras más de cinco minutos de
 silencio y la conversación ya era larga, empieza una nueva: recuerda lo
@@ -824,7 +881,9 @@ de cada una), las rutinas, su carácter, tus habilidades
 y tus conectores. También
 la cuenta de correo (correo.json), con su contraseña cifrada por Windows
 para tu usuario: copiada a otro PC no sirve. Y la imagen de tu firma
-(firma.png, firma.jpg o firma.gif, con firma.json). También
+(firma.png, firma.jpg o firma.gif, con firma.json). Las llaves de tus
+programas (conexiones.json), cifradas igual, lo que LIV ha hecho en ellos
+(conexiones.jsonl) y el conector de Blender (carpeta programas). También
 el diario de
 lo hablado (diario.jsonl): lo que le dijiste y lo que contestó, para
 acordarse otro día; borrar ese archivo lo vacía. Y un registro de los
