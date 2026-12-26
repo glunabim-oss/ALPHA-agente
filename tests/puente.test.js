@@ -1031,6 +1031,58 @@ test('Una voz recién diseñada en ElevenLabs aparece sin cerrar LIV: se vuelve 
   assert.equal(boton(caja,'buscar voces nuevas').disabled,false);
 });
 
+test('Cómo habla la voz profesional: tal cual, tranquila o suave, y se ve cuál está puesta',async()=>{
+  const pedidos=[];
+  const con=tono=>({...CON_PRO,tono,indica:true,tono_fuera:''});
+  const v=await abre({
+    voz_voces:()=>({voces:VOCES_PRO}),
+    voz_tono:c=>{pedidos.push(c.tono);return {...ESTADO,voz_pro:con(c.tono)}},
+  },{estado:{voz_pro:con('')}});
+  v.ids.voz.onclick();
+  await new Promise(r=>setTimeout(r,10));
+  const caja=v.ids.hablado.children[0];
+  const grupo=caja.children.find(k=>k.className==='tonos'), nota=caja.children[caja.children.indexOf(grupo)+1];
+  assert.deepEqual(grupo.children.map(b=>b.textContent),['habla tal cual','tranquila','suave']);
+  assert.deepEqual(grupo.children.map(b=>b.className),['tonoactivo','','']);
+  assert.equal(nota.hidden,true,'tal cual no hay nada que avisar');
+  await boton(grupo,'tranquila').onclick();
+  assert.deepEqual(pedidos,['tranquila']);
+  assert.deepEqual(grupo.children.map(b=>b.className),['','tonoactivo','']);
+  // El ritmo de partida va algo deprisa: para sonar calmada hay que bajarlo, y lo dice.
+  assert.equal(nota.hidden,false);
+  assert.match(nota.textContent,/baja también el ritmo a 1 o menos/);
+  await boton(grupo,'suave').onclick();
+  await boton(grupo,'habla tal cual').onclick();
+  assert.deepEqual(pedidos,['tranquila','suave','']);
+  assert.deepEqual(grupo.children.map(b=>b.className),['tonoactivo','','']);
+  assert.equal(nota.hidden,true);
+});
+
+test('El tono de la voz dice cuándo no llega entero: el modelo no lo entiende o ElevenLabs lo rechaza',async()=>{
+  let dado={...CON_PRO,tono:'tranquila',indica:false,tono_fuera:''};
+  const v=await abre({voz_voces:()=>({voces:VOCES_PRO}),voz_tono:()=>({...ESTADO,voz_pro:dado})},{estado:{voz_pro:dado}});
+  v.ids.voz.onclick();
+  await new Promise(r=>setTimeout(r,10));
+  const caja=v.ids.hablado.children[0];
+  const grupo=caja.children.find(k=>k.className==='tonos'), nota=caja.children[caja.children.indexOf(grupo)+1];
+  assert.match(nota.textContent,/no entiende la indicación de calma/);
+  dado={...dado,indica:true,tono_fuera:'ElevenLabs ha rechazado la peticion (422).'};
+  await boton(grupo,'tranquila').onclick();
+  assert.match(nota.textContent,/no ha admitido ese ajuste/);
+});
+
+test('Si cambiar el tono falla, se dice y la marca no se mueve',async()=>{
+  const mal=Object.assign(new Error('No conozco ese tono de voz.'),{codigo:'VOZ_TONO'});
+  const v=await abre({voz_voces:()=>({voces:VOCES_PRO}),voz_tono:()=>{throw mal}},
+    {estado:{voz_pro:{...CON_PRO,tono:'',indica:true,tono_fuera:''}}});
+  v.ids.voz.onclick();
+  await new Promise(r=>setTimeout(r,10));
+  const grupo=v.ids.hablado.children[0].children.find(k=>k.className==='tonos');
+  await boton(grupo,'suave').onclick();
+  assert.deepEqual(grupo.children.map(b=>b.className),['tonoactivo','','']);
+  assert.match(v.ids.aviso.textContent,/No conozco ese tono/);
+});
+
 test('Con la voz puesta: se elige otra, se prueba y se quita',async()=>{
   const elegidas=[], probadas=[];
   const v=await abre({

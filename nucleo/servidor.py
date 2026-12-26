@@ -384,6 +384,10 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "voz_elige":
             lista = vozpro.elige(dato.get("voz"))
             self._responde(_json({**a.estado(), **lista}))
+        elif ruta == "voz_tono":
+            # Como habla la voz profesional: tal cual, tranquila o suave.
+            vozpro.entona(dato.get("tono"))
+            self._responde(_json(a.estado()))
         elif ruta == "voz_quita":
             vozpro.quita_clave()
             self._responde(_json(a.estado()))

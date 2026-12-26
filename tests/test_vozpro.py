@@ -100,7 +100,7 @@ def con_eleven(caso):
     caso.addCleanup(eleven.cierra)
     for parche in (mock.patch.object(vozpro, "BASE", eleven.base),
                    mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}),
-                   mock.patch.dict(vozpro.ESTADO, {"porque": "", "fallos": 0}),
+                   mock.patch.dict(vozpro.ESTADO, {"porque": "", "fallos": 0, "sin_tono": ""}),
                    mock.patch.dict(vozpro.CUENTA, {"cuando": 0.0, "dato": None, "vetada": False})):
         parche.start()
         caso.addCleanup(parche.stop)
@@ -120,7 +120,8 @@ class ClaveTests(Caso):
         # En español y de mujer primero; luego en español; luego de mujer; al final, lo demás.
         self.assertEqual([v["id"] for v in dicho["voces"]], ["v-valeria", "v-hombre", "v-ingles", "v-rara"])
         self.assertEqual(vozpro.estado(), {"clave": True, "activa": True, "voz": "v-valeria", "nombre": "Valeria",
-                                           "modelo": "eleven_v4_turbo", "porque": ""})
+                                           "modelo": "eleven_v4_turbo", "porque": "",
+                                           "tono": "", "indica": True, "tono_fuera": ""})
         primera = self.eleven.vistas[0]
         self.assertEqual((primera["metodo"], primera["ruta"], primera["clave"], primera["consulta"]),
                          ("GET", "/v2/voices", BUENA, {"page_size": ["100"]}))
@@ -260,6 +261,86 @@ class DecirTests(Caso):
         self.assertEqual(vozpro.prueba("v-hombre"), MP3)
         vista = self.eleven.vistas[0]
         self.assertEqual((vista["ruta"], vista["cuerpo"]["text"]), ("/v1/text-to-speech/v-hombre", vozpro.MUESTRA))
+
+
+class TonoTests(Caso):
+    """Que hable tranquila: una indicacion que el modelo interpreta, la voz mas sujeta y sin exclamaciones."""
+
+    def setUp(self):
+        super().setUp()
+        vozpro.guarda_clave(BUENA)
+        self.eleven.vistas.clear()
+
+    def test_as_it_is_nothing_changes_in_what_is_sent(self):
+        vozpro.di("¡Hecho! Ya está abierto.")
+        self.assertEqual(self.eleven.vistas[0]["cuerpo"],
+                         {"text": "¡Hecho! Ya está abierto.", "model_id": "eleven_v4_turbo", "language_code": "es"})
+        self.assertIsNone(vozpro.firmeza())
+
+    def test_calm_adds_the_direction_holds_the_voice_and_drops_the_exclamations(self):
+        vozpro.entona("tranquila")
+        self.assertEqual(vozpro.di("¡Hecho! Ya está abierto."), MP3)
+        self.assertEqual(self.eleven.vistas[0]["cuerpo"],
+                         {"text": "[calm] Hecho. Ya está abierto.", "model_id": "eleven_v4_turbo",
+                          "language_code": "es", "voice_settings": {"stability": 0.6}})
+        self.assertEqual((vozpro.tono(), vozpro.firmeza(), vozpro.estado()["tono"]), ("tranquila", 0.6, "tranquila"))
+
+    def test_soft_is_the_other_calm_tone_and_the_sample_uses_it_too(self):
+        vozpro.entona("suave")
+        vozpro.prueba()
+        cuerpo = self.eleven.vistas[0]["cuerpo"]
+        self.assertEqual((cuerpo["text"], cuerpo["voice_settings"]), ("[softly] " + vozpro.MUESTRA, {"stability": 0.65}))
+
+    def test_a_model_that_would_read_the_direction_aloud_does_not_get_it(self):
+        lugar.ajusta(voz_pro={"voz": "v-valeria", "nombre": "Valeria", "modelo": "eleven_flash_v2_5", "tono": "tranquila"})
+        vozpro.di("¡Hola!")
+        self.assertEqual(self.eleven.vistas[0]["cuerpo"],
+                         {"text": "Hola.", "model_id": "eleven_flash_v2_5", "language_code": "es",
+                          "voice_settings": {"stability": 0.6}})
+        self.assertFalse(vozpro.estado()["indica"])
+
+    def test_exclamations_go_without_leaving_odd_punctuation(self):
+        for dicha, queda in (("¡¿Qué?!", "¿Qué?"), ("¡Hola!, dime.", "Hola, dime."), ("¡Genial!!!", "Genial."),
+                             ("Son las cinco… ¿sigo?", "Son las cinco… ¿sigo?"), ("Sin nada raro.", "Sin nada raro.")):
+            self.assertEqual(vozpro._calmada(dicha), queda, dicha)
+
+    def test_if_elevenlabs_refuses_the_setting_she_speaks_as_she_is_and_it_is_not_asked_again(self):
+        vozpro.entona("tranquila")
+        veces = []
+
+        def pide(metodo, ruta, clave, cuerpo=None, plazo=0):
+            veces.append(cuerpo)
+            if "voice_settings" in cuerpo:
+                raise Fallo("ElevenLabs ha rechazado la peticion (422). voice_settings", "VOZ_RECHAZA", 502)
+            return MP3
+
+        with mock.patch.object(vozpro, "_pide", pide):
+            self.assertEqual(vozpro.di("¡Hola!"), MP3)
+            self.assertEqual(vozpro.di("Otra frase."), MP3)
+        # La primera, dos veces (con el tono y sin el); la segunda ya va directa tal cual.
+        self.assertEqual([c["text"] for c in veces], ["[calm] Hola.", "¡Hola!", "Otra frase."])
+        self.assertIn("422", vozpro.estado()["tono_fuera"])
+        self.assertEqual(vozpro.estado()["porque"], "", "no cuenta como fallo de la voz")
+        vozpro.entona("suave")                       # al elegir otro tono se vuelve a intentar
+        self.assertEqual(vozpro.estado()["tono_fuera"], "")
+
+    def test_any_other_failure_is_a_failure_as_always(self):
+        vozpro.entona("tranquila")
+        self.eleven.falla = (401, {"detail": {"status": "invalid_api_key", "message": "Invalid API key"}})
+        self.assertIsNone(vozpro.di("hola"))
+        self.assertEqual(len(self.eleven.dichas()), 1, "no reintenta sin tono lo que no es un rechazo del ajuste")
+
+    def test_an_unknown_tone_is_refused_and_one_left_on_disk_counts_as_none(self):
+        with self.assertRaises(Fallo) as mal:
+            vozpro.entona("cansada")
+        self.assertEqual(mal.exception.code, "VOZ_TONO")
+        lugar.ajusta(voz_pro={**lugar.ajustes()["voz_pro"], "tono": "cansada"})
+        self.assertEqual((vozpro.tono(), vozpro.firmeza()), ("", None))
+
+    def test_saving_the_key_again_keeps_the_tone(self):
+        vozpro.entona("suave")
+        vozpro.guarda_clave(BUENA)
+        self.assertEqual(vozpro.tono(), "suave")
 
 
 class ConsumoTests(Caso):
@@ -409,6 +490,9 @@ class EnElServidorTests(CasoServidor):
         self.abre()
         self.pide("/api/voz_clave", {"clave": BUENA})
         self.assertEqual(json.loads(self.pide("/api/voz_elige", {"voz": "v-hombre"})[2])["voz_pro"]["nombre"], "Mateo")
+        self.assertEqual(json.loads(self.pide("/api/voz_tono", {"tono": "tranquila"})[2])["voz_pro"]["tono"], "tranquila")
+        codigo, _, crudo = self.pide("/api/voz_tono", {"tono": "dormida"})
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (400, "VOZ_TONO"))
         self.assertEqual(len(json.loads(self.pide("/api/voz_voces")[2])["voces"]), 4)
         self.assertFalse(json.loads(self.pide("/api/voz_quita")[2])["voz_pro"]["activa"])
 

@@ -726,6 +726,38 @@ function vozPro(caja){
     }catch(e){fallo(e)}
     finally{prueba.disabled=false;if(!viva&&!ocupada)pon('reposo')}
   };
+  // Cómo habla: tal cual, tranquila o suave. Se oye al momento con «probar».
+  const tonos=document.createElement('div');
+  tonos.className='tonos';
+  tonos.setAttribute('role','group');tonos.setAttribute('aria-label','Cómo habla');
+  const calma=document.createElement('p');
+  calma.className='tononota';
+  const botonesTono=[];
+  const pintaTono=()=>{
+    const p=estado.voz_pro||{};
+    for(const [valor,b] of botonesTono){
+      const puesto=valor===(p.tono||'');
+      b.className=puesto?'tonoactivo':'';
+      b.setAttribute('aria-pressed',String(puesto));
+    }
+    calma.textContent=!p.tono?''
+      :p.tono_fuera?'ElevenLabs no ha admitido ese ajuste: de momento habla tal cual.'
+      :(p.indica===false?'El modelo de voz de tu cuenta no entiende la indicación de calma: solo la sujeto y le quito las exclamaciones. ':'')
+        +(velocidad()>1?'Para que suene calmada, baja también el ritmo a 1 o menos.':'');
+    calma.hidden=!calma.textContent;
+  };
+  for(const [valor,dicho] of [['','habla tal cual'],['tranquila','tranquila'],['suave','suave']]){
+    const b=document.createElement('button');
+    b.type='button';b.textContent=dicho;
+    b.onclick=async()=>{
+      try{estado=await dame('voz_tono',{tono:valor});avisado='';aviso();pintaEstado()}
+      catch(e){fallo(e)}
+      pintaTono();
+    };
+    botonesTono.push([valor,b]);
+    tonos.append(b);
+  }
+  pintaTono();
   // Una voz recién diseñada o añadida en ElevenLabs: se vuelve a pedir la lista sin cerrar LIV.
   const nuevas=document.createElement('button');
   nuevas.type='button';nuevas.textContent='buscar voces nuevas';
@@ -747,7 +779,7 @@ function vozPro(caja){
   consumoVoz().then(c=>{
     cuenta.textContent=c?'Llevas gastados '+consumoDicho(c)+'.':'No puedo ver lo que llevas gastado: '+consumoFallo;
   });
-  caja.append(lista,prueba,nuevas,quita,cuenta);
+  caja.append(lista,tonos,calma,prueba,nuevas,quita,cuenta);
 }
 
 // ───── La voz de LIV ─────────────────────

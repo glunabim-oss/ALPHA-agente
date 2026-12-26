@@ -241,6 +241,20 @@ class PrepararTests(Caso):
             with self.assertRaises(Fallo, msg=mala):
                 fluida.pase(self.agente, "websocket")
 
+    def test_a_calm_tone_holds_the_agent_voice_and_tells_the_one_who_writes(self):
+        fluida.pase(self.agente)
+        ficha = self.eleven.agentes["agent_1"]["conversation_config"]
+        self.assertNotIn("stability", ficha["tts"])
+        self.assertNotIn("CÓMO SUENAS", ficha["agent"]["prompt"]["prompt"])
+        vozpro.entona("tranquila")
+        fluida.pase(self.agente)                     # cambia la ficha: se pone al dia sola
+        ficha = self.eleven.agentes["agent_1"]["conversation_config"]
+        self.assertEqual(ficha["tts"]["stability"], 0.6)
+        self.assertIn("CÓMO SUENAS", ficha["agent"]["prompt"]["prompt"])
+        self.assertIn("sin signos de exclamación", ficha["agent"]["prompt"]["prompt"])
+        # En la conversacion fluida no va la indicacion entre corchetes: ahi solo tine unas palabras.
+        self.assertNotIn("[calm]", ficha["agent"]["prompt"]["prompt"])
+
     def test_the_pace_follows_the_slider_within_what_an_agent_voice_allows(self):
         lugar.ajusta(velocidad=1.6)
         fluida.pase(self.agente)

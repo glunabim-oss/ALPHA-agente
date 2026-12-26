@@ -71,6 +71,13 @@ genera las tres propuestas y guarda la que te guste. Gasta créditos según
 las letras del texto de prueba y ocupa un hueco de voz de tu plan. Luego, en
 LIV, botón "voz", "buscar voces nuevas": sale la primera de la lista, como
 "diseñada por ti". Vale también para la conversación fluida.
+CÓMO HABLA. Con la voz profesional puesta, en el botón "voz" eliges si habla
+tal cual, tranquila o suave. LIV le indica a la voz cómo decir cada frase,
+la sujeta un poco más a como es y le quita las exclamaciones, que son lo que
+más la acelera. Se oye al momento con "probar". Si además la notas deprisa,
+baja el ritmo a 1 o menos en el mismo botón. Cada frase gasta unas pocas
+letras más. En la conversación fluida la indicación no va: ahí la voz se
+sujeta y a LIV se le pide que hable sin exclamaciones.
 
 LA CONVERSACIÓN FLUIDA (OPCIONAL, DE PAGO). Es el tercer modo del botón "voz":
 "fluida · se puede interrumpir". En los otros dos, LIV escucha, piensa y

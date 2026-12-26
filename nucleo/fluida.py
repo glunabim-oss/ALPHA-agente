@@ -117,6 +117,14 @@ en silencio hasta que hable. Lo mismo si te pide que esperes. Cuando se despida 
 terminado —«eso es todo», «nada más, gracias», «hasta luego»—, despídete con dos o tres \
 palabras y cuelga con `end_call`. No cuelgues por tu cuenta mientras hay algo a medias: al \
 volver a llamarte retomáis donde lo dejasteis."""
+# Con un tono calmado elegido en «voz profesional», tambien se le dice al que escribe: en la
+# conversacion fluida el texto va directo a la voz, y las exclamaciones la aceleran.
+CALMA = """
+
+CÓMO SUENAS
+Hablas tranquila y con naturalidad, como a alguien de confianza: sin signos de exclamación ni \
+entusiasmo de locutora."""
+
 DEL_SISTEMA = {
     "skip_turn": "Quedarte callada, sin decir nada, hasta que la persona hable. Úsala cuando te toca el "
                  "turno y la persona no ha dicho nada, o cuando te pide que esperes.",
@@ -332,6 +340,7 @@ def instrucciones(calla: bool = False) -> str:
     `calla`: tiene las herramientas del sistema para callar y colgar, y se le dice cuando usarlas.
     """
     return (cerebro.ERES + personalidad.texto() + REGLAS + (CALLA if calla else "")
+            + (CALMA if vozpro.tono() else "")
             + (CON_CLAUDE if _con_claude() else SIN_CLAUDE)
             + habilidades.para_el_modelo() + cerebro.SABES + memoria.para_el_modelo())
 
@@ -441,6 +450,9 @@ def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool, calla: bool = Fal
             for nombre, para in DEL_SISTEMA.items()}
     if entera:
         habla["speed"] = round(min(RITMO_MAX, max(RITMO_MIN, lugar.velocidad())), 2)
+        firme = vozpro.firmeza()
+        if firme is not None:
+            habla["stability"] = firme             # mas sujeta a como es la voz: menos efusiva
         charla["max_duration_seconds"] = DURA
         # Callada dos minutos, cuelga sola: el servicio cobra por minuto de conversacion abierta.
         ficha["turn"] = {"turn_timeout": 30, "silence_end_call_timeout": CALLADA}

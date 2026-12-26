@@ -14,6 +14,7 @@ La peticion sigue la referencia oficial (elevenlabs.io/docs/api-reference):
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -30,8 +31,14 @@ FORMATO = "mp3_44100_128"        # el que admiten todos los planes
 PLAZO = 20                       # segundos por frase: mas que eso ya no es conversar
 INTENTOS = 2                     # fallos seguidos antes de dejar de insistir en la sesion
 MUESTRA = "Hola. Así sueno con esta voz. ¿Te gusta?"
+# Como de calmada habla. Cada tono es una indicacion que el modelo de voz interpreta y cuanto se
+# sujeta a la voz tal cual es (stability: mas alto, menos efusiva). Sin cansancio ni pausas
+# largas: eso la deja con sueno.
+TONOS = {"": ("", None), "tranquila": ("[calm]", 0.6), "suave": ("[softly]", 0.65)}
+# Los modelos que interpretan la indicacion. Los demas la leerian en alto: a esos no se les manda.
+CON_INDICACIONES = ("eleven_v4_turbo", "eleven_v3_conversational", "eleven_v4", "eleven_v3")
 
-ESTADO = {"porque": "", "fallos": 0}
+ESTADO = {"porque": "", "fallos": 0, "sin_tono": ""}
 FRESCO = 45                      # segundos que vale la cuenta ya pedida: no se pregunta a cada frase
 CUENTA = {"cuando": 0.0, "dato": None, "vetada": False}
 
@@ -223,8 +230,11 @@ def guarda_clave(valor: str) -> dict:
                     "CLAVE_DISCO", 500) from exc
     antes = _ajustes()
     elegida = next((v for v in lista if v["id"] == antes.get("voz")), lista[0])
-    lugar.ajusta(voz_pro={"voz": elegida["id"], "nombre": elegida["nombre"], "modelo": _modelo(valor)})
-    ESTADO.update(porque="", fallos=0)
+    nueva = {"voz": elegida["id"], "nombre": elegida["nombre"], "modelo": _modelo(valor)}
+    if tono():
+        nueva["tono"] = tono()                     # como habla no depende de la clave
+    lugar.ajusta(voz_pro=nueva)
+    ESTADO.update(porque="", fallos=0, sin_tono="")
     CUENTA.update(cuando=0.0, dato=None, vetada=False)   # otra clave puede ser otra cuenta
     return {"voces": lista}
 
@@ -248,8 +258,36 @@ def elige(voz_id: str) -> dict:
     if elegida is None:
         raise Fallo("Esa voz no esta en tu cuenta de ElevenLabs.", "VOZ_FALTA", 404)
     lugar.ajusta(voz_pro={**_ajustes(), "voz": elegida["id"], "nombre": elegida["nombre"]})
-    ESTADO.update(porque="", fallos=0)
+    ESTADO.update(porque="", fallos=0, sin_tono="")
     return {"voces": lista}
+
+
+# ───── Como habla ─────────────────────────────────────────────────────
+
+def tono() -> str:
+    """Como de calmada quiere la persona que hable: «» (tal cual), «tranquila» o «suave»."""
+    dicho = str(_ajustes().get("tono") or "")
+    return dicho if dicho in TONOS else ""
+
+
+def firmeza():
+    """Cuanto se sujeta la voz a como es (stability), o None si habla tal cual."""
+    return TONOS[tono()][1]
+
+
+def entona(cual) -> None:
+    cual = str(cual or "")
+    if cual not in TONOS:
+        raise Fallo("No conozco ese tono de voz.", "VOZ_TONO", 400)
+    lugar.ajusta(voz_pro={**_ajustes(), "tono": cual})
+    ESTADO.update(porque="", fallos=0, sin_tono="")
+
+
+def _calmada(texto: str) -> str:
+    """Sin exclamaciones: son lo que mas empuja a una voz a sonar efusiva."""
+    texto = re.sub(r"\?!+|!+\?", "?", texto.replace("¡", ""))
+    texto = re.sub(r"!+\.?", ".", texto)
+    return re.sub(r"\.(\s*[,;:])", r"\1", texto).strip()
 
 
 # ───── Decir una frase ────────────────────────────────────────────────────
@@ -310,11 +348,18 @@ def consumo(fresco: bool = False) -> dict:
     return cuenta
 
 
-def _frase(texto: str, voz_id: str, modelo: str, clave: str) -> bytes:
+def _frase(texto: str, voz_id: str, modelo: str, clave: str, cual: str = "") -> bytes:
+    indicacion, firme = TONOS.get(cual, TONOS[""])
+    if cual:
+        texto = _calmada(texto)
+        if indicacion and modelo in CON_INDICACIONES:
+            texto = indicacion + " " + texto       # no se ve ni se oye: le dice como decirlo
     cuerpo = {"text": texto}
     if modelo:
         cuerpo["model_id"] = modelo
         cuerpo["language_code"] = "es"             # numeros y fechas, leidos en espanol
+    if firme is not None:
+        cuerpo["voice_settings"] = {"stability": firme}
     ruta = ("/v1/text-to-speech/" + urllib.parse.quote(voz_id, safe="")
             + "?" + urllib.parse.urlencode({"output_format": FORMATO}))
     audio = _pide("POST", ruta, clave, cuerpo)
@@ -323,10 +368,23 @@ def _frase(texto: str, voz_id: str, modelo: str, clave: str) -> bytes:
     return audio
 
 
+def _entonada(texto: str, voz_id: str, modelo: str, clave: str) -> bytes:
+    """La frase con el tono elegido. Si ElevenLabs no admite el ajuste, la dice tal cual."""
+    cual = tono()
+    if cual and not ESTADO["sin_tono"]:
+        try:
+            return _frase(texto, voz_id, modelo, clave, cual)
+        except Fallo as exc:
+            if exc.code != "VOZ_RECHAZA":
+                raise
+            ESTADO["sin_tono"] = str(exc)          # en esta sesion no se vuelve a pedir asi
+    return _frase(texto, voz_id, modelo, clave)
+
+
 def prueba(voz_id: str = "") -> bytes:
     """Una frase de muestra con esa voz, para oirla antes de elegirla. Cuesta unas 40 letras."""
     ahora = _ajustes()
-    return _frase(MUESTRA, str(voz_id or ahora.get("voz") or ""), str(ahora.get("modelo") or ""), _clave())
+    return _entonada(MUESTRA, str(voz_id or ahora.get("voz") or ""), str(ahora.get("modelo") or ""), _clave())
 
 
 def di(texto: str):
@@ -341,7 +399,7 @@ def di(texto: str):
         return None
     ahora = _ajustes()
     try:
-        audio = _frase(texto, str(ahora["voz"]), str(ahora.get("modelo") or ""), _clave())
+        audio = _entonada(texto, str(ahora["voz"]), str(ahora.get("modelo") or ""), _clave())
     except Fallo as exc:
         ESTADO.update(porque=str(exc), fallos=ESTADO["fallos"] + 1)
         return None
@@ -353,4 +411,7 @@ def estado() -> dict:
     ahora = _ajustes()
     return {"clave": hay_clave(), "activa": activa(), "voz": str(ahora.get("voz") or ""),
             "nombre": str(ahora.get("nombre") or ""), "modelo": str(ahora.get("modelo") or ""),
-            "porque": ESTADO["porque"]}
+            "porque": ESTADO["porque"],
+            # Como habla: el tono elegido, si el modelo interpreta la indicacion, y si lo han rechazado.
+            "tono": tono(), "indica": str(ahora.get("modelo") or "") in CON_INDICACIONES,
+            "tono_fuera": ESTADO["sin_tono"]}
