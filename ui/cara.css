@@ -238,7 +238,6 @@ body.activa .onda{opacity:1}
 .saludo .hola{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.15;color:var(--texto)}
 body.hablando .saludo,body[data-escena="ella"] .saludo{display:none}
 body:not(.hablando) main{display:none}
-/* Con un formulario abierto (la clave, el correo, la voz) sobran las frases a un clic: hace falta el sitio. */
 main{
   min-height:0;overflow-y:auto;width:min(900px,100%);padding:10px 8px 14px;
   display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center;
@@ -278,12 +277,22 @@ body:not([data-escena="charla"]) main>.pides:nth-last-child(1 of .pides){display
 body:not([data-escena="charla"]) main>.dice:nth-last-child(-n+2 of .dice):not(:has(~ .pides)){display:block}
 body:not([data-escena="charla"]) main>.hace.falla:not(:has(~ .pides)){display:block}
 
-/* las frases a un clic, en la cabeza de cada panel */
+/* Las frases a un clic, en la cabeza de cada panel: rotulos, como las pestanas. La palabra sola, sin
+   caja; entre una y otra, una raya fina de pie; y al pasar el raton, su raya en cian por debajo. */
 .frases button{
-  min-height:38px;font-size:13.5px;font-weight:400;color:var(--suave);border:1px solid var(--borde-vivo);padding:0 15px;
-  border-radius:999px;background:var(--tarjeta);cursor:pointer;transition:border-color .2s,color .2s,background .2s;
+  position:relative;min-height:38px;padding:0 14px;border:0;background:none;cursor:pointer;
+  font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;white-space:nowrap;
+  color:var(--rotulo);transition:color .2s;
 }
-.frases button:hover{border-color:var(--acento-claro);color:var(--enlace)}
+.frases button + button::before{
+  content:"";position:absolute;left:0;top:50%;width:1px;height:12px;margin-top:-6px;background:var(--borde-vivo);
+}
+.frases button::after{
+  content:"";position:absolute;left:14px;right:calc(14px + .16em);bottom:8px;height:1px;
+  background:var(--acento-claro);transform:scaleX(0);transform-origin:left;transition:transform .25s;
+}
+.frases button:hover{color:var(--texto)}
+.frases button:hover::after{transform:scaleX(1)}
 
 /* ----- el mando: escribir, hablar, callarla ----- */
 .mando{width:min(680px,100%);display:flex;flex-direction:column;align-items:center;gap:10px;padding-bottom:4px}
@@ -458,7 +467,7 @@ body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc{display:flex
 .cabeza{display:flex;align-items:center;gap:14px;min-width:0}
 .cabeza h2{font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.2;color:var(--texto);white-space:nowrap}
 .cabeza .nota{font-size:13.5px;color:var(--apagado);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.frases{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.frases{display:flex;flex-wrap:wrap;align-items:center;min-width:0}
 .vuelve{
   margin-left:auto;flex:none;min-height:40px;padding:0 16px;border:0;border-radius:12px;background:transparent;cursor:pointer;
   font-size:14px;font-weight:600;color:var(--enlace);transition:background .2s;

@@ -209,6 +209,11 @@ class PaginaTests(unittest.TestCase):
         self.assertIn("top:0", marca)
         self.assertIn("transform:scaleX(0)", marca)
         self.assertIn('.temas button[aria-pressed="true"]::after{transform:scaleX(1)}', hoja)
+        # Las frases a un clic de la cabeza de cada panel van igual: rótulos, no pastillas.
+        frase = re.search(r"\.frases button\{([^}]*)\}", hoja).group(1)
+        for trozo in ("border:0", "background:none", "text-transform:uppercase"):
+            self.assertIn(trozo, frase)
+        self.assertNotIn("border-radius", frase)
         # Y siguen siendo botones de verdad, uno por panel, con el suyo marcado al abrir.
         pagina = (UI / "index.html").read_text(encoding="utf-8")
         nav = pagina[pagina.index('<nav class="temas"'):pagina.index("</nav>")]
