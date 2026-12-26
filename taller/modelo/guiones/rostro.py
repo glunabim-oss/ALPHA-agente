@@ -364,7 +364,24 @@ def coloca_orejas(cuerpo, alcance=0.022):
     cuerpo.data.update(); print('orejas: a su sitio; se corren %.1f mm hacia atras y %.1f hacia arriba' % (1000 * dy[g].mean(), 1000 * dz[g].mean()))
 
 
-def repasa_lados(tex, C, partes, co, nor, tv, tuv, luz, claridad, de_frente_ya=None, desde=1.36):
+def tono_de_la_cara(tex):
+    """El tono (a y b de LAB) de la piel de la cara en su textura: el de las mejillas y la barbilla."""
+    import cv2
+    lab = cv2.cvtColor(tex.astype(np.float32), cv2.COLOR_RGB2LAB); N = tex.shape[0]
+    zona = lab[int(0.33 * N):int(0.64 * N), int(0.60 * N):int(0.85 * N)].reshape(-1, 3); zona = zona[(zona[:, 0] > 55) & (zona[:, 0] < 92) & (np.abs(zona[:, 1]) < 9)]
+    return np.median(zona[:, 1:], 0)
+
+
+def cuello_al_tono(tex, pos, hecho, tono):
+    """El cuello, en la hoja, esta en sombra y pintado con otros grises: con el tono de la cara y la claridad que tenga."""
+    import cv2
+    lab = cv2.cvtColor(np.clip(tex, 0, 1).astype(np.float32), cv2.COLOR_RGB2LAB)
+    k = (1 - piel.blando(1.450, 1.468, pos[..., 2])) * piel.blando(-0.078, -0.062, pos[..., 1]) + (1 - piel.blando(1.405, 1.425, pos[..., 2])); k = np.clip(k, 0, 1) * hecho * piel.blando(1.30, 1.34, pos[..., 2]) * 0.85
+    lab[..., 1:] = lab[..., 1:] * (1 - k[..., None]) + tono * k[..., None]
+    return np.clip(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB), 0, 1)
+
+
+def repasa_lados(tex, C, partes, co, nor, tv, tuv, luz, claridad, de_frente_ya=None, desde=1.36, tono=None):
     """La piel que la vista de frente no ensena bien (las orejas, los lados de la cara y del cuello, la nuca), de la hoja
        de cabeza vista de lado y de espaldas; a la izquierda, la derecha en espejo. co, tv: la piel puesta como en la hoja;
        partes: todo lo que puede taparla. de_frente_ya: cuanto pinto ya la vista de frente en cada punto (None: nada, y
@@ -395,6 +412,7 @@ def repasa_lados(tex, C, partes, co, nor, tv, tuv, luz, claridad, de_frente_ya=N
         razon = np.median(tex[ambas], 0) / np.maximum(np.median(X[ambas], 0), 0.02); print('piel de los lados: al tono de la de frente, por', np.round(razon, 2)); X = X * np.clip(razon, 0.75, 1.35)
     Y = cv2.GaussianBlur(Y, (0, 0), N / 700) * (Y > 0); sale = tex * (1 - Y[..., None]) + np.clip(X, 0, 1) * Y[..., None]
     print('piel: la hoja de cabeza, de lado y de espaldas, pinta %.0f cm2 de textura mas' % (1e4 * _area(co, tv, tuv, Y)))
+    if tono is not None: sale = cuello_al_tono(sale, pos, hecho, tono)
     return ensancha(np.where(hecho[..., None], sale, tex).astype(np.float32), hecho, 12)[0]
 
 

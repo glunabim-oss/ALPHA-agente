@@ -76,6 +76,28 @@ def extiende(co, nor, tv, tuv, N, extra=None):
     normal = normal / np.maximum(np.linalg.norm(normal, axis=2, keepdims=True), 1e-6)
     return pos, normal, hecho, (mapa[..., 6:] if extra is not None else None)
 
+def aprovecha(obj, margen=0.008):
+    """El despliegue de MakeHuman es el del cuerpo entero: cada prenda, cortada de el, llena un cuarto de su textura. Aqui
+       la isla mas grande se estira hasta llenarla, y las demas (si las hay) van en una franja, por debajo."""
+    import scipy.sparse as sp
+    from scipy.sparse import csgraph
+    me = obj.data; capa = me.uv_layers.active.data; uv = np.array([d.uv[:] for d in capa], np.float64); vert = np.array([l.vertex_index for l in me.loops])
+    _, punto = np.unique(np.column_stack([vert, np.round(uv * 1e5)]).astype(np.int64), axis=0, return_inverse=True); punto = punto.ravel()
+    i, j = [], []
+    for p in me.polygons:
+        q = punto[list(p.loop_indices)]; i += list(q); j += list(np.roll(q, 1))
+    n = punto.max() + 1; _, isla = csgraph.connected_components(sp.coo_matrix((np.ones(len(i)), (i, j)), shape=(n, n)), directed=False); isla = isla[punto]
+    cuantos = np.bincount(isla); gorda = cuantos.argmax(); chicas = [k for k in np.argsort(-cuantos) if k != gorda and cuantos[k]]
+    q = isla == gorda; lo, hi = uv[q].min(0), uv[q].max(0); suelo = 0.07 if chicas else margen
+    caja = lambda k: (uv[isla == k].min(0), uv[isla == k].max(0)); nuevo = uv.copy()
+    nuevo[q] = (uv[q] - lo) / (hi - lo) * [1 - 2 * margen, 1 - margen - suelo] + [margen, suelo]
+    for k, c in enumerate(chicas):
+        a, b = caja(c); ancho = 1 / max(8, len(chicas)); nuevo[isla == c] = (uv[isla == c] - a) / np.maximum(b - a, 1e-6) * [ancho - 2 * margen, suelo - 3 * margen] + [k * ancho + margen, margen]
+    for d, x in zip(capa, nuevo): d.uv = x
+    me.update()
+    print('%s: su despliegue llenaba el %.0f%% de la textura en una caja de %.2f x %.2f; %d islas sueltas' % (obj.name, 100 * np.prod(hi - lo), *(hi - lo), len(chicas)))
+
+
 def luz(de_frente, a):
     """La luz del retrato: clara lo que mira a la camara, oscura lo que se vuelve."""
     s0, k = a

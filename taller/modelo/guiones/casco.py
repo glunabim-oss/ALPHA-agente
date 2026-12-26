@@ -108,12 +108,16 @@ def ovalo(V):
     return dict(z=zs, xi=sigue(xi, 3), xd=sigue(xd, 3), yb=yb_, yf=yf_, tope=tope)
 
 
-def radio_del_ovalo(O, c0, d):
-    """A que distancia de c0 sale del ovalo cada direccion."""
+def radio_del_ovalo(O, c0, d, y_ancha=None, z_ancha=0.0):
+    """A que distancia de c0 sale del ovalo cada direccion. Por su izquierda, a la altura de la oreja y por debajo, el pelo
+       que se ve de frente es el de detras de ella: alli lo mas ancho del ovalo no cae en su mitad sino en y_ancha."""
     rs = np.arange(0.02, 0.26, 0.0008); r = np.full(len(d), 0.02)
     for q in rs:
         p = c0 + d * q; de = lambda n: np.interp(p[:, 2], O['z'], O[n])
         yf, yb = de('yf'), de('yb'); cy = (yf + yb) / 2; b = np.maximum((yb - yf) / 2, 1e-4)
+        if y_ancha is not None:
+            k = np.clip((z_ancha - p[:, 2]) / 0.03, 0, 1) * (p[:, 0] > 0) * (p[:, 1] > cy); k = k * k * (3 - 2 * k)
+            cy2 = np.maximum(cy, np.minimum(y_ancha, yb - 0.03)); b = np.where(p[:, 1] > cy, b + k * (yb - cy2 - b), b); cy = cy + k * (cy2 - cy)
         a = np.where(p[:, 0] < 0, np.maximum(-de('xi'), 1e-4), np.maximum(de('xd'), 1e-4))
         dentro = ((np.abs(p[:, 0]) / a) ** OVALO + (np.abs(p[:, 1] - cy) / b) ** OVALO < 1) & (p[:, 2] < O['tope'])
         r[dentro] = q
@@ -126,8 +130,9 @@ def casco(C, V, partes, orejas, caras=24000):
     from mathutils.bvhtree import BVHTree
     V.z_ojos = melena.medidas()['z_ojos']; O = ovalo(V)
     k = np.argmin(np.abs(O['z'] - V.z_ojos - 0.02)); c0 = np.array([0.0, (O['yf'][k] + O['yb'][k]) / 2, V.z_ojos + 0.02])
-    d, t = esfera(); A = vecindad(len(d), t)
-    fuera = lisa(radio_del_ovalo(O, c0, d), A, 26) + HOLGURA
+    d, t = esfera(); A = vecindad(len(d), t); de_oreja = np.asarray(partes['cuerpo'][0], float)[orejas]
+    print('pelo: la mitad del ovalo, en y=%.3f; la oreja, de y=%.3f a %.3f y de z=%.3f a %.3f; la nuca, en y=%.3f' % (c0[1], de_oreja[:, 1].min(), de_oreja[:, 1].max(), de_oreja[:, 2].min(), de_oreja[:, 2].max(), O['yb'][k]))
+    fuera = lisa(radio_del_ovalo(O, c0, d, de_oreja[:, 1].max() + 0.004, de_oreja[:, 2].max() - 0.005), A, 26) + HOLGURA
     # la piel (sin las orejas) y la chaqueta, desde fuera hacia el centro
     co, tv = partes['cuerpo']; co = np.asarray(co, float); tv = np.asarray(tv); tv = tv[~orejas[tv].any(1)]
     arboles = [BVHTree.FromPolygons([Vector(p) for p in q], [tuple(int(x) for x in f) for f in g]) for q, g in ((co, tv), partes['chaqueta'])]

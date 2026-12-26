@@ -128,11 +128,13 @@ def por_la_malla(co, tv, tuv, N, color, fia, vueltas=500):
     relleno = piel.extiende(co.astype(np.float32), sastre.normales(co, tv).astype(np.float32), tv, tuv, N, extra=col.astype(np.float32))[3]
     return relleno, float(sabe.mean())
 
-def pinta(hoja, co, tv, tuv, N, sin_piel=True, usa_lado=True, potencia=3.0, por_dentro=False):
+def pinta(hoja, co, tv, tuv, N, sin_piel=True, usa_lado=True, potencia=3.0, por_dentro=None):
     """La textura (N,N,3) de una prenda. co, tv: la malla puesta como en la hoja; tuv: su sitio en la textura, por triangulo.
        sin_piel: no coger color donde la hoja ensena piel (la mano sobre el muslo, el cuello sobre el cuello de la chaqueta).
-       por_dentro: la cara de dentro (de las piernas, de las botas), que ninguna vista ensena, se pinta como la de fuera."""
-    pos, normal, hecho, _ = piel.extiende(co.astype(np.float32), sastre.normales(co, tv).astype(np.float32), tv, tuv, N)
+       por_dentro: de cada vertice, cuanto es de una pierna, una bota o una manga: su cara de dentro, que ninguna vista ensena,
+       se pinta como la de fuera."""
+    extra = np.zeros((len(co), 1), np.float32) if por_dentro is None else np.asarray(por_dentro, np.float32).reshape(-1, 1)
+    pos, normal, hecho, dentro = piel.extiende(co.astype(np.float32), sastre.normales(co, tv).astype(np.float32), tv, tuv, N, extra=np.repeat(extra, 3, 1)); dentro = np.clip(dentro[..., 0], 0, 1)
     suma = np.zeros((N, N, 3), np.float32); pesos = np.zeros((N, N), np.float32)
     for v in hoja.vistas:
         if v == 'lado' and not usa_lado: continue
@@ -142,10 +144,10 @@ def pinta(hoja, co, tv, tuv, N, sin_piel=True, usa_lado=True, potencia=3.0, por_
         if v == 'lado':
             w = w * 0.9
             fuera = normal[..., 0] * np.sign(pos[..., 0])                      # hacia fuera del cuerpo (1) o hacia dentro (-1)
-            if por_dentro: w = np.maximum(w, 0.5 * np.clip(-fuera, 0, 1) ** potencia * hecho * (pos[..., 2] < 0.86) * ((es_piel < 0.1) if sin_piel else 1))
+            w = np.maximum(w, dentro * np.clip(-fuera, 0, 1) ** 2 * hecho * ((es_piel < 0.1) if sin_piel else 1))
             if sin_piel:                                        # y lo que tapan la manga y la mano, como la tela de alrededor
                 w = piel.blando(0, 1, cv2.GaussianBlur(w.astype(np.float32), (0, 0), 2.0) / np.maximum(cv2.GaussianBlur((np.abs(normal[..., 0]) ** potencia * hecho).astype(np.float32), (0, 0), 2.0), 1e-3) / 0.5) * w
-                w2 = 0.5 * (np.clip(fuera, 0, 1) + (np.clip(-fuera, 0, 1) if por_dentro else 0)) ** potencia * hecho * (pos[..., 2] < 1.33); w2 = np.maximum(w2 - w, 0) * (w < 0.5 * w2 + 1e-6)
+                w2 = 0.5 * (np.clip(fuera, 0, 1) + np.clip(-fuera, 0, 1) * dentro) ** potencia * hecho * (pos[..., 2] < 1.33); w2 = np.maximum(w2 - w, 0) * (w < 0.5 * w2 + 1e-6)
                 suma += hoja.color_detras * w2[..., None]; pesos += w2
         suma += color * w[..., None]; pesos += w
     color = suma / np.maximum(pesos, 1e-6)[..., None]

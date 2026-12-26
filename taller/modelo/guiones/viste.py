@@ -116,12 +116,14 @@ if HASTA == 'ajuste':
     posa.reposo(esq); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(TALLER, 'liv-ajuste.blend')); raise SystemExit(0)
 
 # ---- 6) la pintura: la propia hoja, proyectada ----
+for x in (chaqueta, pantalon): piel.aprovecha(x)
 partes = {'cuerpo': P_cu.caras(), 'pelo': P_pe.caras(), 'chaqueta': P_ch.caras(), 'pantalon': P_pa.caras(), 'botas': P_bo.caras(), 'cuello': P_cl.caras()}
 hoja = proyecta.Hoja(R, partes, brazos=[P_ch.caras((bi + bd) > 0.5)])
 def uv_de(P):
     co, nor, tv, tl, tp, uv = piel.malla(P.obj)
     return uv[tl]
-for P, nombre, N, mas in ((P_ch, 'chaqueta', 2048, {}), (P_pa, 'pantalon', 2048, dict(por_dentro=True)), (P_bo, 'botas', 1024, dict(sin_piel=False, por_dentro=True))):
+for P, nombre, N, mas in ((P_ch, 'chaqueta', 2048, dict(por_dentro=piel.blando(0.55, 0.9, bi + bd))), (P_pa, 'pantalon', 2048, dict(por_dentro=1 - piel.blando(0.80, 0.86, P_pa.co[:, 2]))),
+                             (P_bo, 'botas', 1024, dict(sin_piel=False, por_dentro=np.ones(len(P_bo.co))))):
     tex, parte = proyecta.pinta(hoja, P.co, P.tv, uv_de(P), N, **mas)
     piel.guarda(tex, os.path.join(MODELO, 'liv-%s.jpg' % nombre), 90)
     if nombre == 'chaqueta': tex_ch = tex
@@ -143,10 +145,11 @@ json.dump({'z_suelo': 0.0, 'vistas': {v: dict(ancho=int(C.m[v].shape[1]), alto=i
 _, _, tv_c, tl_c, tp_c, uv_c = piel.malla(cuerpo); nor_c = sastre.normales(P_cu.co, tv_c); de_cara = np.array([p.material_index == 1 for p in cuerpo.data.polygons])[tp_c]
 tapan = [partes['cuerpo'], de_cabeza['chaqueta']]
 base_cara = np.asarray(Image.open(os.path.join(SALIDA, 'base-cara.png')).convert('RGB'), np.float32) / 255; ya = np.asarray(Image.open(os.path.join(SALIDA, 'liv-cara-peso.png')).convert('L'), np.float32) / 255
-tex_cara = rostro.repasa_lados(base_cara, C, tapan, P_cu.co, nor_c, tv_c[de_cara], uv_c[tl_c[de_cara]], aspecto['luz'], aspecto['claridad'], ya)
+tono_c = rostro.tono_de_la_cara(base_cara); print('piel: el tono de la cara (LAB), a=%.1f b=%.1f' % tuple(tono_c))
+tex_cara = rostro.repasa_lados(base_cara, C, tapan, P_cu.co, nor_c, tv_c[de_cara], uv_c[tl_c[de_cara]], aspecto['luz'], aspecto['claridad'], ya, tono=tono_c)
 piel.guarda(tex_cara, os.path.join(MODELO, 'liv-cara.jpg'), 90)
 alto_c = ~de_cara & (P_cu.co[tv_c][:, :, 2] > 1.36).all(1)
-piel.guarda(rostro.repasa_lados(np.asarray(tex_piel, np.float32), C, tapan, P_cu.co, nor_c, tv_c[alto_c], uv_c[tl_c[alto_c]], aspecto['luz'], aspecto['claridad']), piel_modelo, 90)
+piel.guarda(rostro.repasa_lados(np.asarray(tex_piel, np.float32), C, tapan, P_cu.co, nor_c, tv_c[alto_c], uv_c[tl_c[alto_c]], aspecto['luz'], aspecto['claridad'], tono=tono_c), piel_modelo, 90)
 tex_ch, tono = cuello.repasa(tex_ch, hoja, C, P_ch, uv_de(P_ch)); piel.guarda(tex_ch, os.path.join(MODELO, 'liv-chaqueta.jpg'), 90)
 piel.guarda(cuello.pinta(C, tono), os.path.join(MODELO, 'liv-cuello.jpg'), 92)
 # el pelo de verdad: tallado con las tres vistas de la hoja de cabeza, con sus tarjetas y una textura por vista (talla.py).

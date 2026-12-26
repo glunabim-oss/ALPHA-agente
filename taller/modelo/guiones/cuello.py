@@ -199,7 +199,8 @@ def repasa(tex, hoja, C, P, tuv, liso=0.02):
         ropa = cv2.morphologyEx(ropa, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)); ropa[proyecta.no_es_tela(C.img[v], C.m[v].astype(bool), 40)] = 0; d = cv2.distanceTransform(ropa, cv2.DIST_L2, 5)
         d[-6:] = 0; xy = (C.a_hoja(v, p) + alinea(hoja, C, v)(p)).astype(np.float32) + 0.5
         w = np.clip(cara, 0, 1) ** 2 * suave(8, 55, muestrea(d.astype(np.float32), xy)); dentro = (xy[:, 0] > 2) & (xy[:, 1] > 2) & (xy[:, 0] < d.shape[1] - 2) & (xy[:, 1] < d.shape[0] - 2)
-        w = w * dentro; suma += muestrea(C.img[v].astype(np.float32) / 255, xy) * w[:, None]; pesos += w
+        w = w * dentro * (1 - suave(0.018, 0.034, np.linalg.norm(p - _costura(p)[0], axis=1)))          # solo junto al cuello: las costuras del hombro, enteras, de la hoja de cuerpo
+        suma += muestrea(C.img[v].astype(np.float32) / 255, xy) * w[:, None]; pesos += w
     A = np.zeros((N, N), np.float32); A[ojo] = suave(0.01, 0.14, pesos); G = np.zeros((N, N, 3), np.float32); G[ojo] = suma / np.maximum(pesos, 1e-6)[:, None]
     # el tono: lo borroso, de la hoja de cuerpo entero; lo fino, de la de cabeza
     t = P.co[P.tv]; area = np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum() / 2
