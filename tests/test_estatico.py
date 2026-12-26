@@ -218,8 +218,8 @@ class PaginaTests(unittest.TestCase):
         pagina = (UI / "index.html").read_text(encoding="utf-8")
         nav = pagina[pagina.index('<nav class="temas"'):pagina.index("</nav>")]
         self.assertEqual(re.findall(r'data-escena="(\w+)" aria-pressed="(\w+)"', nav),
-                         [("ella", "true"), ("agenda", "false"), ("proyectos", "false"), ("correo", "false"),
-                          ("contactos", "false"), ("archivos", "false"), ("pc", "false"), ("charla", "false")])
+                         [("ella", "true"), ("agenda", "false"), ("proyectos", "false"), ("reuniones", "false"),
+                          ("correo", "false"), ("contactos", "false"), ("archivos", "false"), ("pc", "false"), ("charla", "false")])
 
     def test_every_served_file_exists(self):
         for ruta, (nombre, _) in servidor.ARCHIVOS.items():
@@ -267,7 +267,8 @@ class CatalogoTests(unittest.TestCase):
                           "agenda", "apuntar_cita", "cambiar_cita", "borrar_cita", "cita_a_calendario",
                           "enviar_cita", "tareas", "apuntar_tarea", "cambiar_tarea", "borrar_tarea",
                           "contactos", "apuntar_contacto", "cambiar_contacto", "borrar_contacto",
-                          "proyectos", "apuntar_proyecto", "cambiar_proyecto", "anotar_proyecto", "borrar_proyecto"])
+                          "proyectos", "apuntar_proyecto", "cambiar_proyecto", "anotar_proyecto", "borrar_proyecto",
+                          "reuniones", "grabar_reunion", "reunion_de_archivo", "usar_acta"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 
@@ -285,7 +286,9 @@ class CatalogoTests(unittest.TestCase):
                           "agenda",                                              # sus citas vuelven a viajar al mirarlas
                           "tareas",                                              # y lo que tiene pendiente, tambien
                           "contactos",                                           # la gente con la que trabaja, al mirarla
-                          "proyectos"})                                          # y sus proyectos, con lo que tienen dentro
+                          "proyectos",                                           # y sus proyectos, con lo que tienen dentro
+                          "reuniones",                                           # lo que se dijo en ellas, y su acta
+                          "reunion_de_archivo"})                                 # su texto va a Claude, para el acta
 
     def test_every_schema_is_valid_and_closed(self):
         for h in herramientas.CATALOGO:

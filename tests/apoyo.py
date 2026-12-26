@@ -4,6 +4,7 @@ La API falsa no sustituye al paquete de Claude: lo usa entero. Lo unico falso
 es la red. Asi lo que se comprueba es lo que el paquete de verdad enviaria.
 """
 import json
+import queue
 import shutil
 import struct
 import tempfile
@@ -11,7 +12,7 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
-from nucleo import contactos, correo, encargos, fluida, lugar, proyectos, rutinas, tiempo
+from nucleo import contactos, correo, encargos, fluida, lugar, proyectos, reuniones, rutinas, tiempo
 
 
 def _http():
@@ -39,6 +40,7 @@ def casa_de_prueba(caso):
                           ("TAREAS", raiz / "tareas.json"),
                           ("CONTACTOS", raiz / "contactos.json"),
                           ("PROYECTOS", raiz / "proyectos.json"),
+                          ("REUNIONES", raiz / "reuniones.json"), ("SALA", raiz / "reuniones"),
                           ("PERSONALIDAD", raiz / "personalidad.txt"), ("HABILIDADES", raiz / "habilidades"),
                           ("MCP", raiz / "mcp.json"),
                           ("CAPTURAS", raiz / "capturas"), ("VENTANA", raiz / "ventana"),
@@ -64,6 +66,14 @@ def casa_de_prueba(caso):
         parche = mock.patch.object(modulo, nombre, valor)
         parche.start()
         caso.addCleanup(parche.stop)
+    # Las reuniones: su cola, lo que se estaba grabando y lo que quedaba por contar son de otra prueba.
+    for nombre, valor in (("_GRABA", {}), ("_COLA", queue.Queue()), ("_HILO", [None]), ("_EN_ELLO", set()), ("_PARA", set()),
+                          ("_BORRADAS", {}), ("_VA", {}), ("_NUEVAS", []), ("_PEDIDO", [None]),
+                          ("_ULTIMA", {"n": None, "vez": 0})):
+        parche = mock.patch.object(reuniones, nombre, valor)
+        parche.start()
+        caso.addCleanup(parche.stop)
+    caso.addCleanup(reuniones.cierra)
     # El tiempo: lo que se tenga leido es de otra prueba, y ninguna sale a internet por descuido.
     for nombre, valor in (("ESTADO", tiempo._Estado()), ("_pide", mock.Mock(side_effect=AssertionError(
             "una prueba ha intentado salir a internet a por el tiempo")))):

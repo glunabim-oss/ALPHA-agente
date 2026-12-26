@@ -8,6 +8,8 @@
 <script defer src="/oido.js"></script>
 <script defer src="/cara.js"></script>
 <script defer src="/tablero.js"></script>
+<script defer src="/graba.js"></script>
+<script defer src="/reuniones.js"></script>
 <script defer src="/escenas.js"></script>
 <script defer src="/puente.js"></script>
 </head>
@@ -15,6 +17,11 @@
   <header>
     <div class="marca"><img src="/gela.svg" alt="GELA Engineering Lab" width="125" height="38"><b>LIV</b></div>
     <div class="lado">
+      <!-- Mientras se graba una reunion, se ve en cualquier panel, y se puede terminar desde aqui. -->
+      <div class="grabando" id="grabando" role="status" hidden>
+        <button type="button" id="grabandoVer" title="Ver la grabación">Grabando <b id="grabandoReloj"></b></button>
+        <button type="button" id="grabandoFin">Terminar</button>
+      </div>
       <div class="reloj"><b id="hora" aria-hidden="true"></b><span id="fecha" aria-hidden="true"></span><span class="clima" id="clima" hidden></span></div>
       <details class="ajustes" id="ajustes">
         <summary>Ajustes</summary>
@@ -248,6 +255,98 @@
       </div>
     </section>
 
+    <section class="tema" id="tReuniones" aria-label="Reuniones">
+      <div class="cabeza">
+        <h2>Reuniones</h2>
+        <span class="nota">Las grabo, las paso a texto y levanto el acta. Dime «graba la reunión» o «¿qué quedamos ayer?».</span>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
+      </div>
+      <div class="cuerpo c-reuniones">
+        <section class="panel junta-nueva" aria-label="Grabar una reunión">
+          <div id="jGraba">
+            <h3>Grabar</h3>
+            <div class="junta-datos">
+              <input type="text" id="jTitulo" maxlength="80" autocomplete="off" placeholder="De qué es (si no, uso tu agenda)" aria-label="De qué es la reunión">
+              <select id="jProyecto" aria-label="De qué proyecto es"></select>
+              <label class="junta-pc" title="El micrófono solo te oye a ti: así se oye también a los demás"><input type="checkbox" id="jPc"> Videollamada: graba también el PC</label>
+            </div>
+            <div class="hacer">
+              <button type="button" class="lleno" id="jEmpieza">Grabar reunión</button>
+              <button type="button" id="jTrae" title="Del móvil, o de una llamada guardada">Traer audio…</button>
+            </div>
+            <input type="file" id="jArchivo" accept="audio/*,video/*,.m4a,.opus,.amr,.wma,.mkv" hidden>
+          </div>
+          <div class="junta-viva" id="jViva" hidden>
+            <h3>Grabando</h3>
+            <p class="junta-reloj"><b id="jReloj">0:00</b><span id="jVivaTitulo"></span></p>
+            <div class="medidor" id="jNivel" aria-hidden="true"></div>
+            <p class="callado" id="jVivaDice"></p>
+            <div class="hacer">
+              <button type="button" class="lleno" id="jTermina">Terminar y levantar el acta</button>
+              <button type="button" id="jDescarta">Descartar</button>
+            </div>
+          </div>
+          <p class="callado cae" id="jGrabaDice" role="alert" hidden></p>
+          <div class="junta-motor">
+            <label id="jMotorFila">Pasar a texto con <select id="jMotor"></select></label>
+            <p class="callado" id="jMotorDice"></p>
+          </div>
+        </section>
+        <section class="panel obras juntas">
+          <h3>Tus reuniones <i id="jCuenta"></i></h3>
+          <div class="busca" id="jBusca" hidden>
+            <input type="search" id="jBuscaTexto" maxlength="80" autocomplete="off" placeholder="Buscar reunión…" aria-label="Buscar una reunión por título, proyecto o fecha">
+          </div>
+          <ul id="jLista"></ul>
+        </section>
+        <article class="panel obra junta" aria-label="Ficha de la reunión">
+          <p class="callado junta-nada" id="jNada">Aquí verás el acta: de qué se habló, qué se acordó y qué quedó pendiente, de quién y para cuándo.</p>
+          <div class="obra-vista" id="jVista" hidden>
+            <div class="obra-cabeza" id="jCabeza">
+              <div class="obra-quien">
+                <h4 id="jNombre"></h4>
+                <p id="jDe"></p>
+              </div>
+              <span class="obra-estado" id="jEstado"></span>
+            </div>
+            <form class="junta-forma" id="jForma" aria-label="Título y proyecto de la reunión" hidden>
+              <input type="text" id="jFTitulo" maxlength="80" autocomplete="off" aria-label="Título">
+              <select id="jFProyecto" aria-label="Proyecto"></select>
+              <div class="hacer">
+                <button type="submit" class="lleno">Guardar</button>
+                <button type="button" id="jFCancela">Cancelar</button>
+              </div>
+            </form>
+            <p class="callado cae" id="jDice" role="alert" hidden></p>
+            <div class="junta-avance" id="jVa" hidden>
+              <p class="callado" id="jVaDice" role="status"></p>
+              <div class="medidor" id="jVaBarra" aria-hidden="true"></div>
+              <button type="button" class="mas" id="jPara">Parar</button>
+            </div>
+            <div class="junta-modos" id="jModos" hidden>
+              <button type="button" id="jVerActa" aria-pressed="true">Acta</button>
+              <button type="button" id="jVerDicho" aria-pressed="false">Lo que se dijo</button>
+            </div>
+            <p class="junta-sin" id="jSin" hidden></p>
+            <div class="obra-cuerpo junta-acta" id="jActa" hidden>
+              <section class="obra-parte" id="jActaUno" aria-label="Resumen y temas"></section>
+              <section class="obra-parte" id="jActaOtro" aria-label="Acuerdos y pendientes"></section>
+            </div>
+            <div class="junta-dicho" id="jDicho" hidden>
+              <div class="busca">
+                <input type="search" id="jDichoBusca" maxlength="80" autocomplete="off" placeholder="Buscar en lo que se dijo…" aria-label="Buscar en lo que se dijo">
+                <span class="callado" id="jDichoCuenta"></span>
+              </div>
+              <ol id="jDichoLineas"></ol>
+            </div>
+            <div class="hacer" id="jHacer"></div>
+            <div class="obra-botones" id="jMas"></div>
+            <p class="callado" id="jPie"></p>
+          </div>
+        </article>
+      </div>
+    </section>
+
     <section class="tema" id="tCorreo" aria-label="Correo">
       <div class="cabeza">
         <h2>Correo</h2>
@@ -424,6 +523,7 @@
     <button type="button" data-escena="ella" aria-pressed="true">LIV</button>
     <button type="button" data-escena="agenda" aria-pressed="false">Agenda <b id="cAgenda" hidden></b></button>
     <button type="button" data-escena="proyectos" aria-pressed="false">Proyectos <b id="cProyectos" hidden></b></button>
+    <button type="button" data-escena="reuniones" aria-pressed="false">Reuniones <b id="cReuniones" hidden></b></button>
     <button type="button" data-escena="correo" aria-pressed="false">Correo <b id="cCorreo" hidden></b></button>
     <button type="button" data-escena="contactos" aria-pressed="false">Contactos</button>
     <button type="button" data-escena="archivos" aria-pressed="false">Archivos <b id="cArchivos" hidden></b></button>

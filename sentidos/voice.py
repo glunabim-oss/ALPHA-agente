@@ -1,6 +1,7 @@
 """Puente con el intérprete aislado de voz. El audio solo viaja por stdin."""
 import os
 from pathlib import Path
+import queue
 import re
 import json
 import subprocess
@@ -193,6 +194,123 @@ def _attempt(data: bytes, mode: str, device: str):
         raise Problem("Se agotó el tiempo. Prueba un audio más corto.", "VOICE_TIMEOUT", 504) from None
     except OSError:
         raise Problem("No se pudo iniciar Python para voz.", "VOICE_START", 503) from None
+
+
+# ── Un audio largo: una reunion ─────────────────────────────────────────
+# No va por el oido vivo: ese contesta frases y tiene tres minutos por cada una.
+# Aqui se arranca un proceso para el audio entero, que lo lee del archivo por
+# tramos y va diciendo cada frase en cuanto la tiene.
+LONG_STALL = 1800      # sin una linea nueva en media hora, se da por colgado
+LONG_BEST = ("large-v3", "medium", "small")     # en la grafica, el que mejor entiende
+LONG_LIGHT = ("small", "medium", "large-v3")    # en el procesador, el que acaba antes
+TIMED = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\]\s*(.*)$")
+# Lo que Whisper «oye» en el silencio: frases de los subtitulos con que aprendio.
+GHOSTS = re.compile(r"amara\.org|subt[ií]tulos? (realizados? |hechos? )?por|suscr[ií]bete|gracias por ver", re.I)
+
+
+def long_ear(device: str) -> str:
+    """El oido con que se transcribe una reunion: de los bajados, el mejor para donde va a correr."""
+    here = ears_here()
+    for size in (LONG_BEST if device == "cuda" else LONG_LIGHT):
+        if size in here:
+            return size
+    return "small"
+
+
+def _read_lines(stream, tag, box):
+    try:
+        for raw in iter(stream.readline, b""):
+            box.put((tag, raw))
+    except (OSError, ValueError):
+        pass
+    box.put((tag, None))
+
+
+def _long_attempt(path, device, size, on_line, stopped):
+    """Una pasada. Devuelve (codigo de salida, lineas dichas, lo escrito por la salida de errores)."""
+    command = [str(PYVOICE), "-I", str(WORKER), "--archivo", str(path)]
+    try:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE,
+                                   env={**os.environ, "LIV_WHISPER_DEVICE": device, "LIV_OIDO": size},
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError:
+        raise Problem("No se pudo iniciar Python para voz.", "VOICE_START", 503) from None
+    box, lines, errors, open_ends, last = queue.Queue(), [], [], 2, time.monotonic()
+    for stream, tag in ((process.stdout, "out"), (process.stderr, "err")):
+        threading.Thread(target=_read_lines, args=(stream, tag, box), daemon=True).start()
+    try:
+        while open_ends:
+            if stopped and stopped():
+                raise Problem("Se ha parado la transcripción.", "VOICE_STOPPED", 409)
+            try:
+                tag, raw = box.get(timeout=0.5)
+            except queue.Empty:
+                if time.monotonic() - last > LONG_STALL:
+                    raise Problem("El oído de este PC lleva media hora sin avanzar. Se ha parado.",
+                                  "VOICE_TIMEOUT", 504) from None
+                continue
+            last = time.monotonic()
+            if raw is None:
+                open_ends -= 1
+                continue
+            if tag == "err":
+                errors.append(raw)
+                found = re.match(rb"LIV_(AT|SECS) (\d+)", raw)
+                if found and on_line:
+                    on_line(found.group(1).decode("ascii").lower(), int(found.group(2)), "")
+                continue
+            text = raw.decode("utf-8", "replace").strip()
+            found = TIMED.match(text)
+            if not found or not found.group(4) or GHOSTS.search(found.group(4)):
+                continue
+            lines.append(text)
+            if on_line:
+                h, m, s = (int(found.group(n)) for n in (1, 2, 3))
+                on_line("line", h * 3600 + m * 60 + s, text)
+        return process.wait(), lines, b"".join(errors)
+    finally:
+        if process.poll() is None:
+            process.kill()
+        for stream in (process.stdout, process.stderr):
+            try:
+                stream.close()
+            except OSError:
+                pass
+
+
+def transcribe_long(path, on_line=None, stopped=None) -> dict:
+    """Transcribe un audio largo de un archivo, en este PC. Devuelve el texto, con la hora de
+    cada frase, y con que se ha hecho.
+
+    `on_line(que, segundo, texto)` se llama con cada frase («line»), con el punto por el
+    que va («at») y con lo que dura el audio si el archivo lo dice («secs»).
+    `stopped()` dice si hay que dejarlo.
+    """
+    if not audio_ready():
+        raise Problem("Activa primero el motor con ACTIVAR_AUDIO.cmd.", "VOICE_MISSING", 409)
+    known = chosen_device()
+    device = known or "cuda"
+    # El oido vivo y esta pasada no caben a la vez en una tarjeta justa: el vivo se retira.
+    retire_hearing(force=True)
+    size = long_ear(device)
+    code, lines, errors = _long_attempt(path, device, size, on_line, stopped)
+    if code and not known and code not in NOT_THE_ENGINE and not lines:
+        # La grafica no ha arrancado: se apunta y se repite en el procesador, como con las frases.
+        remember_device("cpu")
+        device, size = "cpu", long_ear("cpu")
+        code, lines, errors = _long_attempt(path, device, size, on_line, stopped)
+    elif not code and not known:
+        remember_device("cuda")
+    if code:
+        failure = worker_failure(subprocess.CompletedProcess([], code, b"", errors))
+        if lines:
+            # Se corto a medias: lo ya dicho no se tira, y se dice que falta.
+            failure.partial = "\n".join(lines)
+        raise failure
+    if not lines:
+        raise Problem("No se ha oído a nadie hablar en ese audio.", "VOICE_NO_SPEECH", 422)
+    return {"text": "\n".join(lines), "device": device, "ear": size}
 
 
 # ── El oido, vivo ────────────────────────────────────────────────────────────

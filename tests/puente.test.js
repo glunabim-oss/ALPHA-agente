@@ -60,7 +60,7 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   // Lo que la página trae oculto, oculto; y lo que el guion crea con id, encontrable.
   for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
   const busca=(en,id)=>{for(const k of en.children){if(typeof k==='string')continue;if(k.id===id)return k;const d=busca(k,id);if(d)return d}return null};
-  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[], tablero=[], escenas=[], cabeceras=[];
+  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[], tablero=[], escenas=[], cabeceras=[], pedidas=[], reuniones=[];
   let manos=null;
   const todas={estado:()=>({...ESTADO,...estado}),pulso:()=>({llamada:false,avisos:[]}),calla:()=>({}),
     voz_consumo:()=>CONSUMO,fluida_apunta:()=>({apuntado:true}),fluida_dicho:()=>({apuntado:true}),tablero:()=>PANELES,
@@ -81,6 +81,13 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
     LivEscenas:new Proxy({},{get:(_,cual)=>cual==='cual'?()=>caja.escena||'ella'
       :cual==='vuelve'?()=>{escenas.push(['vuelve']);const habia=(caja.escena||'ella')!=='ella';caja.escena='ella';return habia}
       :cual==='pon'?n=>{escenas.push(['pon',n]);caja.escena=n;return true}:(...datos)=>{escenas.push([cual,...datos])}}),
+    // La grabación, fingida: `caja.graba` dice si se está grabando; `caja.grabacion` guarda lo que el puente le presta.
+    LivGraba:{conecta:m=>{caja.grabacion=m},activa:()=>!!caja.graba,estado:()=>caja.graba||null,
+      empieza:async o=>{pedidas.push(['empieza',JSON.parse(JSON.stringify(o))]);if(caja.sinMicro)throw Error('Permite el micrófono.');
+        caja.graba={id:1,titulo:o.titulo||'Reunión',segundos:0};caja.grabacion.cambia(caja.graba);return {id:1}},
+      termina:async p=>{pedidas.push(['termina',p]);caja.graba=null;caja.grabacion.cambia(null);caja.grabacion.fin({id:1,guardada:true,porque:'',faltan:0})},
+      descarta:async()=>{pedidas.push(['descarta'])},trae:async(a,p)=>{pedidas.push(['trae',a.name,p])}},
+    LivReuniones:new Proxy({},{get:(_,cual)=>(...datos)=>{reuniones.push([cual,...datos])}}),
     LivOido:{abre:async()=>{},suelta(){},escucha:async()=>null,dicta:async()=>'',suelta_dictado(){},dictable:false},
     speechSynthesis:{getVoices:()=>[{lang:'es-ES'}],cancel(){},
       speak:u=>{dichoSistema.push(u.text);setTimeout(()=>u.onend(),1)}},
@@ -116,7 +123,7 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   const tecla=key=>{for(const [tipo,fn] of teclas)if(tipo==='keydown')fn({key})};
   // Lo que se suelta sobre la ventana, y lo demás que la página oye en el documento.
   const pasa=(tipo,ev)=>{for(const [t,fn] of teclas)if(t===tipo)fn(ev)};
-  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,tablero,escenas,manos:()=>manos,cabeceras,pasa,
+  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,tablero,escenas,manos:()=>manos,cabeceras,pasa,pedidas,reuniones,
           escena:cual=>escenas.filter(c=>c[0]===cual).map(c=>c[1]===undefined?undefined:JSON.parse(JSON.stringify(c[1]))),
           // Lo que el puente manda a un panel. Pasado por JSON: nace en otro mundo (el de la VM) y no se compararia bien.
           panel:cual=>tablero.filter(c=>c[0]===cual).map(c=>c[1]===undefined?undefined:JSON.parse(JSON.stringify(c[1]))),
@@ -2977,4 +2984,92 @@ test('Fluida: con la voz de LIV funcionando, abrir la conversación no vuelve a 
   assert.equal(a.abiertas.length,1);
   assert.equal(v.llamo('estado').length,antes);
   assert.equal(deLaCasa(v).length,0);
+});
+
+// ───── Grabar una reunión ─────
+const late=async v=>{const r=v.relojes.find(([fn])=>/late/.test(fn.name||String(fn)));await r[0]();await new Promise(s=>setTimeout(s,10))};
+test('Mientras graba una reunión no abre conversación, ni con la tecla, y lo dice',async()=>{
+  const v=await abre();
+  await v.manos().graba({titulo:'Obra',proyecto:0,pc:false});
+  assert.deepEqual(v.pedidas,[['empieza',{titulo:'Obra',proyecto:0,pc:false}]]);
+  assert.equal(v.ids.grabando.hidden,false);
+  assert.match(v.ids.estado.textContent,/grabando la reunión/);
+  await v.ids.mic.onclick();
+  assert.equal(v.ver().viva,false);
+  assert.match(v.ids.aviso.textContent,/hasta que la termines no escucho/);
+});
+
+test('Mientras graba se le puede escribir, y contesta por escrito: su voz no sale en la grabación',async()=>{
+  const v=await abre({turno:()=>[{t:'texto',d:'Mañana a las diez.'},{t:'voz',n:1},FIN]});
+  await v.manos().graba({});
+  await v.escribe('¿A qué hora es la visita?');
+  await new Promise(r=>setTimeout(r,30));
+  assert.ok(v.lineas().some(([,t])=>/Mañana a las diez/.test(t)));
+  assert.deepEqual([v.llamo('di').length,v.llamo('voz_linea').length,v.dichoSistema],[0,0,[]]);
+});
+
+test('«Terminar» desde cualquier panel cierra la grabación, y vuelve a estar en espera',async()=>{
+  const v=await abre();
+  await v.manos().graba({});
+  v.caja.grabacion.cambia({id:1,titulo:'x',segundos:3725});
+  assert.equal(v.ids.grabandoReloj.textContent,'1:02:05');
+  v.ids.grabandoVer.onclick();
+  assert.deepEqual(v.escena('pon').at(-1),'reuniones');
+  await v.ids.grabandoFin.onclick();
+  assert.equal(v.ids.grabando.hidden,true);
+  assert.match(v.ids.estado.textContent,/en espera/);
+});
+
+test('Lo que se corta al grabar se avisa, sin códigos',async()=>{
+  const v=await abre();
+  v.caja.grabacion.fin({id:1,guardada:true,porque:'Se ha desconectado el micrófono. He guardado lo grabado. [X_Y]',faltan:0});
+  assert.equal(v.ids.aviso.textContent,'Se ha desconectado el micrófono. He guardado lo grabado.');
+  v.caja.grabacion.fin({id:1,guardada:true,porque:'',faltan:2});
+  assert.match(v.ids.aviso.textContent,/faltan los últimos segundos/);
+});
+
+test('Cada trozo grabado va como sonido, con su reunión y su número',async()=>{
+  const v=await abre({reunion_audio:()=>({partes:3,bytes:9})});
+  await v.caja.grabacion.trozo(7,2,new Blob(['xx']));
+  const [,cabeza]=v.cabeceras.find(c=>c[0]==='reunion_audio');
+  assert.deepEqual([cabeza['X-Reunion'],cabeza['X-Parte'],cabeza['Content-Type']],['7','2','application/octet-stream']);
+});
+
+test('Pedida por voz, empieza cuando LIV acaba de decirlo; y pedida para cerrar, cierra',async()=>{
+  let graba={empieza:true,titulo:'Obra',proyecto:4};
+  const v=await abre({pulso:()=>{const g=graba;graba=null;return {llamada:false,avisos:[],graba:g}}});
+  await late(v);
+  assert.deepEqual(v.pedidas,[],'aún puede estar hablando');
+  await new Promise(r=>setTimeout(r,1700));
+  assert.deepEqual(v.pedidas,[['empieza',{titulo:'Obra',proyecto:4}]]);
+  assert.equal(v.escena('pon').at(-1),'reuniones');
+  graba={termina:1};
+  await late(v);
+  assert.equal(v.pedidas.at(-1)[0],'termina');
+});
+
+test('Cuando un acta está lista, se dice y se vuelve a mirar el gasto; grabando otra, se queda en la pantalla',async()=>{
+  const nueva=()=>({llamada:false,avisos:[],novedades:[{clase:'reunion',titulo:'Obra',texto:'Ya está el acta de «Obra».'}]});
+  const v=await abre({pulso:nueva});
+  const antes=v.llamo('estado').length;
+  await late(v);
+  assert.ok(v.lineas().some(([,t])=>/reunión · Obra/.test(t)));
+  assert.ok(v.lineas().some(([,t])=>/Ya está el acta/.test(t)));
+  assert.equal(v.llamo('estado').length,antes+1);
+  const w=await abre({pulso:nueva});
+  await w.manos().graba({});
+  await late(w);
+  await new Promise(r=>setTimeout(r,20));
+  assert.ok(w.lineas().some(([,t])=>/Ya está el acta/.test(t)));
+  assert.deepEqual([w.llamo('di').length,w.llamo('voz_linea').length,w.dichoSistema],[0,0,[]]);
+});
+
+test('«Preparar correo» deja el Word puesto y el correo empezado: a quién va lo dice la persona',async()=>{
+  const puesto=LLEVA([{k:1,nombre:'Acta Obra.docx',pesa:'20 KB'}]);
+  const v=await abre({reunion:()=>({bandeja:puesto}),correo_bandeja:()=>puesto});
+  await v.manos().actaCorreo(3,'Obra');
+  assert.deepEqual(v.llamo('reunion').map(c=>c[1]),[{correo:3}]);
+  assert.equal(v.escena('pon').at(-1),'correo');
+  assert.equal(v.ids.dicho.value,'Mándale el acta de «Obra» a ');
+  assert.equal(v.llamo('turno').length,0,'no se manda nada solo');
 });

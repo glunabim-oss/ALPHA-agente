@@ -20,7 +20,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, agenda, avisos, conectores, contactos, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, proyectos, registro, rutinas, tareas,
+from . import (VERSION, agenda, avisos, conectores, contactos, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, proyectos, registro, reuniones, rutinas, tareas,
                tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
@@ -33,6 +33,8 @@ ARCHIVOS = {
     "/cara.js": ("cara.js", "text/javascript"), "/oido.js": ("oido.js", "text/javascript"),
     "/puente.js": ("puente.js", "text/javascript"), "/tablero.js": ("tablero.js", "text/javascript"),
     "/escenas.js": ("escenas.js", "text/javascript"),
+    # Las reuniones: grabarlas con el microfono de la ventana, y su panel.
+    "/graba.js": ("graba.js", "text/javascript"), "/reuniones.js": ("reuniones.js", "text/javascript"),
     # La libreria oficial de ElevenLabs para la conversacion fluida, y su audio. Solo se pide en ese modo.
     "/elevenlabs.js": ("elevenlabs.js", "text/javascript"),
     "/elevenlabs-entra.js": ("elevenlabs-entra.js", "text/javascript"),
@@ -482,6 +484,7 @@ class Puerta(BaseHTTPRequestHandler):
                 novedades = rutinas.toca()
             except Exception:                  # noqa: BLE001 - lo que hace sola no tumba la tecla ni los avisos
                 novedades = []
+            novedades = novedades + reuniones.acabadas()       # y las actas que ya estan
             for novedad in novedades:
                 a.agente().anota(novedad.pop("nota", "") or f"[LIV le ha dicho por su cuenta: {novedad['texto']}]")
             hechos = encargos.acabados()
@@ -490,7 +493,9 @@ class Puerta(BaseHTTPRequestHandler):
                        else f"El encargo {hecho['n']} «{hecho['titulo']}» ha acabado")
                 a.agente().anota(f"[{que} ({encargos.COMO[hecho['como']]}) y LIV ya se lo ha dicho: "
                                  f"{hecho['dice'][:340]}]")
-            self._responde(_json({"llamada": llamada, "avisos": tocan, "encargos": hechos, "novedades": novedades}))
+            self._responde(_json({"llamada": llamada, "avisos": tocan, "encargos": hechos, "novedades": novedades,
+                                  # Si LIV ha pedido grabar una reunion: el microfono lo tiene la ventana.
+                                  "graba": reuniones.pedido()}))
         elif ruta == "calla":
             if a.hablador is not None:
                 a.hablador.calla()
@@ -597,11 +602,21 @@ class Puerta(BaseHTTPRequestHandler):
             # Un clic en la carpeta de un proyecto o en uno de sus archivos: lo abre este PC.
             self._responde(_json({"dice": proyectos.abre(proyectos._solo_numero(dato.get("n")), dato.get("rel"),
                                                          tablero.anota_archivo)}))
+        elif ruta == "reunion":
+            # Un clic en el panel de reuniones: grabar, traer un audio, pasarlo a texto, o usar su acta.
+            self._responde(_json(reuniones.desde_ventana(dato, tablero.anota_archivo)))
+        elif ruta == "reunion_audio":
+            # Un trozo de la grabacion (o del audio que se trae), en orden: de que reunion es y cual hace.
+            if not en_bytes:
+                raise Fallo("Falta el audio.", "REUNION_TROZO", 400)
+            self._responde(_json(reuniones.trozo(reuniones._solo_numero(self.headers.get("X-Reunion")),
+                                                 self.headers.get("X-Parte"), cuerpo)))
         elif ruta == "encargo_para":
             encargos.para(dato.get("n"))
             self._responde(_json(tablero.vivo()))
         elif ruta == "salir":
             encargos.cierra()                      # que nada siga gastando con LIV cerrada
+            reuniones.cierra()
             self._responde(_json({"adios": True}))
             a.salir.set()
         else:

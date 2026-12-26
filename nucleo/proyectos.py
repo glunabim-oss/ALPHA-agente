@@ -284,6 +284,22 @@ def para_tarea(dicho, estricto: bool = True):
     return nombre
 
 
+def de_texto(texto) -> int:
+    """El numero del proyecto que nombra un texto (el titulo de una reunion), por su nombre o por su
+    codigo. 0 si no nombra ninguno, o si nombra varios que siguen abiertos: no se adivina."""
+    dichas = _palabras(texto)
+    son = []
+    for p in _todo()["proyectos"]:
+        todas = _palabras(p["nombre"])
+        clave = [w for w in todas if w not in _RELLENO]
+        nombrado = (_seguidas(clave, [w for w in dichas if w not in _RELLENO]) if clave else _seguidas(todas, dichas))
+        if nombrado or _seguidas(_palabras(p["codigo"]), dichas):
+            son.append(p)
+    vivos = [p for p in son if p["estado"] != "cerrado"]
+    son = vivos if vivos else son
+    return son[0]["id"] if len(son) == 1 else 0
+
+
 def _choca(todo: dict, nombre: str, codigo: str, salvo: dict | None = None) -> None:
     """Dos proyectos no se llaman igual ni comparten codigo: asi un nombre lleva a uno solo."""
     for otro in todo["proyectos"]:

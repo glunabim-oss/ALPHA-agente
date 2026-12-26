@@ -184,6 +184,8 @@ quieres abrirlo tú, y «LIV» (o Esc) vuelve con ella sola:
 - Proyectos: tus obras. La lista, con lo que más urge arriba; la ficha del
   que elijas, con lo que tiene pendiente y su bitácora; y al lado sus
   próximas citas, su gente y lo último que se ha tocado en su carpeta.
+- Reuniones: grabar una (o traer su audio), la lista de las que tienes, y de
+  la que elijas su acta y lo que se dijo.
 - Correo: tu bandeja y, al lado, el correo que elijas, entero. Abrirlo aquí
   no lo marca como leído ni lo manda a Claude. Con sus botones se lo pides
   leído en voz alta, resumido o contestado: eso sí pasa por Claude.
@@ -248,6 +250,8 @@ QUÉ SABE HACER
 - Llevar tus contactos y escribir a alguien por su nombre: «dile a Luis…».
 - Llevar tus proyectos: qué queda en cada uno, cuándo se entrega, su gente,
   su carpeta y la bitácora de lo que pasa: «¿cómo va el hospital?».
+- Grabar una reunión, pasarla a texto y levantar el acta, con los acuerdos
+  y quién quedó en hacer qué: «¿qué quedamos en la reunión de ayer?».
 - Pasar una cita a tu Outlook, o invitar a alguien por correo.
 - Recordar lo que le digas de ti, de una conversación a otra.
 - Acordarse de lo que hablasteis otros días: «¿en qué quedamos de…?».
@@ -554,6 +558,67 @@ Lo que conviene saber:
   lleva lo que tú le apuntas.
 - Un encargo aparte o una rutina no pueden mirar ni tocar los proyectos.
 
+TUS REUNIONES
+-------------
+LIV graba una reunión, la pasa a texto y levanta el acta: de qué se habló,
+qué se acordó, qué quedó pendiente, de quién y para cuándo.
+
+Para grabar, abre la pestaña «Reuniones» y pulsa «Grabar reunión», o díselo:
+  «graba la reunión con Hidrotec»
+El título y el proyecto son opcionales. Si a esa hora tienes una cita en tu
+agenda, toma su título; y si el título nombra un proyecto tuyo, la pone en él.
+
+MIENTRAS GRABA, LIV NO TE ESCUCHA NI HABLA (contestaría a lo que se dice en
+la sala, y su voz saldría en la grabación). Puedes escribirle. Arriba, en
+cualquier panel, se ve «Grabando» con el tiempo y el botón «Terminar».
+
+AVISA SIEMPRE A LOS DEMÁS DE QUE ESTÁS GRABANDO. En muchos sitios grabar a
+alguien sin que lo sepa es ilegal; LIV no puede avisar por ti.
+
+Al terminar se pone sola a trabajar y te avisa cuando el acta está. Puedes
+seguir con otra cosa. Entonces tienes:
+- El acta, y al lado «Lo que se dijo»: la reunión entera por escrito, con
+  el minuto de cada frase y un buscador.
+- «A tareas»: los pendientes pasan a tu lista, uno a uno o todos, con su
+  fecha y su proyecto.
+- «Guardar en Word»: el acta en Documentos\LIV.
+- «Preparar correo»: deja el Word puesto para adjuntar y el correo empezado.
+  A quién va lo dices tú, y no sale sin tu permiso.
+- «A la bitácora»: los acuerdos, en la bitácora del proyecto.
+También hablando: «¿qué quedamos en la reunión del martes?», «pasa los
+pendientes de la reunión a mis tareas», «guárdame el acta en Word».
+
+SI YA TIENES EL AUDIO (del móvil, de una llamada), «Traer audio…» lo trae.
+Valen los formatos corrientes de sonido y de vídeo. O dile «haz el acta del
+audio tal, que está en Descargas».
+
+CON QUÉ SE PASA A TEXTO, lo eliges en el mismo panel:
+- «Este PC»: gratis, y el audio no sale de tu máquina. Es el mismo oído del
+  modo «en este PC» (se instala con ACTIVAR_AUDIO.cmd). Con gráfica NVIDIA
+  va bastante más deprisa que la reunión; sin ella puede tardar tanto como
+  duró, o más. No distingue quién habla.
+- «ElevenLabs»: distingue a las personas. El audio sale de tu PC y gasta de
+  tus créditos: según sus precios, el plan Starter da para unas 30 horas de
+  audio al mes, así que una hora es más o menos la trigésima parte. Nunca se
+  usa si no lo eliges tú.
+El acta la escribe Claude: hace falta su clave. Cuesta unos céntimos, y la
+ficha dice cuánto. Sin clave se queda pasada a texto.
+
+Lo que conviene saber:
+- UNA VIDEOLLAMADA: el micrófono solo te oye a ti. Marca «Videollamada» y,
+  cuando la ventana pregunte qué compartir, elige la pantalla entera y marca
+  «Compartir también el audio del sistema». Está en pruebas: haz una de un
+  minuto antes de fiarte.
+- Se guarda según se graba: si algo se corta, lo de hasta ahí no se pierde.
+  No cierres la ventana mientras graba (te pregunta antes).
+- El texto lo escribe una máquina que oye. Se equivoca con nombres, cifras y
+  cuando hablan varios a la vez: repasa el acta antes de mandarla. Lo que no
+  quedó claro sale en «Por confirmar».
+- Un audio de una hora ocupa unos 15 MB. «Borrar el audio» se queda con el
+  acta y el texto; «Borrar la reunión» lo quita todo. Los dos, con dos clics.
+- Hasta seis horas por grabación y 200 reuniones guardadas.
+- Un encargo aparte o una rutina no pueden mirar ni tocar las reuniones.
+
 ENCARGOS APARTE
 ---------------
 Un trabajo largo (leer y resumir varios archivos, investigar algo a fondo en
@@ -626,6 +691,11 @@ sus notas, de su gente el nombre, la empresa y la nota (no el correo ni el
 teléfono), y la ruta de su carpeta con el nombre de los últimos archivos
 tocados, no lo que hay dentro. En el modo "fluida" esa ficha la lee el
 modelo de ElevenLabs. Lo que haces con clics en su panel no sale.
+Tus reuniones: el audio y el texto están en tu PC. Con «Este PC» el audio no
+sale nunca; con «ElevenLabs» va entero a ElevenLabs para volver en texto. El
+texto de la reunión sí va a Claude, para escribir el acta; y luego, el acta
+(o el trozo que busque) cuando le preguntas por ella, marcado con la flecha.
+En el modo "fluida" eso lo lee el modelo de ElevenLabs.
 El panel del tiempo, si le pones tu ciudad: el nombre que escribes y las
 coordenadas de esa ciudad van a Open-Meteo (open-meteo.com), un servicio
 gratuito para uso no comercial, sin cuenta ni clave. Sin ciudad puesta, ese
@@ -748,9 +818,9 @@ GELA\LIV tu carpeta es GELA\ALPHA: mira el apartado siguiente.)
 
 En %LOCALAPPDATA%\GELA\LIV\agente: la clave, lo que recuerda de ti, los
 avisos, tu agenda (agenda.json), tus tareas (tareas.json), tus contactos
-(contactos.json), tus proyectos con su bitácora (proyectos.json), las
-rutinas,
-su carácter, tus habilidades
+(contactos.json), tus proyectos con su bitácora (proyectos.json), tus
+reuniones (reuniones.json y la carpeta reuniones, con el audio y el texto
+de cada una), las rutinas, su carácter, tus habilidades
 y tus conectores. También
 la cuenta de correo (correo.json), con su contraseña cifrada por Windows
 para tu usuario: copiada a otro PC no sirve. Y la imagen de tu firma

@@ -83,6 +83,59 @@ def decode(data, np):
     return np.concatenate(trozos).astype(np.float32) / 32768.0
 
 
+WINDOW = 600      # segundos de cada tramo de un audio largo
+SLACK = 20        # y lo que se puede alargar buscando un rato callado donde cortar
+
+
+def quiet_cut(block, first, slack, np):
+    """Donde cortar un tramo sin partir una palabra: el rato mas callado de los
+    segundos que siguen a `first`. Devuelve el indice de la muestra."""
+    step = 3200                                   # 0,2 s a 16 kHz
+    best, where = None, min(first, len(block))
+    for at in range(first, min(len(block), first + slack) - step + 1, step):
+        piece = block[at:at + step].astype(np.float32)
+        loud = float(np.sqrt(np.mean(piece * piece)))
+        if best is None or loud < best:
+            best, where = loud, at + step // 2
+    return where
+
+
+def windows(path, np, seconds=WINDOW, slack=SLACK):
+    """Un audio de archivo, por tramos: (segundo en que empieza, muestras a 16 kHz).
+
+    Un tramo cada vez. Una reunion de tres horas entera en memoria es mas de un
+    giga, y aqui no hace falta: cada tramo se transcribe y se suelta.
+    """
+    import av
+    rate = 16000
+    with av.open(str(path), mode="r") as box:
+        if box.duration:
+            # Lo que dice el archivo que dura, si lo dice (un mp3, un mp4). Lo que
+            # graba la ventana no lo trae: ahi quien escucha ya sabe cuanto duro.
+            print("LIV_SECS", int(box.duration / 1_000_000), file=sys.stderr, flush=True)
+        fit = av.AudioResampler(format="s16", layout="mono", rate=rate)
+
+        def pieces():
+            for frame in box.decode(audio=0):
+                for done in fit.resample(frame):
+                    yield done.to_ndarray().reshape(-1)
+            for done in fit.resample(None):
+                yield done.to_ndarray().reshape(-1)
+
+        held, size, start = [], 0, 0
+        for piece in pieces():
+            held.append(piece)
+            size += len(piece)
+            if size >= (seconds + slack) * rate:
+                block = np.concatenate(held)
+                cut = quiet_cut(block, seconds * rate, slack * rate, np)
+                yield start / rate, block[:cut]
+                start += cut
+                held, size = [block[cut:]], len(block) - cut
+        if size:
+            yield start / rate, np.concatenate(held)
+
+
 def open_cuda_libraries():
     """Las DLL de CUDA que instala pip no estan donde Windows las busca.
 
@@ -222,6 +275,9 @@ def main():
     # Vivo: el modelo se carga UNA vez y se atienden frases hasta que cierren la
     # entrada. Lo medido en MOONBIM: de 1,4 s por frase, 1,07 s era preparacion.
     living = sys.argv[1:] == ["--vivo"]
+    # Un audio largo (una reunion), de un archivo: se lee por tramos y cada frase
+    # sale en cuanto esta, para que quien espera sepa por donde va.
+    long = len(sys.argv) == 3 and sys.argv[1] == "--archivo"
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     if not setup:
         os.environ["HF_HUB_OFFLINE"] = "1"
@@ -259,6 +315,8 @@ def main():
             # justo lo que no va a pasar: quien arranca la deja abierta para
             # mandar frases. Los dos esperandose, para siempre.
             pass
+        elif long:
+            pass                                  # se lee por tramos, con el modelo ya cargado
         else:
             stage = "DECODE"
             mark(stage)
@@ -301,6 +359,27 @@ def main():
                     tell({"ok": False, "id": ASKED["id"], "why": said[1:]})
                     continue
                 tell({"ok": True, "id": ASKED["id"], "said": said})
+        if long:
+            stage = "DECODE"
+            mark(stage)
+            for begins, block in windows(sys.argv[2], np):
+                stage = "INFER"
+                pieces, _ = engine.transcribe(block.astype(np.float32) / 32768.0, language="es",
+                                              vad_filter=True, beam_size=5,
+                                              condition_on_previous_text=False)
+                for part in pieces:
+                    text = " ".join(part.text.split())
+                    if text:
+                        h, rest = divmod(int(begins + part.start), 3600)
+                        m, s = divmod(rest, 60)
+                        channel.write(f"[{h:02}:{m:02}:{s:02}] {text}\n".encode("utf-8"))
+                # Hasta donde se ha llegado: con esto se pinta el avance aunque el
+                # tramo fuese todo silencio.
+                print("LIV_AT", int(begins + len(block) / 16000), file=sys.stderr, flush=True)
+                stage = "DECODE"
+            stage = "OUTPUT"
+            mark(stage)
+            return 0
         stage = "INFER"
         mark(stage)
         pieces, _ = engine.transcribe(audio, language="es", vad_filter=not (dictate or probe),

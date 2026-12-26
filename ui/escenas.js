@@ -1,13 +1,14 @@
 'use strict';
 /* Las escenas de la ventana. En reposo, solo ella y su voz. Cuando LIV trabaja en
    algo (o tocas una pestana), la ventana cambia al panel de ese tema: la agenda con su
-   calendario, tus proyectos, el correo, los contactos, los archivos, tu PC, o la conversacion entera.
+   calendario, tus proyectos, tus reuniones, el correo, los contactos, los archivos, tu PC, o la
+   conversacion entera. El de las reuniones se pinta en reuniones.js.
 
    No habla con el servidor: el puente le presta las manos.
      LivEscenas.arranca({escena, di, escribe, calla, cita, ponCorreo, refresca, tarea, contacto,
                          imagen, suelta, adjunto, carpeta,
                          proyecto, carpetas, proyectoAbre})   una vez, al abrir
-     LivEscenas.pon(nombre)     cambiar de escena: ella, agenda, proyectos, correo, contactos, archivos, pc, charla
+     LivEscenas.pon(nombre)     cambiar de escena: ella, agenda, proyectos, reuniones, correo, contactos, archivos, pc, charla
      LivEscenas.paso(ev)        un paso de LIV: si tiene tema, se ensena su panel
      LivEscenas.pinta(datos)    lo que trae el tablero: la ficha de tu dia y las cuentas de las pestanas
      LivEscenas.vuelve()        volver con ella; dice si habia de donde volver
@@ -32,8 +33,8 @@ const iso = d => d.getFullYear() + '-' + dos(d.getMonth() + 1) + '-' + dos(d.get
 const de_iso = texto => { const [a, m, d] = String(texto).split('-').map(Number); return new Date(a, m - 1, d); };
 const mayuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
 
-const ESCENAS = ['ella', 'agenda', 'proyectos', 'correo', 'contactos', 'archivos', 'pc', 'charla'];
-const TEMAS = ['agenda', 'proyectos', 'correo', 'contactos', 'archivos', 'pc'];      // los que LIV puede abrir sola
+const ESCENAS = ['ella', 'agenda', 'proyectos', 'reuniones', 'correo', 'contactos', 'archivos', 'pc', 'charla'];
+const TEMAS = ['agenda', 'proyectos', 'reuniones', 'correo', 'contactos', 'archivos', 'pc'];      // los que LIV puede abrir sola
 let manos = null, escena = 'ella';
 
 /* ---------- cambiar de escena ---------- */
@@ -50,6 +51,7 @@ function pon(nombre){
   else if(nombre === 'correo'){ if(cambia || !buzon.vista) trae_correo({}); }
   else if(nombre === 'contactos'){ if(cambia || (!gente.vista && !gente.pidiendo)) trae_contactos(); }
   else if(nombre === 'proyectos'){ if(cambia || (!obras.vista && !obras.pidiendo)) trae_proyectos(); }
+  else if(nombre === 'reuniones'){ if(cambia) LivReuniones.trae(); }
   else if(cambia && nombre !== 'ella') manos.refresca();
   return true;
 }
@@ -70,6 +72,7 @@ function paso(ev){
   if(tema !== escena) pon(tema);
   else if(tema === 'agenda'){ trae_mes(); manos.refresca(); }
   else if(tema === 'proyectos') trae_proyectos();
+  else if(tema === 'reuniones') LivReuniones.trae();
   else if(tema === 'correo') trae_correo({});
   else if(tema === 'contactos') trae_contactos();
   else if(manos) manos.refresca();
@@ -998,6 +1001,7 @@ function pinta(d){
   cuenta('cCorreo', d.correo && d.correo.sin_leer > 0 ? d.correo.sin_leer : 0);
   // La de proyectos, los que piden que se les mire: algo vencido, o la entrega encima.
   cuenta('cProyectos', d.proyectos && d.proyectos.atencion > 0 ? d.proyectos.atencion : 0);
+  LivReuniones.pinta(d);
   cuenta('cArchivos', (Array.isArray(d.encargos) ? d.encargos : []).filter(e => e.como === 'marcha').length);
 }
 
@@ -1087,6 +1091,7 @@ function arranca(m){
   for(const b of ajustes.querySelectorAll('button')) b.addEventListener('click', () => { ajustes.open = false; });
   document.addEventListener('click', e => { if(ajustes.open && !ajustes.contains(e.target)) ajustes.open = false; });
   document.addEventListener('keydown', tecla);
+  LivReuniones.arranca({...m, cual});
   este_mes();
   pinta_mes();
   pinta_correo();

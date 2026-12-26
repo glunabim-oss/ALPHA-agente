@@ -64,6 +64,7 @@ async function fluye(ruta,cuerpo,audio){
 const CARA={escuchando:'oye',entendiendo:'piensa',pensando:'piensa',respondiendo:'habla',reposo:'espera'};
 function enReposo(){
   if(cerrada)return 'cerrada';
+  if(LivGraba.activa())return 'grabando la reunión';
   const tecla=estado&&estado.tecla&&estado.tecla.puesta?' · '+estado.tecla.dicha:'';
   return 'en espera'+tecla;
 }
@@ -1257,7 +1258,7 @@ function pasa(ev){
     }
     case 'permiso': LivTablero.paso({ve:ev.ve,espera:true}); LivEscenas.paso(ev); permiso(ev); parrafo=null; break;
     case 'nota': di(ev.d,'hace').classList.add('falla'); parrafo=null; break;
-    case 'voz': encola(async()=>(await pide('voz',{n:ev.n})).blob()); break;
+    case 'voz': if(LivGraba.activa())break; encola(async()=>(await pide('voz',{n:ev.n})).blob()); break;
     case 'muda': if(ev.d)pista=pista.then(()=>callada?null:vozSistema(ev.d)); break;  // esa frase, con la voz de Windows
     case 'fallo':
       aviso(ev.d+(ev.codigo?' ['+ev.codigo+']':''),true);
@@ -1309,7 +1310,8 @@ function permiso(ev,alDecidir){
 // Un turno entero: mandar, leer lo que pasa, y esperar a que acabe de hablar.
 async function turno(ruta,cuerpo,audio=false){
   if(ocupada||cerrada)return;
-  ocupada=true;callada=false;parrafo=null;
+  // Grabando una reunión se le puede escribir, pero contesta por escrito: su voz saldría en la grabación.
+  ocupada=true;callada=LivGraba.activa();parrafo=null;
   document.body.classList.remove('lee');document.body.classList.remove('mucha');
   despierta();
   aviso();
@@ -1373,6 +1375,7 @@ async function conversaEnLinea(){
 }
 async function conversa(){
   if(viva||cerrada)return;
+  if(LivGraba.activa()){aviso('Estoy grabando la reunión: hasta que la termines no escucho órdenes. Puedes escribirme.');return}
   despierta();
   if(!estado.modo){pideModo();return}
   if(esFluida())return conversaFluida();
@@ -1790,6 +1793,7 @@ $('voz').onclick=()=>{if(estado){LivEscenas.pon('ella');pideModo()}};
 $('salir').onclick=async()=>{
   if(cerrada)return;
   cuelga();calla();
+  if(LivGraba.activa())await LivGraba.termina();           // lo grabado se guarda antes de cerrar
   try{await dame('salir')}catch(e){}
   cerrada=true;
   $('hablado').replaceChildren();
@@ -1801,6 +1805,7 @@ $('salir').onclick=async()=>{
 // Lo que LIV dice sin que le pregunten. Con la voz natural si está; si no está o
 // falla, con la de Windows: un aviso mudo no avisa.
 function anuncia(dicho){
+  if(LivGraba.activa())return;             // en plena reunión se queda en la pantalla
   callada=false;
   pista=pista.then(async()=>{
     let audio=null;
@@ -1838,7 +1843,8 @@ async function late(){
   }
   // Lo que hace sola: un archivo que llega a una carpeta vigilada, o una rutina que no ha podido saltar.
   for(const x of d.novedades||[]){
-    di((x.clase==='vigila'?'vigilancia · ':'rutina · ')+x.titulo,'hace');
+    di((x.clase==='vigila'?'vigilancia · ':x.clase==='reunion'?'reunión · ':'rutina · ')+x.titulo,'hace');
+    if(x.clase==='reunion')cuentaReunion();
     di(x.texto,'dice');
     if(sesion){try{sesion.sendUserMessage('[Nota de LIV, no de la persona: '+x.texto+' Díselo en una frase.]')}catch(err){}}
     else if(!ocupada)anuncia(x.texto);
@@ -1856,8 +1862,66 @@ async function late(){
     else if(!ocupada)anuncia(dicho);
     vigila();
   }
+  // LIV ha pedido grabar una reunión, o cerrar la que se graba: el micrófono lo tiene esta ventana.
+  if(d.graba){if(d.graba.termina)LivGraba.termina();else grabaPedida(d.graba)}
   if(d.llamada&&!viva)conversa();
   else if(d.llamada&&sesion)callaYa();                // con la conversación abierta, la tecla de llamada la calla
+}
+
+// ───── Grabar una reunión ─────────────────────
+// Graba esta ventana, que es quien tiene el micrófono. Mientras graba, LIV no escucha ni habla: si no,
+// contestaría a lo que se dice en la reunión, y su voz saldría en ella.
+async function grabaReunion(o){
+  if(cerrada)return null;
+  cuelga();
+  if(etapa==='respondiendo'||sonando)calla();
+  const d=await LivGraba.empieza(o);
+  di('grabando · '+(LivGraba.estado()||{}).titulo,'hace');
+  pon('reposo');vigila();
+  return d;
+}
+// Pedida por voz o por escrito: se deja que LIV acabe de decirlo, y entonces se empieza.
+async function grabaPedida(p){
+  for(let n=0;n<40&&(n<6||ocupada||dicen||etapa==='respondiendo');n++)await new Promise(r=>setTimeout(r,250));
+  LivEscenas.pon('reuniones');
+  try{await grabaReunion({titulo:p.titulo,proyecto:p.proyecto})}catch(e){fallo(e)}
+}
+function pintaGraba(e){
+  $('grabando').hidden=!e;
+  if(e){
+    const s=e.segundos, dos=n=>String(n).padStart(2,'0');
+    $('grabandoReloj').textContent=(s>=3600?Math.floor(s/3600)+':'+dos(Math.floor(s/60)%60):Math.floor(s/60))+':'+dos(s%60);
+    $('grabandoFin').disabled=!!e.cerrando;
+  }
+  LivReuniones.graba(e);
+  if(!e&&!viva&&!ocupada)pon('reposo');
+}
+LivGraba.conecta({
+  reunion:cuerpo=>dame('reunion',cuerpo),
+  trozo:async(n,parte,datos)=>(await pide('reunion_audio',datos,'application/octet-stream',{'X-Reunion':String(n),'X-Parte':String(parte)})).json(),
+  cambia:pintaGraba,
+  fin:f=>{
+    di(f.guardada?'reunión grabada':'reunión sin guardar','hace');
+    if(f.porque)aviso(sinCodigo(f.porque),true);
+    else if(f.faltan)aviso('LIV no ha contestado a tiempo y faltan los últimos segundos de la reunión.',true);
+    vigila();
+  },
+});
+$('grabandoVer').onclick=()=>LivEscenas.pon('reuniones');
+$('grabandoFin').onclick=()=>LivGraba.termina();
+// Lo que cuesta un acta se gasta aparte, sin turno que lo cuente: se vuelve a mirar.
+function cuentaReunion(){
+  dame('estado').then(e=>{estado=e;gasto(e.gasto.usd)}).catch(()=>{});
+  if(estado&&estado.voz_pro&&estado.voz_pro.clave)consumoVoz(true);
+  if(LivEscenas.cual()==='reuniones')LivReuniones.trae();
+}
+// El Word del acta, puesto para adjuntar, y el correo empezado: a quién va lo dices tú.
+async function actaCorreo(n,titulo){
+  await dame('reunion',{correo:n});
+  await miraLleva();
+  cuentaLleva();
+  LivEscenas.pon('correo');
+  MANOS.escribe('Mándale el acta de «'+titulo+'» a ');
 }
 
 // Lo que pintan los paneles. Con el de tu PC a la vista se mide cada dos segundos; sin él,
@@ -1902,6 +1966,13 @@ const MANOS={
   carpetas:ruta=>dame('proyecto_carpetas',{ruta}),
   // Un clic en la carpeta de un proyecto o en uno de sus archivos: lo abre este PC.
   proyectoAbre:async(n,rel)=>{const r=await dame('proyecto_abre',{n,rel});di('proyecto · '+r.dice,'hace');vigila();return r},
+  // Las reuniones: grabar, traer un audio, y lo que se hace con su acta. El audio va de la ventana a este PC.
+  reunion:cuerpo=>dame('reunion',cuerpo),
+  graba:o=>grabaReunion(o),
+  grabaTermina:()=>LivGraba.termina(),
+  grabaDescarta:()=>LivGraba.descarta(),
+  traeAudio:(archivo,proyecto,avance)=>LivGraba.trae(archivo,proyecto,avance),
+  actaCorreo:(n,titulo)=>actaCorreo(n,titulo),
   // Un clic en una cita de la agenda: se abre en el programa de calendario de este PC, para guardarla allí.
   cita:async n=>{try{await dame('agenda_abre',{n});di('cita n.º '+n+' · abierta en tu calendario','hace')}catch(e){fallo(e)}},
   // Lo que pide el panel de un tema: el mes de la agenda o el buzón. Va del PC a la ventana, no al modelo.

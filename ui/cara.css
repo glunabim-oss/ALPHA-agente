@@ -93,6 +93,17 @@ header{
 .marca img{display:block;height:40px;width:auto}
 .marca b{font-weight:700;line-height:30px;padding-left:18px;border-left:1px solid var(--borde-vivo)}
 .lado{margin-left:auto;display:flex;align-items:center;gap:20px;color:var(--apagado);font-size:13.5px;white-space:nowrap}
+/* Grabando una reunion: se ve en cualquier panel. El punto late; el rojo es solo para esto. */
+.grabando{display:flex;align-items:center;border:1px solid #f0c4c0;border-radius:999px;background:#fff5f4;overflow:hidden}
+.grabando button{min-height:36px;padding:0 14px;border:0;background:none;cursor:pointer;font-size:13.5px;font-weight:600;color:#a02a1c;white-space:nowrap}
+.grabando button:hover:not(:disabled){background:#fde8e6}
+.grabando button:disabled{opacity:.5;cursor:default}
+.grabando #grabandoFin{border-left:1px solid #f0c4c0}
+.grabando #grabandoVer::before,.junta-viva h3::before{
+  content:"";display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:50%;background:#d0382a;animation:graba 1.6s ease-in-out infinite;
+}
+.grabando b{font-variant-numeric:tabular-nums;font-weight:700}
+@keyframes graba{50%{opacity:.25}}
 .reloj{display:flex;align-items:baseline;gap:10px;color:var(--apagado);white-space:nowrap;font-size:14px}
 .reloj b{font-size:20px;font-weight:700;font-variant-numeric:normal;color:var(--texto)}
 #fecha{display:inline-block}
@@ -460,7 +471,8 @@ body:not([data-escena="ella"]) .mic{width:60px;height:60px;box-shadow:0 0 0 6px 
 body:not([data-escena="ella"]) .mic svg{width:25px;height:25px}
 body:not([data-escena="ella"]) .pie{display:none}
 body[data-escena="agenda"] #tAgenda,body[data-escena="correo"] #tCorreo,body[data-escena="contactos"] #tContactos,
-body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc,body[data-escena="proyectos"] #tProyectos{display:flex}
+body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc,body[data-escena="proyectos"] #tProyectos,
+body[data-escena="reuniones"] #tReuniones{display:flex}
 
 /* El panel de un tema: una hoja blanca que ocupa todo lo que queda. */
 .tema,body[data-escena="charla"] main{
@@ -483,6 +495,8 @@ body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc,body[data-es
 .c-correo{grid-template-columns:minmax(290px,.8fr) minmax(0,1.5fr)}
 .c-contactos{grid-template-columns:minmax(270px,.9fr) minmax(0,1.35fr) minmax(250px,.85fr)}
 .c-proyectos{grid-template-columns:minmax(300px,.75fr) minmax(0,1.8fr) minmax(300px,.8fr)}
+.c-reuniones{grid-template-columns:minmax(300px,.62fr) minmax(0,1.6fr);grid-template-rows:auto minmax(0,1fr)}
+.c-reuniones .junta{grid-column:2;grid-row:1/3}
 .c-archivos{grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr)}
 .c-pc{grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
 .c-pc .vivo{grid-row:span 2}
@@ -590,13 +604,14 @@ li.tarea,.citas li.tarea{align-items:center;cursor:default}
 .panel li.tarea .datos{grid-column:2;display:flex;align-items:center;gap:8px;min-width:0}
 .panel li.tarea .datos em{margin:0}
 .panel li.tarea .datos .proy{max-width:72%}
-.marca{
+/* Solo la casilla: el logo de arriba tambien es .marca, y le salia este cuadro detras. */
+button.marca{
   flex:none;position:relative;width:20px;height:20px;padding:0;border:1.6px solid #8fabd0;border-radius:6px;background:var(--tarjeta);
   cursor:pointer;transition:border-color .15s,background .15s;
 }
-.marca:hover{border-color:var(--acento)}
-.marca[aria-pressed="true"]{background:var(--degradado);border-color:transparent}
-.marca[aria-pressed="true"]::after{
+button.marca:hover{border-color:var(--acento)}
+button.marca[aria-pressed="true"]{background:var(--degradado);border-color:transparent}
+button.marca[aria-pressed="true"]::after{
   content:"";position:absolute;left:5.5px;top:1.5px;width:5px;height:10px;
   border:solid var(--sobre-acento);border-width:0 2px 2px 0;transform:rotate(45deg);
 }
@@ -951,6 +966,90 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
 .sitio span{display:block;font-size:12px;color:var(--apagado);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* accesos */
+/* ===== las reuniones: grabar, la lista y la ficha con el acta ===== */
+.junta-nueva{display:flex;flex-direction:column;gap:12px}
+.junta-datos{display:flex;flex-direction:column;gap:9px}
+.junta-datos input[type="text"],.junta-datos select,.junta-forma input,.junta-forma select,.junta-motor select{
+  min-width:0;padding:10px 13px;background:var(--hueco);border:1px solid var(--borde);border-radius:11px;
+  color:var(--texto);font-family:inherit;font-size:14.5px;outline:none;
+}
+.junta-datos input:focus,.junta-datos select:focus,.junta-forma input:focus,.junta-forma select:focus,.junta-motor select:focus{
+  border-color:var(--acento);background:var(--tarjeta);
+}
+.junta-pc{display:flex;align-items:flex-start;gap:9px;font-size:13.5px;line-height:1.45;color:var(--suave);cursor:pointer}
+.junta-pc input{flex:none;width:17px;height:17px;margin:1px 0 0;accent-color:var(--acento)}
+.junta-nueva .hacer button{flex:1 1 auto}
+.junta-viva{display:flex;flex-direction:column;gap:10px}
+.junta-viva h3{justify-content:flex-start;gap:0;align-items:center;margin-bottom:0;color:#a02a1c}
+.junta-reloj{display:flex;align-items:baseline;gap:12px;min-width:0}
+.junta-reloj b{font-size:34px;font-weight:600;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--texto)}
+.junta-reloj span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--suave)}
+.junta-motor{display:flex;flex-direction:column;gap:6px;padding-top:12px;border-top:1px solid var(--borde)}
+.junta-motor label{display:flex;align-items:center;gap:10px;font-size:13.5px;color:var(--suave);white-space:nowrap}
+.junta-motor select{flex:1;padding:7px 11px}
+.junta-motor p{font-size:12.5px;line-height:1.5}
+.panel li.carta .que.junta-va{color:var(--enlace);font-weight:600}
+.panel li.carta.urge .que.junta-va{color:var(--aviso-hondo)}
+.junta-nada{margin:auto;max-width:44ch;text-align:center;font-size:15px}
+.junta-sin{font-size:15.5px;line-height:1.5;color:var(--suave)}
+.junta-forma{flex:none;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.junta-forma input{flex:2 1 260px;font-size:16px;font-weight:600}
+.junta-forma select{flex:1 1 180px}
+.junta-forma .hacer{padding-top:0}
+.junta-avance{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;padding:12px 16px;border-radius:12px;background:var(--hueco)}
+.junta-avance p{color:var(--suave)}
+.junta-avance .medidor{grid-column:1/-1;grid-row:2;margin:0}
+.junta-avance .mas{grid-column:2;grid-row:1;margin:0}
+/* Acta, o lo que se dijo: dos vistas de lo mismo. */
+.junta-modos{flex:none;display:flex;gap:22px;border-bottom:1px solid var(--borde)}
+.junta-modos button{padding:6px 0 10px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;cursor:pointer;font-size:14px;font-weight:600;color:var(--apagado)}
+.junta-modos button:hover{color:var(--texto)}
+.junta-modos button[aria-pressed="true"]{color:var(--texto);border-bottom-color:var(--acento-claro)}
+/* El acta: a un lado de que se hablo; al otro, lo que sale de ahi. Cada lado se desplaza entero. */
+.junta-acta{margin-top:0;padding-top:2px;border-top:0}
+.junta-acta .obra-parte{overflow-y:auto;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+.junta-acta .obra-parte ul{flex:none;overflow:visible;padding:0}
+.junta-acta .obra-parte h5:not(:first-child){margin-top:20px}
+.junta-resumen{font-size:15px;line-height:1.6;color:var(--texto);overflow-wrap:anywhere}
+.panel li.junta-punto{display:block;padding:8px 0 8px 14px;border-top:0;border-left:2px solid var(--borde-vivo);margin-bottom:8px;font-size:14.5px;line-height:1.5;color:var(--texto);overflow-wrap:anywhere}
+.panel li.junta-punto b{display:block;font-weight:600;white-space:normal}
+.panel li.junta-punto span{color:var(--suave)}
+.panel li.junta-punto.duda{border-left-color:var(--aviso);color:var(--suave)}
+.panel li.junta-pende{display:flex;align-items:flex-start;gap:12px;padding:9px 0;font-size:14.5px;line-height:1.45}
+.panel li.junta-pende .de{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;color:var(--texto);overflow-wrap:anywhere}
+.panel li.junta-pende .de em{margin:0;font-size:12.5px;font-style:normal;color:var(--apagado);white-space:normal}
+.panel li.junta-pende .mas{flex:none;margin:1px 0 0;white-space:nowrap}
+.panel li.junta-pende.hecha .de span{color:var(--apagado)}
+.panel li.junta-pende .mas:disabled{color:var(--bien);cursor:default}
+.junta-dicho{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px}
+.junta-dicho .busca{flex:none;margin:0;align-items:center;gap:12px}
+.junta-dicho .busca .callado{white-space:nowrap}
+.junta-dicho ol{flex:1;min-height:0;overflow-y:auto;list-style:none;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+.junta-dicho li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:12px;padding:6px 0;font-size:15px;line-height:1.55;color:var(--texto)}
+.junta-dicho li em{font-style:normal;font-size:12.5px;line-height:1.9;text-align:right;font-variant-numeric:tabular-nums;color:var(--tenue)}
+.junta-dicho li.vacio{display:block}
+.junta .obra-botones{flex:none;margin-top:0}
+#jPie{flex:none;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Con poca altura (un portatil), la lista y el acta mandan: lo demas se aprieta. */
+@media (min-width:1100px) and (max-height:900px){
+  .junta-nueva{gap:9px}
+  .junta-datos{gap:7px}
+  .junta-datos input[type="text"],.junta-datos select{padding:7px 12px;font-size:14px}
+  .junta-nueva .hacer{flex-wrap:nowrap;gap:8px;padding-top:2px}
+  .junta-nueva .hacer button{min-height:38px;padding:0 8px;font-size:13.5px}
+  .junta-motor{padding-top:9px;gap:4px}
+  .junta{padding:14px 20px}
+  /* La ficha se desplaza entera, y lo que se hace con el acta se queda abajo, a la vista. */
+  .junta{overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+  .junta .obra-vista{flex:none;gap:9px}
+  .junta-acta{flex:none}
+  .junta-acta .obra-parte{overflow:visible}
+  .junta-dicho{flex:none}
+  .junta-dicho ol{flex:none;overflow:visible}
+  #jHacer:not(:empty){position:sticky;bottom:-14px;z-index:1;margin:0 -20px;padding:14px 20px 12px;background:linear-gradient(to bottom,rgba(255,255,255,0),var(--tarjeta) 12px)}
+  .junta .hacer button{min-height:38px}
+}
+
 .teselas{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tesela{
   border:0;border-radius:12px;background:var(--hueco);padding:11px 6px 10px;text-align:center;
@@ -1076,6 +1175,10 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
   body[data-escena="ella"] .flota{display:none}
   #fecha{display:none}
 }
+/* Las reuniones con menos anchura: la lista, algo mas estrecha. */
+@media (min-width:1100px) and (max-width:1479px){
+  .c-reuniones{grid-template-columns:minmax(270px,.6fr) minmax(0,1.4fr)}
+}
 /* Con menos anchura la agenda va a dos columnas: el calendario y, a su lado, las tareas encima de lo demas. */
 @media (min-width:1100px) and (max-width:1599px){
   .c-agenda{grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr);grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)}
@@ -1145,7 +1248,11 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
   .persona{min-height:auto;overflow:visible}
   .persona .campos{flex:none;overflow:visible;margin-right:0;padding-right:0}
   .c-proyectos{grid-template-columns:minmax(0,1fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+  .c-reuniones{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-auto-rows:max-content;align-content:start;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+  .c-reuniones .junta{grid-column:auto;grid-row:auto}
+  .junta-dicho ol{max-height:420px}
   .obras{min-height:260px;max-height:330px}
+  .juntas{min-height:150px}
   .obra{min-height:auto;overflow:visible}
   .obra-vista,.obra-forma{flex:none}
   .obra-cuerpo{display:block;overflow:visible}
