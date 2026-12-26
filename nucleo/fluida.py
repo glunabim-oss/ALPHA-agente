@@ -542,9 +542,19 @@ def reintenta() -> None:
 def _pase(agente, via: str) -> dict:
     lista = manos(agente)
     ids, fuera = _pon_manos(lista)
-    hecho = urllib.parse.quote(_pon_agente(ids), safe="")
+    cambio = False
+    try:
+        hecho = _pon_agente(ids)
+    except Fallo as exc:
+        # La voz de la casa, si esta cuenta no puede ponersela a un agente: con la de reserva,
+        # sin rehacer nada, y queda dicho por que. Si con esa falla igual, no era la voz.
+        hecho = vozpro.con_reserva(lambda: _pon_agente(ids), exc)
+        cambio = True
+    hecho = urllib.parse.quote(hecho, safe="")
     dado = {"manos": [n for n in lista if n not in fuera], "fuera": fuera,
             "nota": cerebro.ahora_dicho() + _hilo() + " Empieza la conversación."}
+    if cambio:
+        dado["voz_cambio"] = True              # la ventana vuelve a mirar con que voz habla, y lo dice
     if via == "websocket":
         # La otra via: mas lenta, pero pasa por redes que no dejan salir el audio directo.
         firmada = str(_llama("GET", "/v1/convai/conversation/get-signed-url?agent_id=" + hecho).get("signed_url") or "")

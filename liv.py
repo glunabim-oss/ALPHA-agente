@@ -5,10 +5,14 @@ import sys
 import threading
 import time
 
-from nucleo import VERSION, conectores, correo, instala, limpia, lugar, nube, pc, personalidad, tecla, ventana
+from nucleo import VERSION, conectores, correo, instala, limpia, lugar, nube, pc, personalidad, tecla, ventana, vozpro
 from nucleo.servidor import Liv, Servidor
 
 SIN_VENTANA = 150          # segundos sin noticias de la ventana para darla por cerrada
+# Lo que la ventana cuenta de su permiso de microfono.
+MICRO = {"granted": "El microfono ya esta permitido en la ventana.",
+         "prompt": "La ventana pedira permiso para usar el microfono la primera vez.",
+         "denied": "El microfono esta bloqueado en la ventana: se permite en el candado, arriba a la izquierda."}
 
 
 def main() -> int:
@@ -23,10 +27,17 @@ def main() -> int:
     if viejos:
         print(f"He cerrado {viejos} motor(es) de voz que quedaron abiertos de antes.")
     personalidad.siembra()                        # deja a la vista el archivo del caracter
+    try:
+        if vozpro.asienta():                      # la voz de la casa, si no se eligio otra a mano
+            print(f"LIV habla con su voz ({vozpro.CASA['nombre']}).")
+        # Si esa voz tiene recargo de creditos, que se sepa. Aparte: no retrasa la ventana.
+        threading.Thread(target=vozpro.mira_casa, daemon=True, name="liv-voz-casa").start()
+    except Exception:                             # noqa: BLE001
+        pass
     # Los conectores (MCP) arrancan aparte: uno lento no retrasa la ventana.
     threading.Thread(target=conectores.ACTIVOS.arranca, daemon=True, name="liv-mcp").start()
     liv = Liv()
-    servidor = Servidor(liv)
+    servidor = Servidor.en_casa(liv)             # misma direccion cada vez: el microfono queda permitido
     threading.Thread(target=servidor.serve_forever, daemon=True, name="liv-servidor").start()
 
     def llamada():
@@ -58,12 +69,15 @@ def main() -> int:
     else:
         print("Esta ventana negra puede quedarse minimizada. Para cerrar LIV, usa «cerrar».")
         ventana.minimiza_consola()
-    vista = False
+    vista, micro = False, ""
     try:
         while not liv.salir.wait(timeout=2):
             if liv.pulso and not vista:
                 vista = True
                 print("La ventana de LIV esta abierta y responde.", flush=True)
+            if liv.micro and liv.micro != micro:
+                micro = liv.micro
+                print(MICRO.get(micro, ""), flush=True)
             # La ventana da señales cada segundo y medio. Si deja de darlas, se cerro.
             if liv.pulso and time.monotonic() - liv.pulso > SIN_VENTANA:
                 break

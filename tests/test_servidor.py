@@ -234,7 +234,51 @@ class TurnoTests(Caso):
         self.assertEqual(eventos[0]["codigo"], "PERMISO_NADA")
 
 
+class PuertoTests(Caso):
+    """La misma direccion en cada arranque: es lo que deja al navegador recordar el microfono."""
+
+    def libres(self, cuantos):
+        import socket
+        abiertos = [socket.socket() for _ in range(cuantos)]
+        for s in abiertos:
+            s.bind(("127.0.0.1", 0))
+        puertos = tuple(s.getsockname()[1] for s in abiertos)
+        for s in abiertos:
+            s.close()
+        return puertos
+
+    def casa(self):
+        nuevo = servidor.Servidor.en_casa(servidor.Liv(agente=agente.Agente(cliente=Red().cliente()), sentidos=Falsos()))
+        self.addCleanup(nuevo.server_close)
+        return nuevo
+
+    def test_the_house_port_first_and_the_next_one_when_it_is_taken(self):
+        primero, segundo = self.libres(2)
+        with mock.patch.object(servidor, "PUERTOS", (primero, segundo)):
+            uno, dos, tres = self.casa(), self.casa(), self.casa()
+        self.assertEqual((uno.server_port, dos.server_port), (primero, segundo))
+        # Dos LIV abiertas no escuchan en el mismo puerto (en Windows, reutilizar la direccion lo permitiria).
+        self.assertNotIn(tres.server_port, (0, primero, segundo))
+        self.assertEqual(uno.enlace, f"http://127.0.0.1:{primero}/#{uno.liv.clave}")
+
+    def test_the_house_ports_are_fixed_and_ordinary(self):
+        self.assertEqual(len(set(servidor.PUERTOS)), len(servidor.PUERTOS))
+        for puerto in servidor.PUERTOS:
+            self.assertTrue(1024 < puerto < 49152, puerto)      # ni de sistema ni de los que Windows reparte
+
+
 class PulsoTests(Caso):
+    def test_the_window_tells_which_microphone_permission_it_sees(self):
+        self.abre()
+        self.assertEqual(self.liv.micro, "")
+        self.pide("/api/pulso", {"mic": "granted"})
+        self.assertEqual(self.liv.micro, "granted")
+        self.pide("/api/pulso", {"mic": "cualquier cosa"})
+        self.pide("/api/pulso", {})
+        self.assertEqual(self.liv.micro, "granted", "lo que no es un permiso no cuenta")
+        self.pide("/api/pulso", {"mic": "denied"})
+        self.assertEqual(self.liv.micro, "denied")
+
     def test_the_hotkey_call_is_delivered_once(self):
         self.abre()
         self.liv.llamada.set()

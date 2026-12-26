@@ -33,6 +33,7 @@ class Eleven:
         self.sin_ajustes = False         # rechaza los ajustes finos (turnos, ritmo)
         self.sin_sistema = False         # rechaza las herramientas del sistema (callar, colgar)
         self.sin_viva = False            # rechaza el modo expresivo
+        self.sin_voz = {}                # voz -> codigo: las voces que esta cuenta no puede poner a un agente
         self.firmada = ""                # otra direccion firmada que la de costumbre
         self.conversaciones = {}         # id -> lo que ElevenLabs cuenta de ella
         yo = self
@@ -76,6 +77,14 @@ class Eleven:
                 crea = ruta == "/v1/convai/agents/create" and self.command == "POST"
                 if crea or (ruta.startswith("/v1/convai/agents/") and self.command == "PATCH"):
                     ficha = cuerpo["conversation_config"]
+                    if ficha["tts"]["voice_id"] in yo.sin_voz:
+                        codigo = yo.sin_voz[ficha["tts"]["voice_id"]]
+                        if codigo == 422:
+                            return self._sale(422, {"detail": [{"loc": ["body", "conversation_config", "tts", "voice_id"],
+                                                                "msg": "Voice is not available for this workspace",
+                                                                "type": "value_error"}]})
+                        return self._sale(codigo, {"detail": {"status": "voice_not_found",
+                                                              "message": "A voice with that id was not found."}})
                     if ficha["tts"]["model_id"] in yo.voces_malas:
                         return self._sale(422, {"detail": [{"loc": ["body", "conversation_config", "tts", "model_id"],
                                                             "msg": "Model not available for this agent", "type": "value_error"}]})
@@ -133,10 +142,16 @@ class Eleven:
                 if v["ruta"].startswith(empieza) and (metodo is None or v["metodo"] == metodo)]
 
 
-def con_eleven(caso, clave=True):
+def con_eleven(caso, clave=True, casa=False):
+    """`casa`: con la voz de la casa, como en la LIV de verdad. Sin ella, la de la cuenta."""
     eleven = Eleven()
     caso.addCleanup(eleven.cierra)
+    if not casa:
+        parche = mock.patch.dict(vozpro.CASA, clear=True)
+        parche.start()
+        caso.addCleanup(parche.stop)
     for parche in (mock.patch.object(vozpro, "BASE", eleven.base),
+                   mock.patch.dict(vozpro.ESTADO, {"porque": "", "fallos": 0, "sin_tono": ""}),
                    mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}),
                    mock.patch.dict(fluida.PENDIENTES, clear=True)):
         parche.start()
@@ -171,6 +186,111 @@ class Caso(unittest.TestCase):
         fluida.CONTADAS.clear()
         self.eleven = con_eleven(self)
         self.agente = agente.Agente(catalogo=(SUMA, BORRA, ROTA))
+
+
+KATE = "EYBbN7OENxAX5QX56IiW"
+CON_KATE = {"voz": KATE, "nombre": "Kate", "modelo": "eleven_v4_turbo", "casa": KATE,
+            "reserva": {"voz": "v-valeria", "nombre": "Valeria"}}
+
+
+class CasaTests(unittest.TestCase):
+    """La voz de la casa en la conversacion fluida: el agente habla con ella, y si la cuenta
+    no puede ponersela a un agente, sigue con la de reserva en vez de quedarse sin conversar."""
+
+    def setUp(self):
+        casa_de_prueba(self)
+        HECHAS.clear()
+        fluida.ULTIMO.update(cuando=0.0, hablado=[])
+        fluida.CONTADAS.clear()
+        self.eleven = con_eleven(self, clave=False, casa=True)
+        lugar.CLAVE_VOZ.write_text(BUENA, encoding="utf-8")
+        lugar.ajusta(voz_pro=dict(CON_KATE))
+        self.agente = agente.Agente(catalogo=(SUMA,))
+
+    def voz_del_agente(self):
+        return list(self.eleven.agentes.values())[-1]["conversation_config"]["tts"]["voice_id"]
+
+    def test_the_agent_speaks_with_the_house_voice(self):
+        dado = fluida.pase(self.agente)
+        self.assertEqual(dado["pase"], "pase-agent_1")
+        self.assertNotIn("voz_cambio", dado)
+        self.assertEqual(self.voz_del_agente(), KATE)
+        self.assertEqual(vozpro.estado()["casa"]["fuera"], "")
+
+    def test_an_agent_from_before_gets_the_house_voice_in_place(self):
+        lugar.ajusta(voz_pro={"voz": "v-valeria", "nombre": "Valeria", "modelo": "eleven_v4_turbo"})
+        fluida.pase(self.agente)                       # el agente de antes, con la voz de antes
+        self.assertEqual(self.voz_del_agente(), "v-valeria")
+        self.assertTrue(vozpro.asienta())              # LIV se pone al dia: la voz de la casa
+        manos = len(self.eleven.manos)
+        self.assertEqual(fluida.pase(self.agente)["pase"], "pase-agent_1")
+        self.assertEqual((len(self.eleven.agentes), len(self.eleven.manos)), (1, manos), "el mismo agente")
+        self.assertEqual(self.voz_del_agente(), KATE)
+
+    def test_if_the_account_cannot_give_it_to_an_agent_the_reserve_takes_over(self):
+        for codigo in (422, 404, 400, 403):
+            with self.subTest(codigo=codigo):
+                self.eleven.agentes.clear()
+                self.eleven.sin_voz = {KATE: codigo}
+                lugar.ajusta(fluida={}, voz_pro=dict(CON_KATE))
+                dado = fluida.pase(self.agente)
+                self.assertEqual((dado["pase"], dado["voz_cambio"]), ("pase-agent_1", True), "se puede conversar")
+                self.assertEqual(self.voz_del_agente(), "v-valeria")
+                ahora = vozpro.estado()
+                self.assertEqual((ahora["voz"], ahora["nombre"], ahora["casa"]["puesta"]), ("v-valeria", "Valeria", False))
+                self.assertTrue(ahora["casa"]["fuera"], "queda dicho por que")
+        # Y la vez siguiente va derecha con la de reserva: no se vuelve a intentar con la de la casa.
+        antes = len(self.eleven.vistas)
+        otra = fluida.pase(self.agente)
+        self.assertNotIn("voz_cambio", otra)
+        self.assertEqual([(v["metodo"], v["ruta"]) for v in self.eleven.vistas[antes:]],
+                         [("GET", "/v1/convai/conversation/token")])
+
+    def test_an_agent_from_before_is_kept_and_only_its_voice_stays(self):
+        lugar.ajusta(voz_pro={"voz": "v-valeria", "nombre": "Valeria", "modelo": "eleven_v4_turbo"})
+        fluida.pase(self.agente)
+        self.assertTrue(vozpro.asienta())
+        self.eleven.sin_voz = {KATE: 422}
+        manos = len(self.eleven.manos)
+        dado = fluida.pase(self.agente)
+        self.assertEqual((dado["pase"], dado["voz_cambio"]), ("pase-agent_1", True))
+        self.assertEqual((len(self.eleven.agentes), len(self.eleven.manos)), (1, manos),
+                         "ni otro agente ni otras herramientas")
+        self.assertEqual(self.voz_del_agente(), "v-valeria")
+        self.assertIn("Voice is not available for this workspace", vozpro.estado()["casa"]["fuera"])
+
+    def test_a_voice_chosen_by_hand_is_not_swapped_in_an_agent(self):
+        lugar.ajusta(voz_pro={"voz": KATE, "nombre": "Kate", "modelo": "eleven_v4_turbo", "mano": True})
+        self.eleven.sin_voz = {KATE: 422}
+        with self.assertRaises(Fallo) as mal:
+            fluida.pase(self.agente)
+        self.assertEqual(mal.exception.code, "VOZ_RECHAZA")
+        self.assertEqual(vozpro.estado()["voz"], KATE)
+        self.assertEqual(self.eleven.agentes, {})
+
+    def test_when_the_reserve_is_rejected_too_it_was_not_the_voice(self):
+        self.eleven.sin_voz = {KATE: 422, "v-valeria": 422}
+        with self.assertRaises(Fallo) as mal:
+            fluida.pase(self.agente)
+        self.assertEqual(mal.exception.code, "VOZ_RECHAZA")
+        self.assertEqual(lugar.ajustes()["voz_pro"], CON_KATE)
+        self.assertEqual(vozpro.estado()["casa"]["fuera"], "")
+
+    def test_tools_deleted_in_the_dashboard_do_not_blame_the_voice(self):
+        fluida.pase(self.agente)
+        self.eleven.manos.clear()
+        memoria.recuerda("Algo nuevo.")               # obliga a poner el agente al día: ahí se nota que faltan
+        dado = fluida.pase(self.agente)
+        self.assertNotIn("voz_cambio", dado)
+        self.assertEqual(self.voz_del_agente(), KATE)
+        self.assertEqual(lugar.ajustes()["voz_pro"], CON_KATE)
+
+    def test_a_failure_that_is_not_about_the_voice_keeps_it(self):
+        self.eleven.sin_permiso = True
+        with self.assertRaises(Fallo) as mal:
+            fluida.pase(self.agente)
+        self.assertEqual(mal.exception.code, "CLAVE_VOZ_PERMISO")
+        self.assertEqual((vozpro.estado()["voz"], vozpro.estado()["casa"]["fuera"]), (KATE, ""))
 
 
 class PrepararTests(Caso):

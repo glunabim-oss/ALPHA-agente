@@ -10,8 +10,10 @@ servidor en una peticion de pagina—, y solo sirve los archivos de una lista.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import secrets
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -54,6 +56,7 @@ NORMA = ("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
          "connect-src 'self' https://api.elevenlabs.io wss://api.elevenlabs.io "
          "https://livekit.rtc.elevenlabs.io wss://livekit.rtc.elevenlabs.io")
 CABE = 8 * 1024 * 1024     # lo mas que se acepta en una peticion
+MICROS = ("granted", "prompt", "denied")       # lo que un navegador dice de un permiso
 GUARDA = 40                # audios que se tienen listos a la vez
 
 
@@ -195,6 +198,7 @@ class Liv:
         self.llamada = threading.Event()
         self.salir = threading.Event()
         self.pulso = 0.0
+        self.micro = ""                            # «granted», «prompt» o «denied», cuando la ventana lo cuenta
         self.hablador = None
         # Los encargos aparte trabajan con la clave, el modelo y los conectores de este agente.
         encargos.conecta(self.agente)
@@ -455,6 +459,8 @@ class Puerta(BaseHTTPRequestHandler):
             self._responde(_json(tablero.vivo()))
         elif ruta == "pulso":
             a.pulso = time.monotonic()
+            if dato.get("mic") in MICROS:
+                a.micro = dato["mic"]              # el permiso de microfono que ve la ventana
             llamada = a.llamada.is_set()
             a.llamada.clear()
             tocan = avisos.vencidos()
@@ -674,12 +680,38 @@ def _tipo(audio: bytes) -> str:
     return "audio/wav" if audio[:4] == b"RIFF" else "audio/mpeg"
 
 
+# Los puertos de casa. Con el mismo puerto, la ventana tiene siempre la misma direccion y el
+# navegador le guarda lo que se le permite (el microfono). Si estan ocupados, uno cualquiera.
+PUERTOS = (47821, 47822, 47823)
+
+
 class Servidor(ThreadingHTTPServer):
     daemon_threads = True
+    # En Windows, reutilizar la direccion deja que dos programas escuchen en el mismo puerto:
+    # con un puerto fijo, dos LIV abiertas se pisarian. Alli se pide el puerto en exclusiva.
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, liv: Liv | None = None, puerto: int = 0):
         super().__init__(("127.0.0.1", puerto), Puerta)
         self.liv = liv or Liv()
+
+    def server_bind(self):
+        exclusivo = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if exclusivo is not None and not self.allow_reuse_address:
+            self.socket.setsockopt(socket.SOL_SOCKET, exclusivo, 1)
+        super().server_bind()
+
+    @classmethod
+    def en_casa(cls, liv: Liv | None = None) -> "Servidor":
+        """El servidor en el primer puerto de casa que este libre, o en uno cualquiera."""
+        liv = liv or Liv()
+        for puerto in (*PUERTOS, 0):
+            try:
+                return cls(liv, puerto)
+            except OSError:
+                if not puerto:
+                    raise
+        raise OSError("sin puerto")                # no se llega: el 0 siempre da uno o lanza
 
     @property
     def enlace(self) -> str:

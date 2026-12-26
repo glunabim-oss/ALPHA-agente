@@ -353,6 +353,28 @@ test('Mientras hace una cosa no acepta otra, y lo dice',async()=>{
   suelta();await primero;
 });
 
+test('La ventana cuenta con el pulso qué permiso de micrófono ve, y si cambia, el nuevo',async()=>{
+  const permiso={state:'granted'};
+  const v=await abre({},{prepara:c=>{c.navigator.permissions={query:async q=>{assert.equal(q.name,'microphone');return permiso}}}});
+  const [late]=v.relojes.find(([,ms])=>ms===1500);
+  await late();
+  assert.deepEqual(v.llamo('pulso').map(c=>c[1]),[{mic:'granted'}]);
+  permiso.state='denied';
+  permiso.onchange();                                    // la persona lo bloquea en el candado
+  await late();
+  assert.deepEqual(v.llamo('pulso').map(c=>c[1]).at(-1),{mic:'denied'});
+});
+
+test('Un navegador que no cuenta sus permisos no rompe el pulso',async()=>{
+  const v=await abre();
+  const [late]=v.relojes.find(([,ms])=>ms===1500);
+  await late();
+  assert.deepEqual(v.llamo('pulso').map(c=>c[1]),[{}]);
+  const rara=await abre({},{prepara:c=>{c.navigator.permissions={query:()=>{throw Error('no')}}}});
+  await rara.relojes.find(([,ms])=>ms===1500)[0]();
+  assert.deepEqual(rara.llamo('pulso').map(c=>c[1]),[{}]);
+});
+
 test('Un aviso que salta se ve y se dice en voz alta',async()=>{
   const dichos=[];
   const v=await abre({pulso:()=>({llamada:false,avisos:[{texto:'Llamar a Hidrotec',tarde:''}]}),
@@ -2483,4 +2505,107 @@ test('Con la cuenta puesta enseña cuál es y deja quitarla de este PC',async()=
   assert.match(v.lineas().at(-1)[1],/Cuenta de correo quitada de este PC/);
   v.ids.correo.onclick();
   assert.equal(campos(v.ids.hablado.children.at(-1)).length,5,'quitada la cuenta, vuelve a pedirla');
+});
+
+// ───── La voz de LIV, puesta de fábrica ─────────────────────────────
+const KATE={voz:'kate',nombre:'Kate',puesta:true,fuera:'',recargo:1};
+const CON_KATE={...CON_PRO,voz:'kate',nombre:'Kate',casa:KATE};
+const VOCES_KATE=[{id:'kate',nombre:'Kate',detalle:'la voz de LIV · mujer · en español'},...VOCES_PRO];
+const notaCasa=caja=>caja.children.find(k=>k.className==='casanota');
+const cajaDeVoz=async(pro,rutas={})=>{
+  const v=await abre({voz_voces:()=>({voces:VOCES_KATE}),...rutas},{estado:{voz_pro:pro,velocidad:1}});
+  v.ids.voz.onclick();
+  await new Promise(r=>setTimeout(r,10));
+  return {v,caja:v.ids.hablado.children[0]};
+};
+// Lo dicho en la conversación sobre la voz de LIV (la caja de la voz, que también está ahí, no cuenta).
+const deLaCasa=v=>v.lineas().filter(l=>l[0]==='hace'&&/voz de LIV/.test(l[1]));
+
+test('La voz de LIV viene puesta y sale la primera de la lista; sin nada que avisar, no avisa de nada',async()=>{
+  const {v,caja}=await cajaDeVoz(CON_KATE);
+  const lista=dentro(caja,'select').at(-1);
+  assert.equal(lista.children[0].textContent,'Kate — la voz de LIV · mujer · en español');
+  assert.equal(lista.value,'kate');
+  assert.equal(notaCasa(caja).hidden,true);
+  assert.equal(notaCasa(caja).textContent,'');
+  // La nota de cómo habla sigue justo debajo de sus botones.
+  const grupo=caja.children.find(k=>k.className==='tonos');
+  assert.equal(caja.children[caja.children.indexOf(grupo)+1].className,'tononota');
+  assert.equal(deLaCasa(v).length,0);
+});
+
+test('Un estado sin datos de la voz de LIV (un servidor de antes) no rompe la caja de la voz',async()=>{
+  const {caja}=await cajaDeVoz({...CON_PRO});
+  assert.equal(notaCasa(caja).hidden,true);
+});
+
+test('Si la voz de LIV gasta más créditos de lo normal, se dice en su caja',async()=>{
+  const {caja}=await cajaDeVoz({...CON_KATE,casa:{...KATE,recargo:2.5}});
+  assert.equal(notaCasa(caja).hidden,false);
+  assert.match(notaCasa(caja).textContent,/^Esta voz gasta 2,5 veces los créditos normales/);
+});
+
+test('Con otra voz elegida, el recargo de la voz de LIV no se menciona',async()=>{
+  const {caja}=await cajaDeVoz({...CON_PRO,casa:{...KATE,puesta:false,recargo:2.5}});
+  assert.equal(notaCasa(caja).hidden,true);
+});
+
+test('Si la cuenta no puede usar la voz de LIV, su caja dice con cuál habla y por qué, sin repetirlo al abrir',async()=>{
+  const fuera='Tu plan de ElevenLabs no permite esto.';
+  const {v,caja}=await cajaDeVoz({...CON_PRO,casa:{...KATE,puesta:false,fuera}});
+  assert.equal(notaCasa(caja).hidden,false);
+  assert.equal(notaCasa(caja).textContent,'La voz de LIV (Kate) no se ha podido usar con tu cuenta de ElevenLabs y hablo con Valeria. '
+    +'Motivo: Tu plan de ElevenLabs no permite esto. Si la eliges en la lista, la vuelvo a probar.');
+  // Ya estaba así al abrir LIV: en la conversación no se dice cada vez.
+  assert.equal(deLaCasa(v).length,0);
+});
+
+test('La voz de LIV deja de servir durante un turno: se dice una vez, con qué voz sigue y por qué',async()=>{
+  let pro=CON_KATE;
+  const v=await abre({estado:()=>({...ESTADO,voz_pro:pro}),turno:()=>[{t:'texto',d:'Hola.'},FIN]});
+  assert.equal(deLaCasa(v).length,0);
+  // Durante el turno, el servidor ha tenido que pasar a la voz de reserva.
+  pro={...CON_PRO,casa:{...KATE,puesta:false,fuera:'Esa voz ya no está.'}};
+  await v.escribe('hola');
+  await espera();
+  assert.deepEqual(deLaCasa(v),[['hace','No he podido usar la voz de LIV (Kate) con tu cuenta de ElevenLabs, y hablo con Valeria. '
+    +'Motivo: Esa voz ya no está. La puedes volver a elegir en «Voz y oído».']]);
+  await v.escribe('otra vez');
+  await espera();
+  assert.equal(deLaCasa(v).length,1,'lo repitió');
+});
+
+test('Mientras la voz de LIV funciona, tras un turno no se dice nada de ella',async()=>{
+  const v=await abre({estado:()=>({...ESTADO,voz_pro:CON_KATE}),turno:()=>[{t:'texto',d:'Hola.'},FIN]});
+  await v.escribe('hola');
+  await espera();
+  assert.equal(deLaCasa(v).length,0);
+});
+
+test('Fluida: si el agente no puede hablar con la voz de LIV, sigue con la de reserva y se dice',async()=>{
+  let pro=CON_KATE;
+  const a=agentes();
+  const v=await abre({estado:()=>({...ESTADO,...FLUIDA,voz_pro:pro}),
+    fluida_pase:()=>{
+      pro={...CON_PRO,casa:{...KATE,puesta:false,fuera:'tts.voice_id: Voice is not available.'}};
+      return {...PASE,voz_cambio:true};
+    }},{prepara:c=>{c.ElevenLabsAgents=a.lib}});
+  const antes=v.llamo('estado').length;
+  v.ids.mic.onclick();
+  await espera();
+  assert.equal(a.abiertas.length,1,'no abrió la conversación');
+  assert.equal(v.llamo('estado').length,antes+1,'no volvió a mirar con qué voz habla');
+  assert.deepEqual(deLaCasa(v).map(l=>l[1]),['No he podido usar la voz de LIV (Kate) con tu cuenta de ElevenLabs, y hablo con Valeria. '
+    +'Motivo: tts.voice_id: Voice is not available. La puedes volver a elegir en «Voz y oído».']);
+});
+
+test('Fluida: con la voz de LIV funcionando, abrir la conversación no vuelve a pedir el estado',async()=>{
+  const a=agentes();
+  const v=await abre({estado:()=>({...ESTADO,...FLUIDA,voz_pro:CON_KATE}),fluida_pase:()=>PASE},{prepara:c=>{c.ElevenLabsAgents=a.lib}});
+  const antes=v.llamo('estado').length;
+  v.ids.mic.onclick();
+  await espera();
+  assert.equal(a.abiertas.length,1);
+  assert.equal(v.llamo('estado').length,antes);
+  assert.equal(deLaCasa(v).length,0);
 });

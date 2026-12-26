@@ -20,6 +20,8 @@ PARA EMPEZAR
    "correo", "voz" y "cerrar".
 4. Pulsa el micrófono, o Ctrl + Alt + Espacio desde cualquier programa, y habla.
    También puedes escribirle.
+   El micrófono ya viene permitido en la ventana de LIV: no hay que aceptar
+   nada. El permiso es solo para esa ventana, no para tu navegador de siempre.
 
 No hay que abrir nada más. La primera vez, la pantalla pregunta cómo quieres
 que te escuche y te hable. Se cambia cuando quieras con el botón "voz", en
@@ -58,13 +60,23 @@ cualquiera de los dos modos. Se pone así:
 1. Crea una cuenta en elevenlabs.io y, en Developers, API Keys, una clave.
 2. En LIV, botón "voz": pega la clave y pulsa "poner voz profesional".
    LIV comprueba la clave pidiendo tus voces; si no vale, no la guarda.
-3. Elige la voz en la lista y pulsa "probar" para oírla.
+3. Viene puesta la voz de LIV (Kate, de mujer y en español). Pulsa "probar"
+   para oírla, o elige otra en la lista.
 Cuesta unos 4 céntimos de dólar por cada mil letras con los modelos pensados
 para conversar (una respuesta normal son 100 o 200 letras). El plan gratis
 da para probarla, pero no deja usar por aquí las voces de su biblioteca: para
 esas hace falta un plan de pago. Si la voz profesional falla (sin saldo, sin
 internet), LIV lo dice con el motivo y habla con la voz que había antes.
 Para quitarla: botón "voz", "quitar voz profesional".
+LA VOZ DE LIV. Es Kate, una voz de la biblioteca de ElevenLabs que su dueña
+comparte para que otros la usen. LIV la usa tal cual: no la añade a tu cuenta
+ni ocupa ninguno de tus huecos de voz. Pide un plan de pago de ElevenLabs. Si
+tu cuenta no puede usarla, LIV sigue con la mejor voz de las tuyas, lo dice
+una vez con el motivo y lo deja escrito en el botón "voz". Si esa voz gasta
+más créditos de lo normal (un recargo que pone su dueña), ese botón lo dice.
+La voz que tú elijas en la lista ya no se cambia sola. En un PC donde LIV ya
+hablaba con otra voz, Kate se pone la primera vez que abres esta versión, y
+la de antes sigue en la lista.
 UNA VOZ A TU GUSTO. Si ninguna de la lista te convence, ElevenLabs deja
 diseñar una nueva describiéndola con palabras (Voice Design): en su web,
 Voices, My Voices, Add a new voice, Voice Design. Escribe cómo la quieres
@@ -209,6 +221,13 @@ SI ALGO NO FUNCIONA
 Abre COMPROBAR.cmd. Prueba todo de una pasada (la conexión con Claude, las
 herramientas, la pantalla, la tecla, el oído y la voz) y dice qué falla y por
 qué. Copia lo que salga y mándalo.
+
+EL MICRÓFONO. La ventana de LIV lo tiene permitido desde que se abre, sin
+preguntar. Si aun así no te oye: mira que el micrófono esté enchufado y sea
+el de entrada en Windows (Configuración, Sistema, Sonido), y que Windows deje
+usarlo a las aplicaciones de escritorio (Configuración, Privacidad y
+seguridad, Micrófono). Si lo bloqueaste a mano en el candado de la ventana,
+LIV lo respeta: se vuelve a permitir ahí mismo.
 
 QUÉ SABE HACER
 --------------
@@ -632,6 +651,12 @@ acordarse otro día; borrar ese archivo lo vacía. Y un registro de los
 que entendió, lo que contestó y cuánto tardó cada parte. Sirve para saber
 por qué algo va lento o mal, no sale de tu PC, y COMPROBAR.cmd enseña los
 últimos. Borrar esa carpeta la deja como recién instalada.
+
+La ventana se abre siempre en la misma dirección de tu propio PC
+(127.0.0.1, puerto 47821; si está ocupado, el 47822 o el 47823). No es una
+página de internet: solo responde desde este PC. Por ser siempre la misma,
+el permiso del micrófono se queda puesto de una vez para otra; vive en la
+carpeta ventana, dentro de la de arriba, y solo vale para esa dirección.
 
 SI VIENES DE ALPHA
 ------------------

@@ -183,6 +183,16 @@ function tiempos(ev){
   di(partes.join(' · '),'hace').classList.add('tiempos');
   LivTablero.tiempos(partes);
 }
+// La voz de LIV (la que trae puesta) no ha servido con esta cuenta y hablo con otra: se dice
+// una vez, cuando pasa. Después queda escrito en la caja de la voz.
+let casaFuera=null;
+function miraCasa(){
+  const pro=(estado&&estado.voz_pro)||{}, fuera=(pro.casa&&pro.casa.fuera)||'';
+  if(casaFuera!==null&&fuera&&fuera!==casaFuera)
+    di('No he podido usar la voz de LIV ('+pro.casa.nombre+') con tu cuenta de ElevenLabs, y hablo con '+pro.nombre
+      +'. Motivo: '+fuera+' La puedes volver a elegir en «Voz y oído».','hace');
+  casaFuera=fuera;
+}
 // Lo que hace a LIV lenta o sorda sin que nada falle: se dice, una vez.
 let avisado='';
 function lentitud(){
@@ -243,6 +253,7 @@ function lentitud(){
 }
 const lista=cosas=>cosas.length>1?cosas.slice(0,-1).join(', ')+' y '+cosas.at(-1):cosas[0];
 function pintaEstado(){
+  miraCasa();
   const lista=$('modelo');
   if(!lista.childElementCount)for(const m of estado.modelos){
     const o=document.createElement('option');
@@ -790,7 +801,18 @@ function vozPro(caja){
   consumoVoz().then(c=>{
     cuenta.textContent=c?'Llevas gastados '+consumoDicho(c)+'.':'No puedo ver lo que llevas gastado: '+consumoFallo;
   });
-  caja.append(lista,tonos,calma,prueba,nuevas,quita,cuenta);
+  // La voz de LIV: si esta cuenta no ha podido usarla, o si gasta más créditos de lo normal.
+  const casa=pro.casa||{};
+  const notaCasa=document.createElement('p');
+  notaCasa.className='casanota';
+  notaCasa.textContent=casa.fuera
+    ?'La voz de LIV ('+casa.nombre+') no se ha podido usar con tu cuenta de ElevenLabs y hablo con '+pro.nombre
+      +'. Motivo: '+casa.fuera+' Si la eliges en la lista, la vuelvo a probar.'
+    :casa.puesta&&casa.recargo>1
+      ?'Esta voz gasta '+String(casa.recargo).replace('.',',')+' veces los créditos normales: es un recargo que le pone su dueña en ElevenLabs.'
+      :'';
+  notaCasa.hidden=!notaCasa.textContent;
+  caja.append(lista,notaCasa,tonos,calma,prueba,nuevas,quita,cuenta);
 }
 
 // ───── La voz de LIV ─────────────────────
@@ -1053,7 +1075,7 @@ async function turno(ruta,cuerpo,audio=false){
     ocupada=false;
     if(!viva)pon('reposo');
     // Tras un turno ya se sabe con qué corre la voz y el oído: se enseña, y se avisa si va mal.
-    dame('estado').then(e=>{estado=e;lecturas();lentitud()}).catch(()=>{});
+    dame('estado').then(e=>{estado=e;lecturas();lentitud();miraCasa()}).catch(()=>{});
   }
 }
 
@@ -1363,6 +1385,8 @@ async function conversaFluida(){
   try{
     // El servidor deja el agente al día en ElevenLabs (la primera vez tarda unos segundos) y da el pase.
     const dado=await dame('fluida_pase',sinDirecta?{via:'websocket'}:{});
+    // El agente no ha podido hablar con la voz de LIV y se le ha puesto la de reserva: se dice.
+    if(dado.voz_cambio){try{estado=await dame('estado');lecturas()}catch(e){}miraCasa()}
     const libreria=await cargaAgentes();
     if(dado.fuera&&dado.fuera.length)di('en la conversación fluida no puedo usar: '+dado.fuera.join(', '),'hace');
     const con=via=>libreria.Conversation.startSession({
@@ -1537,10 +1561,21 @@ function anuncia(dicho){
 }
 const ACABO={hecho:'He terminado un encargo: ',medias:'Un encargo se ha quedado a medias: ',
              tope:'He parado un encargo por el tope de gasto: ',fallo:'No he podido terminar un encargo: '};
+// El permiso de micrófono que ve esta ventana. LIV lo deja concedido antes de abrirla; con el
+// pulso se cuenta lo que el navegador dice de verdad, y así se sabe si lo ha respetado.
+let micro='';
+function miraMicro(){
+  try{
+    navigator.permissions.query({name:'microphone'}).then(p=>{
+      micro=p.state;
+      p.onchange=()=>{micro=p.state};
+    },()=>{});
+  }catch(e){}                                             // un navegador que no lo cuenta: no pasa nada
+}
 async function late(){
   if(cerrada)return;
   let d;
-  try{d=await dame('pulso')}catch(e){return}             // sin servidor se reintenta solo
+  try{d=await dame('pulso',micro?{mic:micro}:{})}catch(e){return}   // sin servidor se reintenta solo
   for(const a of d.avisos||[]){
     di(a.cita?'agenda':'aviso'+(a.tarde?' · era para '+a.tarde:''),'hace');
     di(a.texto,'dice');
@@ -1627,6 +1662,7 @@ async function arranca(){
   catch(e){fallo(e);return}
   pintaEstado();
   pon('reposo');
+  miraMicro();
   setInterval(late,PULSO);
   setInterval(ronda,PANELES);
   vigila();
