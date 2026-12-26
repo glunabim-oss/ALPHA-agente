@@ -2,12 +2,13 @@
 import datetime as dt
 import os
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
 
-from nucleo import archivos, avisos, memoria, pc
+from nucleo import archivos, avisos, lugar, memoria, pc
 from nucleo.errores import Fallo
 from tests.apoyo import casa_de_prueba
 
@@ -56,6 +57,180 @@ class AbrirTests(unittest.TestCase):
         with self.assertRaises(Fallo) as mal:
             pc.tecla("borrar_todo")
         self.assertEqual(mal.exception.code, "TECLA_NO")
+
+
+class GuardarTests(unittest.TestCase):
+    """Lo que LIV guarda no se pierde porque otro lo este leyendo, ni porque no se deje leer un instante."""
+
+    def setUp(self):
+        self.ruta = casa_de_prueba(self) / "cosas.json"
+        for parche in (mock.patch.object(lugar, "_SIN_LEER", set()), mock.patch.object(lugar, "PAUSA", 0.005)):
+            parche.start()
+            self.addCleanup(parche.stop)
+
+    def test_reading_while_saving_never_sees_an_empty_house_nor_makes_saving_fail(self):
+        lugar.guarda(self.ruta, {"n": 0})
+        malas, fin = [], threading.Event()
+
+        def mira():
+            while not fin.is_set():
+                visto = lugar.lee(self.ruta, None)
+                if visto is None:
+                    malas.append("vacio")
+
+        def suma():
+            try:
+                for n in range(150):
+                    lugar.guarda(self.ruta, {"n": n, "relleno": "x" * 4000})
+            except OSError as exc:
+                malas.append(type(exc).__name__)
+        hilos = [threading.Thread(target=mira) for _ in range(3)] + [threading.Thread(target=suma) for _ in range(2)]
+        for hilo in hilos:
+            hilo.start()
+        for hilo in hilos[3:]:
+            hilo.join(60)
+        fin.set()
+        for hilo in hilos[:3]:
+            hilo.join(10)
+        self.assertEqual(malas, [])
+        self.assertEqual(lugar.lee(self.ruta, {})["n"], 149)
+
+    def test_a_file_held_for_a_moment_by_someone_else_is_tried_again(self):
+        lugar.guarda(self.ruta, {"n": 1})
+        de_verdad, veces = os.replace, []
+
+        def ocupado(origen, destino):
+            veces.append(1)
+            if len(veces) < 4:
+                raise PermissionError(13, "ocupado")
+            de_verdad(origen, destino)
+        with mock.patch.object(lugar.os, "replace", side_effect=ocupado):
+            lugar.guarda(self.ruta, {"n": 2})
+        self.assertEqual((len(veces), lugar.lee(self.ruta, {})), (4, {"n": 2}))
+
+    def test_what_could_not_be_read_is_never_written_over(self):
+        lugar.guarda(self.ruta, {"citas": [1, 2, 3]})
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError(13, "ocupado")):
+            visto = lugar.lee(self.ruta, {})
+        self.assertEqual(visto, {})
+        with self.assertRaises(PermissionError):
+            lugar.guarda(self.ruta, {**visto, "nueva": 4})
+        self.assertEqual(lugar.lee(self.ruta, {}), {"citas": [1, 2, 3]}, "lo que habia sigue ahi")
+        lugar.guarda(self.ruta, {"citas": [1, 2, 3, 4]})
+        self.assertEqual(lugar.lee(self.ruta, {}), {"citas": [1, 2, 3, 4]}, "y despues se guarda con normalidad")
+
+
+class NubeTests(unittest.TestCase):
+    """OneDrive: donde estan de verdad las carpetas, buscar en todo y los archivos que no se han bajado."""
+
+    def setUp(self):
+        self.fuera = Path(tempfile.mkdtemp(prefix="liv-nube-")).resolve()
+        self.addCleanup(__import__("shutil").rmtree, self.fuera, True)
+        self.casa = self.fuera / "casa"
+        self.nube = self.casa / "OneDrive - Estudio"
+        (self.nube / "Proyectos/Hospital/03 Planos").mkdir(parents=True)
+        self.plano = self.nube / "Proyectos/Hospital/03 Planos/Planta 2 rejillas.txt"
+        self.plano.write_text("VEX-03: 1200 m3/h", encoding="utf-8")
+        for parche in (mock.patch.object(Path, "home", return_value=self.casa),
+                       mock.patch.dict(os.environ), mock.patch.object(pc, "_segun_windows", return_value=None)):
+            parche.start()
+            self.addCleanup(parche.stop)
+        for nombre in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer"):
+            os.environ.pop(nombre, None)
+
+    def test_a_search_with_no_folder_looks_in_all_of_onedrive(self):
+        (self.casa / "Documents").mkdir()
+        self.assertIn(str(self.plano), archivos.buscar("rejillas planta"))
+        self.assertIn(str(self.plano), archivos.buscar("rejillas", "onedrive"))
+        self.assertIn(str(self.plano), archivos.buscar("rejillas", "OneDrive - Estudio"))
+        self.assertIn("No hay nada", archivos.buscar("rejillas", "documentos"))
+
+    def test_documents_inside_onedrive_are_found_and_only_once(self):
+        documentos = self.nube / "Documentos"
+        documentos.mkdir()
+        (documentos / "memoria ventilacion.txt").write_text("x", encoding="utf-8")
+        self.assertEqual(pc.carpeta("mis documentos").resolve(), documentos)
+        self.assertEqual(archivos.buscar("memoria ventilacion").count("memoria ventilacion.txt"), 1)
+        self.assertIn("Documentos", archivos.buscar("documentos"), "la carpeta en si tambien sale")
+
+    def test_what_windows_says_wins_over_an_old_empty_folder(self):
+        vieja, buena = self.casa / "Documents", self.nube / "Documentos"
+        vieja.mkdir()
+        buena.mkdir()
+        self.assertEqual(pc.carpeta("documentos"), vieja, "sin Windows que lo diga, la de siempre")
+        with mock.patch.object(pc, "_segun_windows", return_value=buena):
+            self.assertEqual(pc.carpeta("documentos"), buena)
+        otra = self.fuera / "Otro disco"
+        otra.mkdir()
+        with mock.patch.object(pc, "_segun_windows", return_value=otra):
+            self.assertEqual(pc.carpeta("documentos"), vieja, "fuera de su carpeta de usuario no se entra")
+
+    def test_personal_and_work_onedrive_are_both_there_and_none_twice(self):
+        personal = self.casa / "OneDrive"
+        personal.mkdir()
+        os.environ["OneDrive"] = os.environ["OneDriveCommercial"] = str(self.nube)
+        self.assertEqual(pc.nubes(), [self.nube, personal])
+        self.assertEqual(pc.carpeta("onedrive"), self.nube, "la que Windows da por principal")
+        self.assertEqual(archivos.raices("mi OneDrive"), [self.nube, personal])
+
+    def test_a_onedrive_on_another_disk_stays_outside_and_it_says_so(self):
+        lejos = self.fuera / "D" / "OneDrive"
+        (lejos / "Proyectos").mkdir(parents=True)
+        os.environ["OneDrive"] = str(lejos)
+        self.assertEqual(pc.nubes(), [self.nube])
+        self.assertEqual(pc.nube_fuera(), lejos)
+        with self.assertRaises(Fallo) as mal:
+            archivos._dentro(lejos / "Proyectos")
+        self.assertEqual(mal.exception.code, "RUTA_FUERA")
+        self.assertIn("OneDrive está fuera", str(mal.exception))
+        with self.assertRaises(Fallo) as mal:
+            archivos._dentro(self.fuera / "otra")
+        self.assertNotIn("OneDrive", str(mal.exception))
+
+    def test_a_search_that_ran_out_of_time_does_not_say_there_is_nothing(self):
+        dicho = archivos.buscar("no existe esto", segundos=-1)
+        self.assertIn("no me ha dado tiempo", dicho)
+        self.assertNotIn("No hay nada", dicho)
+
+    def test_a_file_only_in_the_cloud_is_marked_and_read_once_it_comes_down(self):
+        with mock.patch.object(pc, "sin_bajar", return_value=True):
+            self.assertIn("solo en la nube", archivos.buscar("rejillas"))
+            self.assertIn("1200 m3/h", archivos.leer(str(self.plano)))
+        self.assertNotIn("solo en la nube", archivos.buscar("rejillas"))
+
+    def test_if_onedrive_does_not_bring_it_she_says_why(self):
+        with mock.patch.object(pc, "sin_bajar", return_value=True), \
+                mock.patch.object(Path, "open", side_effect=OSError(22, "el proveedor de nube no se ejecuta")):
+            with self.assertRaises(Fallo) as mal:
+                archivos.leer(str(self.plano))
+        self.assertEqual(mal.exception.code, "NUBE_FALLO")
+        self.assertIn("OneDrive esté abierto", str(mal.exception))
+
+    def test_a_huge_file_in_the_cloud_is_not_waited_for(self):
+        with mock.patch.object(pc, "sin_bajar", return_value=True), mock.patch.object(archivos, "BAJA", -1):
+            with self.assertRaises(Fallo) as mal:
+                archivos.mirar(str(self.plano))
+        self.assertEqual(mal.exception.code, "NUBE_GRANDE")
+
+    @unittest.skipUnless(pc.WINDOWS, "las marcas de archivo son de Windows")
+    def test_windows_marks_are_read_for_real(self):
+        self.assertFalse(pc.sin_bajar(self.plano))
+        ctypes = __import__("ctypes")
+        self.assertTrue(ctypes.windll.kernel32.SetFileAttributesW(str(self.plano), 0x1000))
+        self.assertTrue(pc.sin_bajar(self.plano))
+        self.assertIn("1200 m3/h", archivos.leer(str(self.plano)))
+
+
+@unittest.skipUnless(pc.WINDOWS, "el registro es de Windows")
+class CarpetasDeWindowsTests(unittest.TestCase):
+    def test_windows_says_where_the_usual_folders_are(self):
+        for clave in pc._APUNTADAS:
+            sitio = pc._segun_windows(clave)
+            if clave in ("escritorio", "documentos"):
+                self.assertIsNotNone(sitio, clave)
+            if sitio is not None:
+                self.assertTrue(sitio.is_absolute(), f"{clave}: {sitio}")
+                self.assertNotIn("%", str(sitio))
 
 
 class ArchivosTests(unittest.TestCase):

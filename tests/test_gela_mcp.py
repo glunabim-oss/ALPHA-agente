@@ -15,7 +15,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from unittest import mock
 
-from nucleo import enlaces, gela_mcp, pc, programas
+from nucleo import enlaces, gela_mcp, llaves, pc, programas
 from nucleo.errores import Fallo
 from tests.apoyo import casa_de_prueba
 
@@ -171,6 +171,14 @@ class DesdeLivTests(Caso):
         while self.fila()["estado"] == "yendo" and time.monotonic() < limite:
             time.sleep(0.05)
         return self.fila()
+
+    def test_an_engine_that_onedrive_has_not_brought_down_is_said_before_calculating(self):
+        llaves.guarda("gela", carpeta=str(self.gela))
+        self.assertNotIn("aviso", self.fila())
+        motor = self.gela / "gela-mc" / "engine" / "index.js"
+        motor.write_text("", encoding="utf-8")
+        with mock.patch.object(pc, "sin_bajar", side_effect=lambda ruta: Path(ruta) == motor):
+            self.assertIn("solo en la nube", self.fila()["aviso"])
 
     def test_choosing_the_folder_connects_and_the_version_shown_is_the_engines(self):
         fila = self.conecta()

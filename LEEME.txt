@@ -286,10 +286,11 @@ TUS DOCUMENTOS
 --------------
 LIV lee PDF, Word (.docx), Excel (.xlsx) y PowerPoint (.pptx), además de
 texto. Dile cuál («lee el informe de la planta 2», «¿qué potencia tiene el
-CL-02 en el Excel de equipos?») y lo busca en Escritorio, Documentos y
-Descargas. Lo largo lo lee por partes: un PDF por páginas, un Excel por
-hojas y filas. Si sabes dónde está lo que buscas, díselo: «las páginas 20
-a 30», «la hoja Cargas». De un Excel puede enseñarte también las fórmulas.
+CL-02 en el Excel de equipos?») y lo busca en Escritorio, Documentos,
+Descargas y tu OneDrive. Lo largo lo lee por partes: un PDF por páginas, un
+Excel por hojas y filas. Si sabes dónde está lo que buscas, díselo: «las
+páginas 20 a 30», «la hoja Cargas». De un Excel puede enseñarte también las
+fórmulas.
 
 Leer saca el texto. Si el PDF está escaneado, es un plano o la tabla sale
 descolocada, LIV lo mira: le enseña a Claude las páginas tal como se
@@ -297,6 +298,16 @@ ven, hasta 8 por vez. También mira fotos y planos en imagen (PNG, JPG, GIF,
 WebP, BMP, TIFF): «mira la foto de la placa y dime el modelo». Mirar
 cuesta más que leer: cada página son de 3.000 a 4.500 tokens, que con Opus
 es entre uno y dos centavos de dólar por página.
+
+SI TUS CARPETAS ESTÁN EN ONEDRIVE, LIV trabaja con la copia de este PC, la
+de tu carpeta de usuario (C:\Users\tu usuario\OneDrive…). No entra en tu
+cuenta ni ve lo que solo está en la web; lo que guarda ahí lo sube OneDrive.
+Un archivo con el dibujo de una nube se ve en la carpeta pero no está bajado:
+LIV espera a que OneDrive lo baje para leerlo, si no pasa de 100 MB. Para que
+no haya esperas ni dependa de internet, en el Explorador pulsa con el botón
+derecho en la carpeta y elige «Mantener siempre en este dispositivo». Hazlo
+con la de GELA y con las de los proyectos en marcha. Si moviste OneDrive a
+otro disco, LIV no entra: COMPROBAR.cmd lo dice en «Tus carpetas».
 
 También los escribe. Pídele «hazme un Word con el acta de la reunión» o
 «pásame esa tabla a un Excel con los totales» y deja el archivo en

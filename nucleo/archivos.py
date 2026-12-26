@@ -23,6 +23,8 @@ VETADO = {"appdata", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".config",
 SALTA = VETADO | {"node_modules", ".git", "__pycache__", "$recycle.bin", ".venv", "venv"}
 TOPE = documentos.TOPE     # letras que se leen de un archivo
 SITIOS = ("escritorio", "documentos", "descargas")
+FONDO = 8                  # carpetas dentro de carpetas que se miran al buscar
+BAJA = 100                 # MB: lo que se espera a que OneDrive baje un archivo para leerlo
 
 
 def casa() -> Path:
@@ -37,6 +39,8 @@ def _dentro(ruta: Path) -> Path:
         raise Fallo("Esa ruta no se puede leer.", "RUTA_MALA", 400) from exc
     raiz = casa()
     if real != raiz and raiz not in real.parents:
+        if pc.nube_fuera(real):
+            raise Fallo("Tu OneDrive está fuera de tu carpeta de usuario, y solo miro dentro de ella.", "RUTA_FUERA", 403)
         raise Fallo("Solo miro dentro de tu carpeta de usuario.", "RUTA_FUERA", 403)
     partes = {p.lower() for p in real.relative_to(raiz).parts}
     if partes & VETADO or real.name.lower().startswith(("clave", "id_rsa", "id_ed25519")):
@@ -46,8 +50,10 @@ def _dentro(ruta: Path) -> Path:
 
 
 def raices(donde: str = "") -> list[Path]:
-    """Las carpetas donde se busca: una, o las tres de siempre."""
+    """Las carpetas donde se busca: una, o las tres de siempre y todo lo de OneDrive."""
     if donde:
+        if pc.clave_de(donde) == "onedrive" and pc.nubes():
+            return pc.nubes()                         # la personal y la de empresa
         sitio = pc.carpeta(donde)
         if sitio is None:
             ruta = Path(os.path.expandvars(donde)).expanduser()
@@ -60,6 +66,7 @@ def raices(donde: str = "") -> list[Path]:
         sitio = pc.carpeta(nombre)
         if sitio is not None and sitio.resolve() not in out:
             out.append(sitio.resolve())
+    out += [nube for nube in pc.nubes() if nube not in out]
     return out or [casa()]
 
 
@@ -68,23 +75,30 @@ def buscar(nombre: str, donde: str = "", tope: int = 30, segundos: float = 8.0) 
     palabras = pc.plano(nombre).replace("*", " ").split()
     if not palabras:
         raise Fallo("Dime que nombre buscar.", "BUSCA_VACIO", 400)
-    hallados, limite, cortado = [], time.monotonic() + segundos, False
-    for raiz in raices(donde):
+    hallados, limite, cortado, tarde = [], time.monotonic() + segundos, False, False
+    sitios = raices(donde)
+    ya = {os.path.normcase(str(s)) for s in sitios}      # Documentos puede estar dentro de OneDrive: una sola vez
+    for raiz in sitios:
         for actual, carpetas, ficheros in os.walk(raiz):
             carpetas[:] = [c for c in carpetas
                            if c.lower() not in SALTA and not c.startswith(".")]
-            if len(Path(actual).relative_to(raiz).parts) >= 6:
-                carpetas[:] = []
             for item in carpetas + ficheros:
                 if all(p in pc.plano(item) for p in palabras):
                     hallados.append(Path(actual) / item)
-            if len(hallados) >= tope * 4 or time.monotonic() > limite:
+            carpetas[:] = [] if len(Path(actual).relative_to(raiz).parts) >= FONDO else [
+                c for c in carpetas if os.path.normcase(os.path.join(actual, c)) not in ya]
+            tarde = time.monotonic() > limite
+            if len(hallados) >= tope * 4 or tarde:
                 cortado = True
                 break
         if cortado:
             break
     if not hallados:
-        return f"No hay nada con «{nombre}» en " + ", ".join(str(r) for r in raices(donde)) + "."
+        en = ", ".join(str(r) for r in sitios)
+        if tarde:
+            return (f"No he encontrado nada con «{nombre}», pero no me ha dado tiempo a mirarlo todo en {en}. "
+                    "Dime en qué carpeta puede estar.")
+        return f"No hay nada con «{nombre}» en {en}."
 
     def fecha(ruta):
         try:
@@ -98,11 +112,31 @@ def buscar(nombre: str, donde: str = "", tope: int = 30, segundos: float = 8.0) 
             dato = ruta.stat()
             que = "carpeta" if ruta.is_dir() else f"{max(1, dato.st_size // 1024)} KB"
             cuando = time.strftime("%d/%m/%Y", time.localtime(dato.st_mtime))
+            if not ruta.is_dir() and pc.sin_bajar(ruta):
+                cuando += " · solo en la nube"
         except OSError:
             que, cuando = "?", "?"
         lineas.append(f"{ruta} · {que} · {cuando}")
     cola = "\n(hay mas: afina el nombre)" if cortado or len(hallados) > tope else ""
     return "\n".join(lineas) + cola
+
+
+def baja(real: Path) -> None:
+    """Si el archivo esta solo en la nube, esperar a que OneDrive lo baje: leerlo es lo que lo trae. Asi lo
+    que lo abre despues lo encuentra entero, y si no baja se dice por que en vez de «no se deja leer»."""
+    if not pc.sin_bajar(real):
+        return
+    try:
+        pesa = real.stat().st_size // (1024 * 1024)
+        if pesa > BAJA:
+            raise Fallo(f"Ese archivo está solo en la nube y pesa {pesa} MB. En el Explorador, con el botón derecho, "
+                        "elige «Mantener siempre en este dispositivo»; cuando baje, lo leo.", "NUBE_GRANDE", 409)
+        with real.open("rb") as archivo:
+            while archivo.read(1024 * 1024):
+                pass
+    except OSError as exc:
+        raise Fallo("Ese archivo está solo en la nube y OneDrive no lo ha bajado. Mira que OneDrive esté abierto y "
+                    "haya internet.", "NUBE_FALLO", 502) from exc
 
 
 def leer(ruta: str, al_tocar=None, paginas="", hoja="", filas="", formulas=False) -> str:
@@ -111,6 +145,7 @@ def leer(ruta: str, al_tocar=None, paginas="", hoja="", filas="", formulas=False
     real = _dentro(Path(str(ruta or "").strip().strip('"')))
     if not real.is_file():
         raise Fallo("Ese archivo no existe.", "LEER_NADA", 404)
+    baja(real)
     tipo = real.suffix.lower()
     documento = documentos.lee(real, paginas, hoja, filas, formulas)
     if documento is not None:                 # PDF, Word, Excel, PowerPoint: ya viene medido
@@ -151,6 +186,7 @@ def mirar(ruta: str, paginas="", al_tocar=None) -> list:
     real = _dentro(Path(str(ruta or "").strip().strip('"')))
     if not real.is_file():
         raise Fallo("Ese archivo no existe.", "LEER_NADA", 404)
+    baja(real)
     bloques = documentos.mira(real, paginas)
     if al_tocar:
         al_tocar(real, "visto")

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -127,6 +128,33 @@ def abre(enlace: str, perfil: Path, medida: str = "1180,860"):
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, ValueError):
         return None
+
+
+class Vigia:
+    """La ventana que se abre y no llega a cargar: el navegador se estaba poniendo al dia, o se ha quedado
+    a medias. Se cierra y se abre otra vez, una sola; si tampoco, se dice como abrirla a mano."""
+
+    PLAZO = 75.0                                  # un PC lento, la primera vez, puede tardar medio minuto
+
+    def __init__(self, proceso, enlace: str, perfil: Path):
+        self.proceso, self.enlace, self.perfil = proceso, enlace, perfil
+        self.desde, self.veces = time.monotonic(), 1
+
+    def mira(self) -> str:
+        """Lo que hay que decir, o nada. Se llama mientras la ventana no haya respondido."""
+        if self.proceso is None or time.monotonic() - self.desde < self.PLAZO:
+            return ""
+        if self.veces > 1:
+            self.proceso = None
+            return "La ventana sigue sin responder. Abre esta direccion en tu navegador:\n" + self.enlace
+        try:                                      # la de antes, fuera: dos ventanas hablarian a la vez
+            self.proceso.kill()
+            self.proceso.wait(timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        self.veces, self.desde = 2, time.monotonic()
+        self.proceso = abre(self.enlace, self.perfil)
+        return "La ventana no ha respondido. La abro otra vez."
 
 
 def minimiza_consola() -> None:

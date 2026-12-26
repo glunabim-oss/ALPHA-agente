@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 
 ANTES = "ALPHA"                           # como se llamaba LIV hasta la version 0.13
@@ -56,27 +57,62 @@ TABLERO = AGENTE / "tablero.json"        # lo que mas se abre y los ultimos arch
 PAQUETES = AGENTE / "paquetes" / f"py{sys.version_info.major}{sys.version_info.minor}"
 
 
+_ESCRIBE = threading.RLock()
+_SIN_LEER: set[Path] = set()       # lo que esta en el disco pero no se dejo leer la ultima vez
+INSISTE, PAUSA = 40, 0.025         # un segundo en total
+
+
+def insiste(trabajo):
+    """Windows niega un archivo mientras otro lo tiene abierto (la ventana que lo lee, el antivirus). Dura
+    un instante: se vuelve a probar un segundo antes de darlo por fallado."""
+    for vez in range(INSISTE):
+        try:
+            return trabajo()
+        except PermissionError:
+            if vez == INSISTE - 1:
+                raise
+            time.sleep(PAUSA)
+
+
 def lee(ruta: Path, defecto):
-    """Un JSON del disco. Si falta o esta roto, lo de por defecto: nunca revienta."""
+    """Un JSON del disco. Si falta o esta roto, lo de por defecto: nunca revienta.
+
+    Con el mismo cerrojo que guardar: leer a la vez que otro guarda daria «no hay nada», y quien
+    guardase despues partiendo de eso borraria lo que habia.
+    """
+    with _ESCRIBE:
+        try:
+            crudo = insiste(lambda: ruta.read_text(encoding="utf-8"))
+        except (FileNotFoundError, NotADirectoryError):
+            _SIN_LEER.discard(ruta)
+            return defecto
+        except ValueError:                        # no es texto: esta roto
+            _SIN_LEER.discard(ruta)
+            return defecto
+        except OSError:
+            _SIN_LEER.add(ruta)
+            return defecto
+        _SIN_LEER.discard(ruta)
     try:
-        return json.loads(ruta.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return json.loads(crudo)
+    except ValueError:
         return defecto
-
-
-_ESCRIBE = threading.Lock()
 
 
 def guarda(ruta: Path, dato) -> None:
     """Escribir entero o no escribir: primero a un archivo al lado, luego se cambia.
 
-    De uno en uno: un encargo aparte y la conversacion pueden querer guardar a la vez.
+    De uno en uno: un encargo aparte y la conversacion pueden querer guardar a la vez. Y nunca encima
+    de algo que esta ahi y no se ha podido leer: lo que se iba a guardar no lo tendria.
     """
     with _ESCRIBE:
+        if ruta in _SIN_LEER:
+            _SIN_LEER.discard(ruta)               # la proxima vez se lee de nuevo
+            raise PermissionError(f"{ruta.name} no se ha podido leer, asi que no se escribe encima")
         ruta.parent.mkdir(parents=True, exist_ok=True)
         nuevo = ruta.with_suffix(ruta.suffix + ".nuevo")
-        nuevo.write_text(json.dumps(dato, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(nuevo, ruta)
+        insiste(lambda: nuevo.write_text(json.dumps(dato, ensure_ascii=False, indent=1), encoding="utf-8"))
+        insiste(lambda: os.replace(nuevo, ruta))
 
 
 def ajustes() -> dict:

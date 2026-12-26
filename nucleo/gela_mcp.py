@@ -111,6 +111,7 @@ def _archivo(dicho) -> Path:
         raise Fallo("Eso no es un proyecto de GELA: tiene que ser un .glex o un .gela-project.", "GELA_ARCHIVO", 400)
     if not ruta.is_file():
         raise Fallo(f"No encuentro «{ruta.name}».", "GELA_ARCHIVO", 404)
+    archivos.baja(ruta)
     return ruta
 
 

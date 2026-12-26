@@ -1505,7 +1505,7 @@ def pon_firma(datos: bytes) -> dict:
         sitio.parent.mkdir(parents=True, exist_ok=True)
         nuevo = sitio.with_suffix(sitio.suffix + ".nuevo")
         nuevo.write_bytes(datos)
-        os.replace(nuevo, sitio)
+        lugar.insiste(lambda: os.replace(nuevo, sitio))
         for otra in set(FIRMA_TIPOS.values()) - {FIRMA_TIPOS[tipo]}:
             _firma_sitio(otra).unlink(missing_ok=True)
         lugar.guarda(lugar.FIRMA, {"de": cual["direccion"], "tipo": tipo, "ancho": ancho, "alto": alto,

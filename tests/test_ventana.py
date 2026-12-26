@@ -121,6 +121,34 @@ class PermisoTests(Caso):
         self.assertEqual([p.name for p in self.archivo.parent.iterdir()], ["Preferences"])
 
 
+class VigiaTests(unittest.TestCase):
+    """Una ventana que se abre y no carga: se cierra, se abre otra vez, y si tampoco, se dice cómo seguir."""
+
+    def test_it_waits_then_reopens_once_and_then_gives_the_address(self):
+        primera, segunda, hora = mock.Mock(), mock.Mock(), [100.0]
+        with mock.patch.object(ventana.time, "monotonic", side_effect=lambda: hora[0]), \
+                mock.patch.object(ventana, "abre", return_value=segunda) as abre:
+            vigia = ventana.Vigia(primera, LIV + "/#k=x", Path("perfil"))
+            hora[0] += ventana.Vigia.PLAZO - 1
+            self.assertEqual(vigia.mira(), "", "un PC lento no es una ventana rota")
+            hora[0] += 2
+            self.assertIn("La abro otra vez", vigia.mira())
+            primera.kill.assert_called_once_with()
+            abre.assert_called_once_with(LIV + "/#k=x", Path("perfil"))
+            self.assertEqual(vigia.mira(), "", "a la nueva se le da el mismo tiempo")
+            hora[0] += ventana.Vigia.PLAZO + 1
+            self.assertIn(LIV, vigia.mira())
+            hora[0] += 1000
+            self.assertEqual(vigia.mira(), "", "se dice una vez")
+        self.assertEqual(abre.call_count, 1)
+        segunda.kill.assert_not_called()
+
+    def test_with_no_browser_there_is_nothing_to_reopen(self):
+        vigia = ventana.Vigia(None, LIV, Path("perfil"))
+        vigia.desde -= 10_000
+        self.assertEqual(vigia.mira(), "")
+
+
 class AbreTests(Caso):
     def test_the_permission_is_in_place_before_the_browser_starts(self):
         visto = {}

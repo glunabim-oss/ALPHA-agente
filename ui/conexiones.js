@@ -174,8 +174,8 @@ function pinta_ficha(){
   $('xComo').textContent = p.dice || '';
   $('xComo').className = 'callado' + (p.estado === 'fallo' ? ' cae' : '');
   const contesta = p.estado === 'puesta' && p.contesta;
-  $('xContesta').textContent = contesta ? 'Al probarlo ha dicho: ' + p.contesta : '';
-  $('xContesta').hidden = !contesta;
+  $('xContesta').textContent = [p.aviso, contesta && 'Al probarlo ha dicho: ' + p.contesta].filter(Boolean).join(' ');
+  $('xContesta').hidden = !$('xContesta').textContent;
   $('xDice').textContent = v.dice;
   $('xDice').hidden = !v.dice;
   // Los pasos: los de lo que falta. Con un fallo y nada que falte, los de abrirlo otra vez.
