@@ -121,7 +121,7 @@ class ClaveTests(Caso):
         self.assertEqual([v["id"] for v in dicho["voces"]], ["v-valeria", "v-hombre", "v-ingles", "v-rara"])
         self.assertEqual(vozpro.estado(), {"clave": True, "activa": True, "voz": "v-valeria", "nombre": "Valeria",
                                            "modelo": "eleven_v4_turbo", "porque": "",
-                                           "tono": "", "indica": True, "tono_fuera": ""})
+                                           "tono": "natural", "indica": True, "tono_fuera": ""})
         primera = self.eleven.vistas[0]
         self.assertEqual((primera["metodo"], primera["ruta"], primera["clave"], primera["consulta"]),
                          ("GET", "/v2/voices", BUENA, {"page_size": ["100"]}))
@@ -201,7 +201,9 @@ class DecirTests(Caso):
         self.assertEqual((vista["metodo"], vista["ruta"]), ("POST", "/v1/text-to-speech/v-valeria"))
         self.assertEqual(vista["consulta"], {"output_format": ["mp3_44100_128"]})
         self.assertEqual((vista["clave"], vista["tipo"]), (BUENA, "application/json"))
-        self.assertEqual(vista["cuerpo"], {"text": "Son las cinco y diez.", "model_id": "eleven_v4_turbo", "language_code": "es"})
+        # De partida habla con el tono natural: una indicacion delante, que ni se ve ni se oye.
+        self.assertEqual(vista["cuerpo"], {"text": "[relaxed] Son las cinco y diez.", "model_id": "eleven_v4_turbo",
+                                           "language_code": "es"})
 
     def test_without_a_known_model_it_lets_elevenlabs_choose_and_sends_no_language(self):
         lugar.ajusta(voz_pro={"voz": "v-valeria", "nombre": "Valeria", "modelo": ""})
@@ -260,7 +262,7 @@ class DecirTests(Caso):
     def test_the_sample_uses_the_voice_being_tried(self):
         self.assertEqual(vozpro.prueba("v-hombre"), MP3)
         vista = self.eleven.vistas[0]
-        self.assertEqual((vista["ruta"], vista["cuerpo"]["text"]), ("/v1/text-to-speech/v-hombre", vozpro.MUESTRA))
+        self.assertEqual((vista["ruta"], vista["cuerpo"]["text"]), ("/v1/text-to-speech/v-hombre", "[relaxed] " + vozpro.MUESTRA_VIVA))
 
 
 class TonoTests(Caso):
@@ -272,6 +274,7 @@ class TonoTests(Caso):
         self.eleven.vistas.clear()
 
     def test_as_it_is_nothing_changes_in_what_is_sent(self):
+        vozpro.entona("")
         vozpro.di("¡Hecho! Ya está abierto.")
         self.assertEqual(self.eleven.vistas[0]["cuerpo"],
                          {"text": "¡Hecho! Ya está abierto.", "model_id": "eleven_v4_turbo", "language_code": "es"})
@@ -330,17 +333,92 @@ class TonoTests(Caso):
         self.assertIsNone(vozpro.di("hola"))
         self.assertEqual(len(self.eleven.dichas()), 1, "no reintenta sin tono lo que no es un rechazo del ajuste")
 
-    def test_an_unknown_tone_is_refused_and_one_left_on_disk_counts_as_none(self):
+    def test_an_unknown_tone_is_refused_and_one_left_on_disk_counts_as_the_one_she_starts_with(self):
         with self.assertRaises(Fallo) as mal:
             vozpro.entona("cansada")
         self.assertEqual(mal.exception.code, "VOZ_TONO")
         lugar.ajusta(voz_pro={**lugar.ajustes()["voz_pro"], "tono": "cansada"})
-        self.assertEqual((vozpro.tono(), vozpro.firmeza()), ("", None))
+        self.assertEqual((vozpro.tono(), vozpro.firmeza()), ("natural", None))
 
     def test_saving_the_key_again_keeps_the_tone(self):
         vozpro.entona("suave")
         vozpro.guarda_clave(BUENA)
         self.assertEqual(vozpro.tono(), "suave")
+        vozpro.entona("")                            # «tal cual» tambien es una eleccion: no vuelve a la de partida
+        vozpro.guarda_clave(BUENA)
+        self.assertEqual(vozpro.tono(), "")
+
+
+class NaturalTests(Caso):
+    """De partida habla como una persona: relajada, y con lo que LIV escribe dicho como se habla."""
+
+    def setUp(self):
+        super().setUp()
+        vozpro.guarda_clave(BUENA)
+        self.eleven.vistas.clear()
+
+    def dicho(self):
+        return [v["cuerpo"] for v in self.eleven.dichas()]
+
+    def test_it_is_the_tone_she_starts_with_relaxed_and_without_holding_the_voice(self):
+        self.assertEqual((vozpro.tono(), vozpro.firmeza(), vozpro.estado()["tono"]), ("natural", None, "natural"))
+        vozpro.di("¡Hecho! Ya está abierto.")
+        self.assertEqual(self.dicho(), [{"text": "[relaxed] Hecho. Ya está abierto.", "model_id": "eleven_v4_turbo",
+                                         "language_code": "es"}])
+
+    def test_what_she_writes_for_the_voice_reaches_it_and_her_own_direction_wins(self):
+        vozpro.di("[chuckles] Da tiempo de sobra.")
+        vozpro.di("Mm… a ver. Listo, [warmly] ya lo tienes.")
+        self.assertEqual([c["text"] for c in self.dicho()],
+                         ["[chuckles] Da tiempo de sobra.", "[relaxed] Mm… a ver. Listo, [warmly] ya lo tienes."])
+
+    def test_a_model_that_would_say_them_aloud_never_gets_them(self):
+        lugar.ajusta(voz_pro={"voz": "v-valeria", "nombre": "Valeria", "modelo": "eleven_flash_v2_5"})
+        vozpro.di("[chuckles] Da tiempo de sobra, [warmly] de verdad.")
+        self.assertEqual(self.dicho(), [{"text": "Da tiempo de sobra, de verdad.", "model_id": "eleven_flash_v2_5",
+                                         "language_code": "es"}])
+        self.assertFalse(vozpro.hablada())
+        vozpro.prueba()
+        self.assertEqual(self.dicho()[-1]["text"], vozpro.MUESTRA)
+
+    def test_as_she_is_keeps_the_directions_only_for_a_voice_that_plays_them(self):
+        vozpro.entona("")
+        vozpro.di("[chuckles] ¡Vale!")
+        lugar.ajusta(voz_pro={**lugar.ajustes()["voz_pro"], "modelo": "eleven_flash_v2_5"})
+        vozpro.di("[chuckles] ¡Vale!")
+        self.assertEqual([c["text"] for c in self.dicho()], ["[chuckles] ¡Vale!", "¡Vale!"])
+
+    def test_the_sample_is_said_the_way_a_person_talks(self):
+        vozpro.prueba()
+        self.assertEqual(self.dicho()[0]["text"], "[relaxed] " + vozpro.MUESTRA_VIVA)
+        self.assertIn("[chuckles]", vozpro.MUESTRA_VIVA)
+        self.assertNotIn("!", vozpro.MUESTRA_VIVA)
+
+    def test_she_writes_like_that_only_when_a_voice_will_play_it(self):
+        self.assertTrue(vozpro.hablada())
+        for otro in ("", "tranquila", "suave"):
+            vozpro.entona(otro)
+            self.assertFalse(vozpro.hablada(), otro)
+        vozpro.entona("natural")
+        self.assertTrue(vozpro.hablada())
+        vozpro.ESTADO["sin_tono"] = "ElevenLabs ha rechazado la peticion (422)."
+        self.assertFalse(vozpro.hablada())
+        vozpro.entona("natural")                     # al elegirlo otra vez se vuelve a intentar
+        self.assertTrue(vozpro.hablada())
+        vozpro.quita_clave()
+        self.assertFalse(vozpro.hablada())
+
+    def test_her_pace_is_the_voice_as_it_is_until_the_slider_is_touched(self):
+        self.assertEqual(vozpro.ritmo(), 1.0)
+        vozpro.entona("tranquila")
+        self.assertEqual(vozpro.ritmo(), 1.15)               # los otros tonos, como siempre
+        vozpro.entona("natural")
+        lugar.ajusta(velocidad=1.3)
+        self.assertEqual(vozpro.ritmo(), 1.3)                # lo que la persona puso en la barra, manda
+
+    def test_without_an_elevenlabs_voice_the_pace_is_the_usual_one(self):
+        vozpro.quita_clave()
+        self.assertEqual((vozpro.tono(), vozpro.ritmo()), ("natural", 1.15))
 
 
 class ConsumoTests(Caso):
@@ -530,7 +608,7 @@ class EnElServidorTests(CasoServidor):
         self.assertFalse([e for e in eventos if e["t"] == "muda"])
         codigo, cabeceras, audio = self.pide("/api/voz", {"n": voces[0]["n"]})
         self.assertEqual((cabeceras["Content-Type"], audio), ("audio/mpeg", MP3))
-        self.assertEqual(self.eleven.dichas()[0]["cuerpo"]["text"], "Son las cinco.")
+        self.assertEqual(self.eleven.dichas()[0]["cuerpo"]["text"], "[relaxed] Son las cinco.")
 
 
 if __name__ == "__main__":

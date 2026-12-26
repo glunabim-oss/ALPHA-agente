@@ -22,8 +22,9 @@ from collections import deque
 
 from . import herramientas as caja
 from . import diario as _diario
-from . import habilidades, lugar, memoria, nube, personalidad
+from . import habilidades, lugar, memoria, nube, personalidad, vozpro
 from .errores import Fallo
+from .habla import MARCAS, sin_marcas
 
 PASOS = 8                  # vueltas de herramientas por turno, como mucho
 DETALLE = 12_000           # letras de lo que se ensena al pedir permiso: un correo cabe entero
@@ -114,6 +115,22 @@ en voz alta.
 LO QUE SABES DE ESTA PERSONA
 """
 SABES = "\n\nLO QUE SABES DE ESTA PERSONA\n"
+# Con una voz que interpreta lo que se le escribe, y el tono natural: hablar como una persona.
+# Se le dice solo a quien conversa con ella; un encargo escribe para leer.
+HABLADA = """
+
+CÓMO SUENAS
+Tu voz no lee lo que escribes: lo interpreta. Escribe como habla una persona tranquila y \
+cercana, no como quien lee un texto. Puedes dudar un instante antes de contestar («Mm… a \
+ver», «Oye»), hacer una pausa con puntos suspensivos o con una raya —«la llamada a las \
+diez… y la visita a las cuatro»— y reírte bajito cuando algo tiene gracia. Para eso tienes \
+indicaciones entre corchetes, en inglés y en minúsculas, que la voz interpreta y nunca \
+pronuncia: """ + "; ".join(f"[{marca}] {para}" for marca, para in MARCAS) + """. No uses \
+otras: ni susurros, ni suspiros, ni voz cansada. Cada una vale solo para las pocas palabras \
+que la siguen: ponla justo delante de ellas. Úsalas como una persona, con mesura: la mayoría de las frases no llevan ninguna, casi nunca más de una por \
+respuesta, y no empieces siempre de la misma manera. Sin signos de exclamación ni entusiasmo \
+de locutora, y tampoco voz de sueño: tranquila y normal. Nada de esto alarga lo que dices: \
+lo de cuánto hablas manda igual, y una confirmación sigue siendo de pocas palabras."""
 A_FONDO = """
 
 PENSAR A FONDO
@@ -197,6 +214,8 @@ class Agente:
         """Empezar una conversacion: aqui, y solo aqui, se fijan instrucciones y herramientas."""
         # El orden importa para la cache: lo que menos cambia, primero.
         sistema = (ERES + personalidad.texto() + QUIEN.replace(SABES, "")
+                   # Solo quien habla con la persona, y solo si su voz lo va a interpretar.
+                   + (HABLADA if self.lleva_diario and vozpro.hablada() else "")
                    + habilidades.para_el_modelo() + SABES + memoria.para_el_modelo())
         # Con diario, lo ultimo hablado sale de ahi: vale aunque LIV se haya cerrado entre medias.
         if self.lleva_diario:
@@ -376,6 +395,7 @@ class Agente:
             raise
         self.gastado += usd
         mes = nube.apunta(usd)
+        respuesta = sin_marcas(respuesta)         # las indicaciones son para la voz: no se guardan
         self.rastro.append(("Persona", dicho[:300]))
         if respuesta:
             self.rastro.append(("LIV", respuesta[:300]))

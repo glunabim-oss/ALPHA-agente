@@ -22,6 +22,7 @@ import urllib.request
 
 from . import lugar
 from .errores import Fallo
+from .habla import MARCA, sin_marcas
 
 BASE = "https://api.elevenlabs.io"
 # Por orden de preferencia: los pensados para conversar (rapidos y a mitad de
@@ -31,10 +32,15 @@ FORMATO = "mp3_44100_128"        # el que admiten todos los planes
 PLAZO = 20                       # segundos por frase: mas que eso ya no es conversar
 INTENTOS = 2                     # fallos seguidos antes de dejar de insistir en la sesion
 MUESTRA = "Hola. Así sueno con esta voz. ¿Te gusta?"
-# Como de calmada habla. Cada tono es una indicacion que el modelo de voz interpreta y cuanto se
-# sujeta a la voz tal cual es (stability: mas alto, menos efusiva). Sin cansancio ni pausas
-# largas: eso la deja con sueno.
-TONOS = {"": ("", None), "tranquila": ("[calm]", 0.6), "suave": ("[softly]", 0.65)}
+# La misma, dicha como habla una persona: es lo que se oye con el tono natural.
+MUESTRA_VIVA = "Mm… a ver. Hola, así sueno con esta voz. [chuckles] ¿Qué te parece?"
+# Como habla. Cada tono es una indicacion que el modelo de voz interpreta y cuanto se sujeta a
+# la voz tal cual es (stability: mas alto, menos efusiva). «natural» es como una persona
+# tranquila: relajada, sin sujetar la voz, y con lo que LIV escribe dicho como se habla (dudas,
+# pausas, alguna risa). Sin cansancio ni pausas largas: eso la deja con sueno.
+TONOS = {"natural": ("[relaxed]", None), "": ("", None), "tranquila": ("[calm]", 0.6),
+         "suave": ("[softly]", 0.65)}
+PARTIDA = "natural"              # sin haber elegido nada, habla asi
 # Los modelos que interpretan la indicacion. Los demas la leerian en alto: a esos no se les manda.
 CON_INDICACIONES = ("eleven_v4_turbo", "eleven_v3_conversational", "eleven_v4", "eleven_v3")
 
@@ -231,8 +237,8 @@ def guarda_clave(valor: str) -> dict:
     antes = _ajustes()
     elegida = next((v for v in lista if v["id"] == antes.get("voz")), lista[0])
     nueva = {"voz": elegida["id"], "nombre": elegida["nombre"], "modelo": _modelo(valor)}
-    if tono():
-        nueva["tono"] = tono()                     # como habla no depende de la clave
+    if isinstance(antes.get("tono"), str):
+        nueva["tono"] = antes["tono"]              # como habla no depende de la clave
     lugar.ajusta(voz_pro=nueva)
     ESTADO.update(porque="", fallos=0, sin_tono="")
     CUENTA.update(cuando=0.0, dato=None, vetada=False)   # otra clave puede ser otra cuenta
@@ -265,14 +271,29 @@ def elige(voz_id: str) -> dict:
 # ───── Como habla ─────────────────────────────────────────────────────
 
 def tono() -> str:
-    """Como de calmada quiere la persona que hable: «» (tal cual), «tranquila» o «suave»."""
-    dicho = str(_ajustes().get("tono") or "")
-    return dicho if dicho in TONOS else ""
+    """Como habla: «natural» (de partida), «» (tal cual), «tranquila» o «suave»."""
+    dicho = _ajustes().get("tono")
+    return dicho if isinstance(dicho, str) and dicho in TONOS else PARTIDA
 
 
 def firmeza():
-    """Cuanto se sujeta la voz a como es (stability), o None si habla tal cual."""
+    """Cuanto se sujeta la voz a como es (stability), o None si no se sujeta."""
     return TONOS[tono()][1]
+
+
+def hablada() -> bool:
+    """Si lo que LIV escribe lo va a decir, con el tono natural, una voz que interpreta
+    indicaciones: entonces puede escribirlo como se habla, con dudas, pausas y alguna risa."""
+    return (activa() and tono() == PARTIDA and str(_ajustes().get("modelo") or "") in CON_INDICACIONES
+            and not ESTADO["sin_tono"] and ESTADO["fallos"] < INTENTOS)
+
+
+def ritmo() -> float:
+    """A que ritmo habla. Manda lo que la persona puso en la barra; si no la ha tocado, la voz
+    de ElevenLabs con el tono natural va a su paso (x1), que es como habla una persona."""
+    if "velocidad" not in lugar.ajustes() and hay_clave() and tono() == PARTIDA:
+        return 1.0
+    return lugar.velocidad()
 
 
 def entona(cual) -> None:
@@ -350,10 +371,14 @@ def consumo(fresco: bool = False) -> dict:
 
 def _frase(texto: str, voz_id: str, modelo: str, clave: str, cual: str = "") -> bytes:
     indicacion, firme = TONOS.get(cual, TONOS[""])
+    entiende = modelo in CON_INDICACIONES
+    if not entiende:
+        texto = sin_marcas(texto)                  # este modelo las diria en alto
     if cual:
         texto = _calmada(texto)
-        if indicacion and modelo in CON_INDICACIONES:
-            texto = indicacion + " " + texto       # no se ve ni se oye: le dice como decirlo
+        if indicacion and entiende and not MARCA.match(texto):
+            # No se ve ni se oye: le dice como decirlo. Si la frase ya trae la suya, manda esa.
+            texto = indicacion + " " + texto
     cuerpo = {"text": texto}
     if modelo:
         cuerpo["model_id"] = modelo
@@ -382,9 +407,11 @@ def _entonada(texto: str, voz_id: str, modelo: str, clave: str) -> bytes:
 
 
 def prueba(voz_id: str = "") -> bytes:
-    """Una frase de muestra con esa voz, para oirla antes de elegirla. Cuesta unas 40 letras."""
+    """Una frase de muestra con esa voz, para oirla antes de elegirla. Cuesta entre 40 y 80 letras."""
     ahora = _ajustes()
-    return _entonada(MUESTRA, str(voz_id or ahora.get("voz") or ""), str(ahora.get("modelo") or ""), _clave())
+    modelo = str(ahora.get("modelo") or "")
+    viva = tono() == PARTIDA and modelo in CON_INDICACIONES and not ESTADO["sin_tono"]
+    return _entonada(MUESTRA_VIVA if viva else MUESTRA, str(voz_id or ahora.get("voz") or ""), modelo, _clave())
 
 
 def di(texto: str):

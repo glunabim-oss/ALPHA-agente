@@ -2,7 +2,7 @@
 import threading
 import unittest
 
-from nucleo.habla import Hablador, limpia, parte
+from nucleo.habla import MARCAS, Hablador, SinMarcas, limpia, parte, sin_marcas
 
 
 def habla(trozos, di=None, cortes=()):
@@ -61,6 +61,87 @@ class FrasesTests(unittest.TestCase):
         self.assertGreater(len(trozos), 1)
         self.assertTrue(all(len(t) <= 281 for t in trozos), [len(t) for t in trozos])
         self.assertEqual(" ".join(trozos).replace(" ", ""), larga.strip().replace(" ", ""))
+
+
+MUESTRA = ("[relaxed] Mm… a ver. Listo, ya tienes AutoCAD abierto. Oye, mañana tienes dos cosas: la llamada "
+           "a las diez… y la visita de obra a las cuatro. [chuckles] Da tiempo de sobra. Y si quieres, después "
+           "hablamos un rato — hoy no tengo prisa.")
+
+
+class IndicacionesTests(unittest.TestCase):
+    """Lo que LIV escribe para la voz ([chuckles], [relaxed]) le llega a la voz y a nada mas."""
+
+    def test_they_reach_the_voice_whole_and_each_one_leads_its_phrase(self):
+        dichas, _ = habla([MUESTRA[i:i + 7] for i in range(0, len(MUESTRA), 7)])
+        self.assertEqual(dichas, [
+            "[relaxed] Mm… a ver.", "Listo, ya tienes AutoCAD abierto.",
+            "Oye, mañana tienes dos cosas: la llamada a las diez… y la visita de obra a las cuatro.",
+            "[chuckles] Da tiempo de sobra.", "Y si quieres, después hablamos un rato — hoy no tengo prisa."])
+
+    def test_a_pause_in_the_middle_of_a_sentence_does_not_cut_it_in_two(self):
+        # Partida ahi serian dos audios, y entre uno y otro se oye el corte.
+        dichas, _ = habla(["La llamada es a las diez… y la visita, a las cuatro. No sé... quizá mañana."])
+        self.assertEqual(dichas, ["La llamada es a las diez… y la visita, a las cuatro.", "No sé... quizá mañana."])
+        # Si lo que sigue es otra frase, si se corta; y lo ultimo no se queda esperando.
+        dichas, _ = habla(["No lo tengo claro… ", "Déjame mirarlo un momento…"])
+        self.assertEqual(dichas, ["No lo tengo claro…", "Déjame mirarlo un momento…"])
+        dichas, _ = habla(["Estaba pensando en eso… ", "[chuckles] Vale, lo apunto."])
+        self.assertEqual(dichas, ["Estaba pensando en eso…", "[chuckles] Vale, lo apunto."])
+
+    def test_only_the_real_ones_are_kept_other_brackets_go_as_before(self):
+        self.assertEqual(limpia("**Hecho** [chuckles] ya está en https://a.b/c [nota 3] LIV"),
+                         "Hecho [chuckles] ya está en nota 3 Liv")
+        self.assertEqual(limpia("Pulsa [aquí](https://ejemplo.es) o [short pause] espera"),
+                         "Pulsa aquí ( o [short pause] espera")
+
+    def test_one_alone_is_not_a_phrase(self):
+        dichas, _ = habla(["Da tiempo de sobra. [chuckles]"])
+        self.assertEqual(dichas, ["Da tiempo de sobra."])
+
+    def test_a_long_sentence_is_never_split_inside_one(self):
+        larga = ("palabra " * 33) + "[short pause] " + ("y sigue " * 12)
+        trozos = parte(larga)
+        self.assertGreater(len(trozos), 1)
+        self.assertEqual(sum(t.count("[short pause]") for t in trozos), 1, trozos)
+
+    def test_without_a_voice_that_plays_them_the_window_gets_the_words_only(self):
+        _, eventos = habla([MUESTRA], di=lambda t: None)
+        mudas = [e["d"] for e in eventos if e["t"] == "muda"]
+        self.assertEqual(mudas[0], "Mm… a ver.")
+        self.assertIn("Da tiempo de sobra.", mudas)
+        self.assertFalse([m for m in mudas if "[" in m], mudas)
+
+    def test_they_come_out_of_what_is_read_and_kept(self):
+        self.assertEqual(sin_marcas("Hecho. [chuckles] Da tiempo.\nOtra línea."), "Hecho. Da tiempo.\nOtra línea.")
+        self.assertEqual(sin_marcas("[relaxed] Mm… a ver."), "Mm… a ver.")
+        for igual in ("Sin  nada que quitar.", "La nota [1] y la [2026-12-26 10:00].", "Mira [aquí](https://ejemplo.es).",
+                      "[Saltó un aviso: reunión]", "[x]", ""):
+            self.assertEqual(sin_marcas(igual), igual)
+        self.assertEqual(sin_marcas(None), "")
+
+    def test_text_that_arrives_in_pieces_never_shows_half_of_one(self):
+        for largo in (1, 2, 3, 5, 7, 11, 400):
+            visto = SinMarcas()
+            trozos = [visto.pasa(MUESTRA[i:i + largo]) for i in range(0, len(MUESTRA), largo)] + [visto.resto()]
+            self.assertFalse([t for t in trozos if "[" in t or "]" in t], (largo, trozos))
+            self.assertEqual("".join(trozos), sin_marcas(MUESTRA), largo)
+
+    def test_a_bracket_that_is_not_one_comes_out_as_it_came(self):
+        for texto in ("La nota [1] sigue.", "Mira [aquí](https://ejemplo.es) y ya.", "Queda [esto no es una indicación] así.",
+                      "Se quedó abierto [sin cerr", "Un corchete [ suelto y otro ] también."):
+            for largo in (1, 4, 9):
+                visto = SinMarcas()
+                junto = "".join(visto.pasa(texto[i:i + largo]) for i in range(0, len(texto), largo)) + visto.resto()
+                self.assertEqual(junto, texto, largo)
+
+    def test_the_ones_she_is_offered_are_few_and_none_makes_her_sound_sleepy(self):
+        nombres = [marca for marca, _para in MARCAS]
+        self.assertIn("chuckles", nombres)
+        self.assertLessEqual(len(nombres), 6)
+        self.assertFalse({"tired", "sleepy", "whispers", "sighs", "excited"} & set(nombres))
+        for marca, para in MARCAS:                   # lo que admite ElevenLabs: hasta 30 letras y 200 de descripcion
+            self.assertRegex(marca, r"^[a-z ]{2,30}$")
+            self.assertLessEqual(len(para), 200)
 
 
 class SinVozTests(unittest.TestCase):

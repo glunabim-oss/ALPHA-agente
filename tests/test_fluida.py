@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
-from nucleo import agente, comprobar, diario, fluida, herramientas as caja, lugar, memoria, registro, tiempo, vozpro
+from nucleo import agente, comprobar, diario, fluida, habla, herramientas as caja, lugar, memoria, registro, tiempo, vozpro
 from nucleo.errores import Fallo
 from tests.apoyo import casa_de_prueba
 from tests.test_servidor import Caso as CasoServidor
@@ -32,6 +32,7 @@ class Eleven:
         self.voces_malas = set()         # modelos de voz que esta cuenta no admite
         self.sin_ajustes = False         # rechaza los ajustes finos (turnos, ritmo)
         self.sin_sistema = False         # rechaza las herramientas del sistema (callar, colgar)
+        self.sin_viva = False            # rechaza el modo expresivo
         self.firmada = ""                # otra direccion firmada que la de costumbre
         self.conversaciones = {}         # id -> lo que ElevenLabs cuenta de ella
         yo = self
@@ -81,6 +82,10 @@ class Eleven:
                     if yo.sin_ajustes and "turn" in ficha:
                         return self._sale(422, {"detail": [{"loc": ["body", "conversation_config", "turn", "turn_timeout"],
                                                             "msg": "Input should be less than or equal to 20", "type": "less_than_equal"}]})
+                    if yo.sin_viva and "expressive_mode" in ficha["tts"]:
+                        return self._sale(422, {"detail": [{"loc": ["body", "conversation_config", "tts", "expressive_mode"],
+                                                            "msg": "Expressive mode is not available on your plan",
+                                                            "type": "value_error"}]})
                     if yo.sin_sistema and "built_in_tools" in ficha["agent"]["prompt"]:
                         return self._sale(422, {"detail": [{"loc": ["body", "conversation_config", "agent", "prompt",
                                                                     "built_in_tools", "skip_turn"],
@@ -190,7 +195,11 @@ class PrepararTests(Caso):
         self.assertEqual(charla["agent"]["language"], "es")
         self.assertEqual(charla["agent"]["prompt"]["llm"], "claude-haiku-5-5")
         self.assertEqual(charla["agent"]["prompt"]["tool_ids"], ["tool_1", "tool_2", "tool_3", "tool_4"])
-        self.assertEqual(charla["tts"], {"voice_id": "v-valeria", "model_id": "eleven_v4_turbo", "speed": 1.15})
+        # La voz, en modo expresivo (por la API viene apagado) y a su paso: asi habla de partida.
+        self.assertEqual(charla["tts"], {"voice_id": "v-valeria", "model_id": "eleven_v4_turbo", "speed": 1.0,
+                                         "expressive_mode": True,
+                                         "suggested_audio_tags": [{"tag": marca, "description": para}
+                                                                  for marca, para in habla.MARCAS]})
         self.assertIn("interruption", charla["conversation"]["client_events"])
         # Lo que ElevenLabs cree oir: con eso la ventana le baja la voz cuando se le habla encima.
         self.assertIn("vad_score", charla["conversation"]["client_events"])
@@ -241,17 +250,82 @@ class PrepararTests(Caso):
             with self.assertRaises(Fallo, msg=mala):
                 fluida.pase(self.agente, "websocket")
 
-    def test_a_calm_tone_holds_the_agent_voice_and_tells_the_one_who_writes(self):
+    def test_she_starts_out_talking_like_a_person_and_is_told_how(self):
         fluida.pase(self.agente)
         ficha = self.eleven.agentes["agent_1"]["conversation_config"]
+        dicho = ficha["agent"]["prompt"]["prompt"]
+        self.assertTrue(ficha["tts"]["expressive_mode"])
         self.assertNotIn("stability", ficha["tts"])
+        self.assertEqual(dicho.count("CÓMO SUENAS"), 1)
+        self.assertIn("[chuckles] una risa corta", dicho)
+        self.assertIn("Mm… a ver", dicho)
+        self.assertIn("tampoco voz de sueño", dicho)
+        self.assertLess(dicho.index("CUÁNTO HABLAS"), dicho.index("CÓMO SUENAS"))
+        self.assertEqual((lugar.ajustes()["fluida"]["viva"], lugar.ajustes()["fluida"]["expresiva"]), (True, True))
+        self.assertEqual(self.eleven.hechas("PATCH"), [], "a la primera")
+        # Solo se le proponen esas: nada de susurros ni suspiros, que la dejan con voz de sueno.
+        self.assertIn("No uses otras", dicho)
+
+    def test_if_the_account_refuses_the_expressive_mode_she_keeps_the_same_voice_and_everything_else(self):
+        self.eleven.sin_viva = True
+        fluida.pase(self.agente)
+        ficha = self.eleven.agentes["agent_1"]["conversation_config"]
+        self.assertEqual(ficha["tts"], {"voice_id": "v-valeria", "model_id": "eleven_v4_turbo", "speed": 1.0})
+        self.assertIn("built_in_tools", ficha["agent"]["prompt"])
+        self.assertIn("turn", ficha)
+        # Sin una voz que las interprete no se le habla de indicaciones: las diria en alto.
+        dicho = ficha["agent"]["prompt"]["prompt"]
+        self.assertNotIn("[chuckles]", dicho)
+        self.assertIn("sin signos de exclamación", dicho)          # pero tranquila, si
+        self.assertEqual(lugar.ajustes()["fluida"]["viva"], False)
+        # Queda aprendido: la siguiente vez va directa, sin volver a pedirlo.
+        antes = len(self.eleven.vistas)
+        memoria.recuerda("Otra cosa.")
+        fluida.pase(self.agente)
+        self.assertEqual(self.eleven.hechas()[antes:], [("PATCH", "/v1/convai/agents/agent_1"),
+                                                        ("GET", "/v1/convai/conversation/token")])
+        # Al elegir otra vez como habla se prueba de nuevo, por si la cuenta ya lo admite.
+        self.eleven.sin_viva = False
+        fluida.reintenta()
+        fluida.pase(self.agente)
+        self.assertTrue(self.eleven.agentes["agent_1"]["conversation_config"]["tts"]["expressive_mode"])
+        self.assertEqual(lugar.ajustes()["fluida"]["viva"], True)
+
+    def test_a_voice_that_would_read_the_directions_aloud_never_gets_the_expressive_mode(self):
+        self.eleven.voces_malas = {"eleven_v4_turbo", "eleven_v3_conversational"}
+        fluida.pase(self.agente)
+        ficha = self.eleven.agentes["agent_1"]["conversation_config"]
+        self.assertEqual(ficha["tts"]["model_id"], "eleven_flash_v2_5")
+        self.assertNotIn("expressive_mode", ficha["tts"])
+        self.assertNotIn("[chuckles]", ficha["agent"]["prompt"]["prompt"])
+        self.assertNotIn("viva", lugar.ajustes()["fluida"], "no se ha podido probar: no hay nada aprendido")
+
+    def test_a_calm_tone_holds_the_agent_voice_and_tells_the_one_who_writes(self):
+        vozpro.entona("")
+        fluida.pase(self.agente)
+        ficha = self.eleven.agentes["agent_1"]["conversation_config"]
+        self.assertEqual(ficha["tts"], {"voice_id": "v-valeria", "model_id": "eleven_v4_turbo", "speed": 1.15})
         self.assertNotIn("CÓMO SUENAS", ficha["agent"]["prompt"]["prompt"])
         vozpro.entona("tranquila")
         fluida.pase(self.agente)                     # cambia la ficha: se pone al dia sola
         ficha = self.eleven.agentes["agent_1"]["conversation_config"]
         self.assertEqual(ficha["tts"]["stability"], 0.6)
+        self.assertNotIn("expressive_mode", ficha["tts"])
         self.assertIn("CÓMO SUENAS", ficha["agent"]["prompt"]["prompt"])
         self.assertIn("sin signos de exclamación", ficha["agent"]["prompt"]["prompt"])
+        self.assertNotIn("[chuckles]", ficha["agent"]["prompt"]["prompt"])
+        self.assertNotIn("viva", lugar.ajustes()["fluida"], "con otro tono no se pide: no se aprende nada")
+        self.assertEqual(lugar.ajustes()["fluida"]["expresiva"], False)
+        # Lo que la cuenta admite no se olvida por cambiar de tono: al volver a «natural», vuelve.
+        vozpro.entona("natural")
+        fluida.pase(self.agente)
+        self.assertTrue(self.eleven.agentes["agent_1"]["conversation_config"]["tts"]["expressive_mode"])
+        vozpro.entona("suave")
+        fluida.pase(self.agente)
+        guardado = lugar.ajustes()["fluida"]
+        self.assertEqual((guardado["viva"], guardado["expresiva"]), (True, False))
+        fluida.apunta({"via": "directa"})
+        self.assertIs(registro.ultimos()[-1]["viva"], False, "apunta como hablaba, no lo que la cuenta admite")
         # En la conversacion fluida no va la indicacion entre corchetes: ahi solo tine unas palabras.
         self.assertNotIn("[calm]", ficha["agent"]["prompt"]["prompt"])
 
@@ -335,6 +409,7 @@ class CuandoFallaTests(Caso):
 
     def test_if_the_account_refuses_those_two_tools_she_keeps_everything_else(self):
         self.eleven.sin_sistema = True
+        lugar.ajusta(velocidad=1.15)
         fluida.pase(self.agente)
         ficha = self.eleven.agentes["agent_1"]["conversation_config"]
         self.assertNotIn("built_in_tools", ficha["agent"]["prompt"])
@@ -344,7 +419,8 @@ class CuandoFallaTests(Caso):
         # Y los ajustes finos siguen: cuelga sola tras el silencio, con su ritmo.
         self.assertEqual(ficha["turn"]["silence_end_call_timeout"], fluida.CALLADA)
         self.assertEqual(ficha["tts"]["speed"], 1.15)
-        self.assertEqual(lugar.ajustes()["fluida"]["calla"], False)
+        self.assertTrue(ficha["tts"]["expressive_mode"], "rechazar las herramientas no le quita el modo expresivo")
+        self.assertEqual((lugar.ajustes()["fluida"]["calla"], lugar.ajustes()["fluida"]["viva"]), (False, True))
         # Queda aprendido: la siguiente vez no vuelve a intentarlo.
         antes = len(self.eleven.vistas)
         memoria.recuerda("Otra cosa.")
@@ -368,7 +444,9 @@ class CuandoFallaTests(Caso):
         self.eleven.sin_sistema = True
         antes = len(self.eleven.vistas)
         fluida.pase(self.agente)
+        # Con ellas (con el modo expresivo y sin el), y a la tercera sin ellas.
         self.assertEqual(self.eleven.hechas()[antes:], [("PATCH", "/v1/convai/agents/agent_1"),
+                                                        ("PATCH", "/v1/convai/agents/agent_1"),
                                                         ("PATCH", "/v1/convai/agents/agent_1"),
                                                         ("GET", "/v1/convai/conversation/token")])
         ficha = self.eleven.agentes["agent_1"]["conversation_config"]
@@ -397,6 +475,7 @@ class CuandoFallaTests(Caso):
         fluida.dicho("apunta una   reunión con Luis mañana a las diez", "Apuntada.")
         fluida.dicho("", "Te aviso media hora antes.")
         fluida.dicho(None, None)                                                # nada dicho: no cuenta
+        fluida.dicho("", "[chuckles]")                                          # solo una indicacion: tampoco
         nota = fluida.pase(self.agente)["nota"]
         self.assertRegex(nota, r"^\[\w+ \d+ de \w+ de \d{4}, \d\d:\d\d\]")
         self.assertIn("Persona: apunta una reunión con Luis mañana a las diez\nTú: Apuntada.\nTú: Te aviso media hora antes.\n",
@@ -692,6 +771,12 @@ class CajaNegraTests(Caso):
                          {"fluida": True, "via": "directa", "conversacion": "conv_abc12345", "segundos": 66,
                           "cortes": 0, "manos": 2, "bajadas": 3, "falsas": 3, "fondo": 0.21, "pico": 0.31,
                           "vad": 0.92, "modelo": "claude-haiku-5-5", "mide": True, "suelo": 0.0})
+        # Con que voz hablaba y si iba en modo expresivo: sin agente hecho todavia, nada.
+        self.assertEqual((linea["voz"], linea["viva"]), ("", False))
+        fluida.pase(self.agente)
+        fluida.apunta({"via": "directa"})
+        self.assertEqual((registro.ultimos()[-1]["voz"], registro.ultimos()[-1]["viva"]), ("eleven_v4_turbo", True))
+        self.assertIn("voz: eleven_v4_turbo  ·  en modo expresivo", "\n".join(comprobar.turnos()))
         visto = "\n".join(comprobar.turnos())
         self.assertIn("fluida haiku-5-5", visto)
         self.assertIn("66 s por la via directa  cortes 0  a mano 2  bajo la voz 3 (en falso 3)", visto)

@@ -39,6 +39,7 @@ import urllib.parse
 from . import agente as cerebro
 from . import habilidades, herramientas as caja, lugar, memoria, nube, personalidad, registro, tiempo, vozpro
 from .errores import Fallo
+from .habla import MARCAS, sin_marcas
 
 NOMBRE = "LIV"
 # El modelo que piensa durante la conversacion, de los que ofrece ElevenLabs.
@@ -118,7 +119,8 @@ terminado —«eso es todo», «nada más, gracias», «hasta luego»—, despí
 palabras y cuelga con `end_call`. No cuelgues por tu cuenta mientras hay algo a medias: al \
 volver a llamarte retomáis donde lo dejasteis."""
 # Con un tono calmado elegido en «voz profesional», tambien se le dice al que escribe: en la
-# conversacion fluida el texto va directo a la voz, y las exclamaciones la aceleran.
+# conversacion fluida el texto va directo a la voz, y las exclamaciones la aceleran. Con el tono
+# natural y el modo expresivo se le dice mas: que escriba como se habla (cerebro.HABLADA).
 CALMA = """
 
 CÓMO SUENAS
@@ -159,6 +161,7 @@ def _guarda(**cambios) -> dict:
 
 
 # De mas a menos: (ajustes finos, sabe callar y colgar). Lo que la cuenta no admita se quita.
+# El modo expresivo va aparte y se quita antes que nada de esto: ver _pon_agente.
 NIVELES = ((True, True), (True, False), (False, False))
 
 
@@ -334,20 +337,22 @@ def manos(agente) -> dict:
     return lista
 
 
-def instrucciones(calla: bool = False) -> str:
+def instrucciones(calla: bool = False, viva: bool = False) -> str:
     """Lo que el agente sabe de si mismo y de la persona. El orden, como en el resto de LIV.
 
     `calla`: tiene las herramientas del sistema para callar y colgar, y se le dice cuando usarlas.
+    `viva`: su voz va en modo expresivo, y se le dice que escriba como habla una persona.
     """
     return (cerebro.ERES + personalidad.texto() + REGLAS + (CALLA if calla else "")
-            + (CALMA if vozpro.tono() else "")
+            + (cerebro.HABLADA if viva else CALMA if vozpro.tono() else "")
             + (CON_CLAUDE if _con_claude() else SIN_CLAUDE)
             + habilidades.para_el_modelo() + cerebro.SABES + memoria.para_el_modelo())
 
 
 def dicho(pides, dice) -> None:
     """Lo que se acaba de decir en la conversacion fluida: por si se cuelga y se reabre enseguida."""
-    pides, dice = " ".join(str(pides or "").split())[:300], " ".join(str(dice or "").split())[:300]
+    # Lo que dijo, sin las indicaciones para la voz.
+    pides, dice = " ".join(str(pides or "").split())[:300], " ".join(sin_marcas(dice).split())[:300]
     if not (pides or dice):
         return
     with CERROJO:
@@ -429,19 +434,27 @@ def _voz() -> str:
     return lista[0]["id"]
 
 
-def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool, calla: bool = False) -> dict:
+def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool, calla: bool = False,
+           viva: bool = False) -> dict:
     """El agente, como lo pide la referencia. `entera` lleva los ajustes finos; sin ellos, lo imprescindible.
 
     `calla` le da las dos herramientas del sistema para quedarse callada y para colgar, y las
     reglas de cuando usarlas. Va aparte de los ajustes finos: si la cuenta no las admite, se
     queda sin ellas y con todo lo demas.
+
+    `viva` enciende el modo expresivo de ElevenLabs: la voz interpreta el tono de lo que dice
+    y las indicaciones entre corchetes de quien escribe (una risa, una duda). Por la API viene
+    apagado y hay que pedirlo. Tambien va aparte: sin el, misma voz y mismos ajustes.
     """
     habla = {"voice_id": voz, "model_id": modelo_voz}
+    if viva:
+        habla["expressive_mode"] = True
+        habla["suggested_audio_tags"] = [{"tag": marca, "description": para} for marca, para in MARCAS]
     # Con los ajustes finos va tambien lo que ElevenLabs cree oir (vad_score): con eso la ventana
     # le baja la voz cuando la persona habla encima, y queda medido en la caja negra.
     charla = {"client_events": EVENTOS + (["vad_score"] if entera else [])}
     ficha = {"agent": {"first_message": "", "language": "es",
-                       "prompt": {"prompt": instrucciones(calla), "llm": elegido(), "tool_ids": ids,
+                       "prompt": {"prompt": instrucciones(calla, viva), "llm": elegido(), "tool_ids": ids,
                                   "ignore_default_personality": True}},
              "tts": habla, "conversation": charla}
     if calla:
@@ -449,7 +462,7 @@ def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool, calla: bool = Fal
             nombre: {"name": nombre, "description": para, "params": {"system_tool_type": nombre}}
             for nombre, para in DEL_SISTEMA.items()}
     if entera:
-        habla["speed"] = round(min(RITMO_MAX, max(RITMO_MIN, lugar.velocidad())), 2)
+        habla["speed"] = round(min(RITMO_MAX, max(RITMO_MIN, vozpro.ritmo())), 2)
         firme = vozpro.firmeza()
         if firme is not None:
             habla["stability"] = firme             # mas sujeta a como es la voz: menos efusiva
@@ -466,17 +479,30 @@ def _pon_agente(ids: list) -> str:
     guardado, voz = _guardado(), _voz()
     antes, fina, sabe = guardado.get("voz_modelo"), guardado.get("entera"), guardado.get("calla")
     modelos = [m for m in dict.fromkeys((antes, vozpro._ajustes().get("modelo")) + VOCES) if m in VOCES]
-    pruebas = [(m, entera, calla) for entera, calla in NIVELES for m in modelos]
+    # Con el tono natural se pide el modo expresivo, a las voces que interpretan indicaciones
+    # (a otra le llegarian escritas y las diria en alto). Si la cuenta ya lo rechazo, no se
+    # insiste. Es lo primero que se quita: sin el se queda con la misma voz y los mismos ajustes.
+    quiere = vozpro.tono() == vozpro.PARTIDA and guardado.get("viva") is not False
+
+    def vivas(modelo):
+        return (True, False) if quiere and modelo in vozpro.CON_INDICACIONES else (False,)
+
+    pruebas = [(m, entera, calla, viva) for entera, calla in NIVELES for m in modelos for viva in vivas(m)]
     if antes in VOCES and isinstance(fina, bool):
         # Lo que ya funciono, primero. Un agente de antes de saber callar lo prueba una vez con
         # ello y, si la cuenta no lo admite, se queda como estaba.
-        sabidas = [(antes, fina, sabe)] if isinstance(sabe, bool) else [(antes, fina, fina), (antes, fina, False)]
+        callas = (sabe,) if isinstance(sabe, bool) else (fina, False)
+        sabidas = [(antes, fina, calla, viva) for calla in callas for viva in vivas(antes)]
         pruebas = list(dict.fromkeys(sabidas + pruebas))
-    primero = None
-    for modelo_voz, entera, calla in pruebas:
-        ficha = _ficha(ids, voz, modelo_voz, entera, calla)
+    primero, sin_viva = None, set()
+    for modelo_voz, entera, calla, viva in pruebas:
+        ficha = _ficha(ids, voz, modelo_voz, entera, calla, viva)
         huella, hecho = _huella(ficha), str(guardado.get("agente") or "")
+        # Lo mismo sin el modo expresivo, justo despues de que lo rechazara: la cuenta no lo admite.
+        sabido = {"viva": False} if (modelo_voz, entera, calla) in sin_viva else {"viva": True} if viva else {}
         if hecho and guardado.get("agente_huella") == huella:
+            if sabido and guardado.get("viva") is not sabido["viva"]:
+                _guarda(**sabido)
             return hecho
         try:
             if hecho:
@@ -494,10 +520,23 @@ def _pon_agente(ids: list) -> str:
             if exc.code != "VOZ_RECHAZA":
                 raise
             primero = primero or exc         # no admite esa voz o ese ajuste: se prueba sin el
+            if viva:
+                sin_viva.add((modelo_voz, entera, calla))
             continue
-        _guarda(agente=hecho, agente_huella=huella, voz_modelo=modelo_voz, entera=entera, calla=calla)
+        # `expresiva`: como ha quedado este agente. `viva` (en `sabido`): lo que la cuenta admite.
+        _guarda(agente=hecho, agente_huella=huella, voz_modelo=modelo_voz, entera=entera, calla=calla,
+                expresiva=viva, **sabido)
         return hecho
     raise primero or Fallo("ElevenLabs no ha aceptado el agente.", "VOZ_RECHAZA", 502)
+
+
+def reintenta() -> None:
+    """La persona ha vuelto a elegir como habla: lo que la cuenta rechazo se prueba otra vez."""
+    with CERROJO:
+        if _guardado().get("viva") is False:
+            ahora = _guardado()
+            ahora.pop("viva", None)
+            lugar.ajusta(fluida=ahora)
 
 
 def _pase(agente, via: str) -> dict:
@@ -611,7 +650,9 @@ def apunta(dato) -> dict:
              "manos": numero("manos", 9999), "bajadas": numero("bajadas", 9999), "falsas": numero("falsas", 9999),
              "fondo": round(numero("fondo", 1, float), 2), "pico": round(numero("pico", 1, float), 2),
              "vad": round(numero("vad", 1, float), 2), "mide": dato.get("mide") is True,
-             "suelo": round(numero("suelo", 1, float), 2)}
+             "suelo": round(numero("suelo", 1, float), 2),
+             # Con que voz hablo y si iba en modo expresivo: para saber, desde fuera, como sonaba.
+             "voz": str(_guardado().get("voz_modelo") or ""), "viva": _guardado().get("expresiva") is True}
     registro.apunta(linea)
     return {"apuntado": True}
 

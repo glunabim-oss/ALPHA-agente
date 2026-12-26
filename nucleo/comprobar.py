@@ -388,6 +388,9 @@ def turnos(cuantos: int = 12) -> list[str]:
                 f"medido (en silencio baja a {t.get('suelo', 0)})" if t["mide"] else "SIN MEDIR")
             lineas.append(f"      microfono mientras ella habla: fondo {t.get('fondo', 0)}, pico {t.get('pico', 0)}"
                           f"  ·  voz encima segun ElevenLabs: {t.get('vad', 0)}{sonido}")
+            if t.get("voz"):
+                # Con que voz hablo: en modo expresivo interpreta lo que se le escribe (una risa, un tono).
+                lineas.append(f"      voz: {t['voz']}  ·  " + ("en modo expresivo" if t.get("viva") else "sin modo expresivo"))
             continue
         oido, voz = t.get("oido_estado") or {}, t.get("voz_estado") or {}
         lineas.append(f"  {str(t.get('cuando', ''))[11:]}  {t.get('modelo', '?').replace('claude-', ''):11}"

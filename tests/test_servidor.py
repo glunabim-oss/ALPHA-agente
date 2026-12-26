@@ -146,6 +146,19 @@ class QuienEntraTests(Caso):
 
 
 class TurnoTests(Caso):
+    def test_what_she_writes_for_the_voice_is_heard_and_never_shown(self):
+        escrito = "Mm… a ver. Listo, ya está abierto. [chuckles] Da tiempo de sobra. Queda la nota [1] y un [cabo"
+        self.abre(respuesta([{"type": "text", "text": escrito}]))
+        eventos = self.turno(dato={"texto": "abre autocad"})
+        visto = "".join(e["d"] for e in eventos if e["t"] == "texto")
+        # En la pantalla, las palabras; lo que no era una indicacion, como llego.
+        self.assertEqual(visto, "Mm… a ver. Listo, ya está abierto. Da tiempo de sobra. Queda la nota [1] y un [cabo")
+        self.assertFalse([e for e in eventos if e["t"] == "texto" and not e["d"]], "un trozo vacio no se manda")
+        # A la voz, con su indicacion delante de la frase que colorea.
+        self.assertEqual(self.sentidos.dichas, ["Mm… a ver. Listo, ya está abierto.", "[chuckles] Da tiempo de sobra.",
+                                                "Queda la nota 1 y un cabo"])
+        self.assertEqual(eventos[-1]["t"], "fin")
+
     def test_a_written_turn_is_told_line_by_line_and_spoken_by_sentences(self):
         self.abre(respuesta([{"type": "text", "text": "Son las cinco. ¿Necesitas algo más?"}]))
         eventos = self.turno(dato={"texto": "qué hora es"})

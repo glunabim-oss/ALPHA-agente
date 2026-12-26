@@ -22,7 +22,7 @@ from . import (VERSION, agenda, avisos, conectores, contactos, correo, diario, e
                tecla, tiempo, vozpro)
 from .agente import Agente
 from .errores import Fallo
-from .habla import Hablador, nombra
+from .habla import Hablador, SinMarcas, nombra, sin_marcas
 
 WEB = Path(__file__).resolve().parent.parent / "ui"
 ARCHIVOS = {
@@ -118,7 +118,7 @@ class Sentidos:
         from sentidos import voice
         # Escuchando en línea la ventana tiene una voz con la que seguir: si la
         # de este PC aún está cargando no se espera, habla la ventana.
-        hecho = voice.say(texto, wait=aqui)
+        hecho = voice.say(sin_marcas(texto), wait=aqui)   # la voz del PC diria las indicaciones en alto
         if not aqui:
             # Tras un rato callada suelta la gráfica; al volver a hablarle recarga,
             # y mientras tanto habla la ventana. En este PC no: ahí no hay otra voz buena.
@@ -236,7 +236,7 @@ class Liv:
                "voz_pro": vozpro.estado(),
                "voz_navegador": str(lugar.ajustes().get("voz_navegador") or ""),
                "voz_pc": lugar.voz_pc(),
-               "velocidad": lugar.velocidad(),
+               "velocidad": vozpro.ritmo(),
                "fluida": fluida.estado(),
                "instalando": instala.estado(),
                "habilidades": sorted(habilidades.todas()),
@@ -385,8 +385,9 @@ class Puerta(BaseHTTPRequestHandler):
             lista = vozpro.elige(dato.get("voz"))
             self._responde(_json({**a.estado(), **lista}))
         elif ruta == "voz_tono":
-            # Como habla la voz profesional: tal cual, tranquila o suave.
+            # Como habla la voz de ElevenLabs: natural, tal cual, tranquila o suave.
             vozpro.entona(dato.get("tono"))
+            fluida.reintenta()
             self._responde(_json(a.estado()))
         elif ruta == "voz_quita":
             vozpro.quita_clave()
@@ -590,6 +591,7 @@ class Puerta(BaseHTTPRequestHandler):
         self._cabeceras(200, "application/x-ndjson; charset=utf-8")
         cola: queue.Queue = queue.Queue()
         hablador = a.hablador = Hablador(cola.put, a.sentidos.di, a.guarda)
+        visto = SinMarcas()                       # a la pantalla no van las indicaciones para la voz
 
         def corre():
             try:
@@ -619,15 +621,26 @@ class Puerta(BaseHTTPRequestHandler):
             if tipo == "_dicha":
                 frases.append({k: v for k, v in evento.items() if k != "t"})
                 continue
+            suelto = ""
             if tipo == "texto":
                 if primera is None:
                     primera = time.monotonic()
                 hablador.alimenta(evento["d"])
+                evento = {**evento, "d": visto.pasa(evento["d"])}
+                if not evento["d"]:
+                    continue                      # era una indicacion, o un trozo de una
             elif tipo == "sigue":
                 hablador.corta()
+                suelto = visto.resto()
             elif tipo == "_fin":
                 fin, acabo = evento["fin"], time.monotonic()
                 hablador.cierra()
+                suelto = visto.resto()
+            # Un corchete que se quedo abierto no era una indicacion: sale como texto.
+            if suelto and sigue and not self._linea({"t": "texto", "d": suelto}):
+                sigue = False
+                hablador.calla()
+            if tipo == "_fin":
                 continue
             elif tipo == "_voz_fin":
                 break

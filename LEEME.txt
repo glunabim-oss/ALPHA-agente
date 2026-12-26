@@ -34,8 +34,10 @@ que te escuche y te hable. Se cambia cuando quieras con el botón "voz", en
 
 EL RITMO AL HABLAR. En el botón "voz" hay una barra: a la derecha, LIV habla
 más deprisa. Vale para cualquier voz. De partida va algo más rápida que la voz
-tal cual (x1,15), que al natural suena a lectura y no a conversación. Con "oír
-a este ritmo" dice una frase de muestra.
+tal cual (x1,15), que al natural suena a lectura y no a conversación; con la
+voz de ElevenLabs y el tono "natural" va a x1, el paso de una persona. Si
+mueves la barra, manda la barra. Con "oír a este ritmo" dice una frase de
+muestra.
 
 LA VOZ GRATIS, A ELEGIR. En el botón "voz" sale la lista de voces en español
 del navegador. Con Microsoft Edge hay varias "naturales": en línea, gratis y
@@ -71,13 +73,15 @@ genera las tres propuestas y guarda la que te guste. Gasta créditos según
 las letras del texto de prueba y ocupa un hueco de voz de tu plan. Luego, en
 LIV, botón "voz", "buscar voces nuevas": sale la primera de la lista, como
 "diseñada por ti". Vale también para la conversación fluida.
-CÓMO HABLA. Con la voz profesional puesta, en el botón "voz" eliges si habla
-tal cual, tranquila o suave. LIV le indica a la voz cómo decir cada frase,
-la sujeta un poco más a como es y le quita las exclamaciones, que son lo que
-más la acelera. Se oye al momento con "probar". Si además la notas deprisa,
-baja el ritmo a 1 o menos en el mismo botón. Cada frase gasta unas pocas
-letras más. En la conversación fluida la indicación no va: ahí la voz se
-sujeta y a LIV se le pide que hable sin exclamaciones.
+CÓMO HABLA. Con la voz de ElevenLabs puesta, LIV habla "natural": como una
+persona tranquila. Duda un instante ("Mm... a ver"), hace pausas y alguna vez
+se ríe bajito. Para eso escribe indicaciones para su voz, que la voz
+interpreta y que no se leen en la pantalla ni se guardan. En la conversación
+fluida va, además, con el modo expresivo de ElevenLabs. En el botón "voz"
+puedes elegir otra manera: "tal cual" (sin indicaciones), "tranquila" o
+"suave" (más sujeta y sin exclamaciones). Se oye al momento con "probar". Si
+el modelo de voz de tu cuenta no interpreta las indicaciones, LIV no las
+escribe: habla relajada, sin dudas ni risas, y ese botón lo dice.
 
 LA CONVERSACIÓN FLUIDA (OPCIONAL, DE PAGO). Es el tercer modo del botón "voz":
 "fluida · se puede interrumpir". En los otros dos, LIV escucha, piensa y

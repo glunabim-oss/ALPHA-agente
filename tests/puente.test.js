@@ -1031,31 +1031,56 @@ test('Una voz recién diseñada en ElevenLabs aparece sin cerrar LIV: se vuelve 
   assert.equal(boton(caja,'buscar voces nuevas').disabled,false);
 });
 
-test('Cómo habla la voz profesional: tal cual, tranquila o suave, y se ve cuál está puesta',async()=>{
+test('Cómo habla la voz profesional: natural, tal cual, tranquila o suave, y se ve cuál está puesta',async()=>{
   const pedidos=[];
   const con=tono=>({...CON_PRO,tono,indica:true,tono_fuera:''});
   const v=await abre({
     voz_voces:()=>({voces:VOCES_PRO}),
     voz_tono:c=>{pedidos.push(c.tono);return {...ESTADO,voz_pro:con(c.tono)}},
-  },{estado:{voz_pro:con('')}});
+  },{estado:{voz_pro:con(''),velocidad:1.15}});
   v.ids.voz.onclick();
   await new Promise(r=>setTimeout(r,10));
   const caja=v.ids.hablado.children[0];
   const grupo=caja.children.find(k=>k.className==='tonos'), nota=caja.children[caja.children.indexOf(grupo)+1];
-  assert.deepEqual(grupo.children.map(b=>b.textContent),['habla tal cual','tranquila','suave']);
-  assert.deepEqual(grupo.children.map(b=>b.className),['tonoactivo','','']);
+  assert.deepEqual(grupo.children.map(b=>b.textContent),['natural','tal cual','tranquila','suave']);
+  assert.match(boton(grupo,'natural').title,/Como una persona/);
+  assert.deepEqual(grupo.children.map(b=>b.className),['','tonoactivo','','']);
   assert.equal(nota.hidden,true,'tal cual no hay nada que avisar');
   await boton(grupo,'tranquila').onclick();
   assert.deepEqual(pedidos,['tranquila']);
-  assert.deepEqual(grupo.children.map(b=>b.className),['','tonoactivo','']);
-  // El ritmo de partida va algo deprisa: para sonar calmada hay que bajarlo, y lo dice.
+  assert.deepEqual(grupo.children.map(b=>b.className),['','','tonoactivo','']);
+  // Con el ritmo algo deprisa no suena calmada: hay que bajarlo, y lo dice.
   assert.equal(nota.hidden,false);
   assert.match(nota.textContent,/baja también el ritmo a 1 o menos/);
   await boton(grupo,'suave').onclick();
-  await boton(grupo,'habla tal cual').onclick();
-  assert.deepEqual(pedidos,['tranquila','suave','']);
-  assert.deepEqual(grupo.children.map(b=>b.className),['tonoactivo','','']);
+  await boton(grupo,'natural').onclick();
+  assert.deepEqual(grupo.children.map(b=>b.className),['tonoactivo','','','']);
+  assert.match(nota.textContent,/^Para que suene como una persona, pon el ritmo en 1\.$/);
+  await boton(grupo,'tal cual').onclick();
+  assert.deepEqual(pedidos,['tranquila','suave','natural','']);
+  assert.deepEqual(grupo.children.map(b=>b.className),['','tonoactivo','','']);
   assert.equal(nota.hidden,true);
+});
+
+test('Sin haber elegido cómo habla, está puesto «natural»; a su ritmo no hay nada que avisar',async()=>{
+  const v=await abre({voz_voces:()=>({voces:VOCES_PRO})},{estado:{voz_pro:{...CON_PRO},velocidad:1}});
+  v.ids.voz.onclick();
+  await new Promise(r=>setTimeout(r,10));
+  const caja=v.ids.hablado.children[0];
+  const grupo=caja.children.find(k=>k.className==='tonos'), nota=caja.children[caja.children.indexOf(grupo)+1];
+  assert.deepEqual(grupo.children.map(b=>b.className),['tonoactivo','','','']);
+  assert.equal(nota.hidden,true);
+});
+
+test('Con «natural» y una voz que no interpreta las indicaciones, se dice lo que se pierde',async()=>{
+  const dado={...CON_PRO,tono:'natural',indica:false,tono_fuera:''};
+  const v=await abre({voz_voces:()=>({voces:VOCES_PRO})},{estado:{voz_pro:dado,velocidad:1}});
+  v.ids.voz.onclick();
+  await new Promise(r=>setTimeout(r,10));
+  const caja=v.ids.hablado.children[0];
+  const nota=caja.children[caja.children.indexOf(caja.children.find(k=>k.className==='tonos'))+1];
+  assert.match(nota.textContent,/no interpreta las dudas ni las risas/);
+  assert.doesNotMatch(nota.textContent,/ritmo/);
 });
 
 test('El tono de la voz dice cuándo no llega entero: el modelo no lo entiende o ElevenLabs lo rechaza',async()=>{
@@ -1079,7 +1104,7 @@ test('Si cambiar el tono falla, se dice y la marca no se mueve',async()=>{
   await new Promise(r=>setTimeout(r,10));
   const grupo=v.ids.hablado.children[0].children.find(k=>k.className==='tonos');
   await boton(grupo,'suave').onclick();
-  assert.deepEqual(grupo.children.map(b=>b.className),['tonoactivo','','']);
+  assert.deepEqual(grupo.children.map(b=>b.className),['','tonoactivo','','']);
   assert.match(v.ids.aviso.textContent,/No conozco ese tono/);
 });
 
@@ -1635,6 +1660,26 @@ test('Fluida: si su sonido no se deja medir, la boca va a compás con lo que dic
   assert.deepEqual(v.cara.at(-1),['voz',.1*2.6]);
   const dicho=await apuntado();
   assert.deepEqual({mide:dicho.mide,suelo:dicho.suelo},{mide:false,suelo:0},'y queda apuntado que no se pudo medir');
+});
+
+test('Fluida: lo que escribe para su voz (una risa, un tono) se oye y no se lee ni se apunta',async()=>{
+  const {v,a}=await fluida();
+  v.ids.mic.onclick();
+  await espera();
+  a.opciones.onMessage({message:'¿llego a las dos cosas?',role:'user',source:'user'});
+  a.opciones.onMessage({message:'Mm… a ver. [chuckles] Da tiempo de sobra, [warmly] de verdad.',role:'agent',source:'ai'});
+  a.opciones.onMessage({message:'[chuckles]',role:'agent',source:'ai'});               // solo una risa: nada que escribir
+  a.opciones.onMessage({message:'Mira la nota [1] o pulsa [aquí](https://ejemplo.es).',role:'agent',source:'ai'});
+  a.opciones.onMessage({message:'apunta [esto] tal cual',role:'user',source:'user'});   // lo tuyo no se toca
+  assert.deepEqual(v.lineas(),[['pides','¿llego a las dos cosas?'],['dice','Mm… a ver. Da tiempo de sobra, de verdad.'],
+    ['dice','Mira la nota [1] o pulsa [aquí](https://ejemplo.es).'],['pides','apunta [esto] tal cual']]);
+  assert.deepEqual(v.llamo('fluida_dicho').map(c=>c[1]),
+    [{pides:'¿llego a las dos cosas?',dice:'Mm… a ver. Da tiempo de sobra, de verdad.'},
+     {pides:'',dice:'Mira la nota [1] o pulsa [aquí](https://ejemplo.es).'}]);
+  // Y si la cortas, lo que queda escrito tampoco las lleva.
+  a.opciones.onMessage({message:'[thoughtful] Pues depende de cuánto tardes en la obra.',role:'agent',source:'ai'});
+  a.opciones.onAgentResponseCorrection({corrected_agent_response:'[thoughtful] Pues depende de...'});
+  assert.deepEqual(v.lineas().at(-1),['dice','Pues depende de…']);
 });
 
 test('Fluida: si la cortas a media frase, queda escrito solo lo que llegó a decir',async()=>{

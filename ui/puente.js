@@ -84,6 +84,10 @@ function pon(nombre){
   document.body.classList.toggle('activa',nombre!=='reposo');
   lecturas();
 }
+// Lo que LIV escribe para su voz —una risa [chuckles], un tono [warmly]— se oye, no se lee:
+// en la pantalla y en lo que se apunta, solo las palabras. Un enlace [así](…) no es una indicación.
+const INDICACION=/\[[A-Za-z][A-Za-z ]{0,28}[A-Za-z]\](?!\()[ \t]?/g;
+const sinMarcas=t=>String(t==null?'':t).replace(INDICACION,'').replace(/[ \t]{2,}/g,' ').trim();
 function di(texto,clase='dice'){
   document.body.classList.add('hablando');
   const p=document.createElement('p');
@@ -726,7 +730,7 @@ function vozPro(caja){
     }catch(e){fallo(e)}
     finally{prueba.disabled=false;if(!viva&&!ocupada)pon('reposo')}
   };
-  // Cómo habla: tal cual, tranquila o suave. Se oye al momento con «probar».
+  // Cómo habla: natural (como una persona), tal cual, tranquila o suave. Se oye al momento con «probar».
   const tonos=document.createElement('div');
   tonos.className='tonos';
   tonos.setAttribute('role','group');tonos.setAttribute('aria-label','Cómo habla');
@@ -735,20 +739,27 @@ function vozPro(caja){
   const botonesTono=[];
   const pintaTono=()=>{
     const p=estado.voz_pro||{};
+    const elegido=typeof p.tono==='string'?p.tono:'natural';     // sin elegir nada, habla natural
     for(const [valor,b] of botonesTono){
-      const puesto=valor===(p.tono||'');
+      const puesto=valor===elegido;
       b.className=puesto?'tonoactivo':'';
       b.setAttribute('aria-pressed',String(puesto));
     }
-    calma.textContent=!p.tono?''
+    const deprisa=velocidad()>1;
+    calma.textContent=!elegido?''
       :p.tono_fuera?'ElevenLabs no ha admitido ese ajuste: de momento habla tal cual.'
-      :(p.indica===false?'El modelo de voz de tu cuenta no entiende la indicación de calma: solo la sujeto y le quito las exclamaciones. ':'')
-        +(velocidad()>1?'Para que suene calmada, baja también el ritmo a 1 o menos.':'');
+      :elegido==='natural'
+        ?(p.indica===false?'El modelo de voz de tu cuenta no interpreta las dudas ni las risas: habla relajada, sin ellas. ':'')
+          +(deprisa?'Para que suene como una persona, pon el ritmo en 1.':'')
+        :(p.indica===false?'El modelo de voz de tu cuenta no entiende la indicación de calma: solo la sujeto y le quito las exclamaciones. ':'')
+          +(deprisa?'Para que suene calmada, baja también el ritmo a 1 o menos.':'');
     calma.hidden=!calma.textContent;
   };
-  for(const [valor,dicho] of [['','habla tal cual'],['tranquila','tranquila'],['suave','suave']]){
+  for(const [valor,dicho,como] of [['natural','natural','Como una persona: duda un instante, hace pausas y se ríe bajito'],
+      ['','tal cual','La voz sin ninguna indicación'],['tranquila','tranquila','Más sujeta y sin exclamaciones'],
+      ['suave','suave','En voz baja']]){
     const b=document.createElement('button');
-    b.type='button';b.textContent=dicho;
+    b.type='button';b.textContent=dicho;b.title=como;
     b.onclick=async()=>{
       try{estado=await dame('voz_tono',{tono:valor});avisado='';aviso();pintaEstado()}
       catch(e){fallo(e)}
@@ -1384,12 +1395,14 @@ async function conversaFluida(){
         if(nota>=.6&&fino.falsas<EN_FALSO&&m.calienta<=0&&performance.now()>=m.descanso)bajaVoz('vad');
       },
       onMessage:m=>{
-        const texto=String(m&&m.message||'').trim();
-        if(!texto||texto.startsWith(NOTA))return;
+        const crudo=String(m&&m.message||'').trim();
+        if(!crudo||crudo.startsWith(NOTA))return;
         const suyo=(m.role||m.source)==='user';
+        const texto=suyo?crudo:sinMarcas(crudo);        // lo que ella escribe para su voz no se lee
         // Te entendió con su voz bajada: cuenta como haberla cortado, aunque ElevenLabs no lo llame así.
         if(suyo&&marcha&&marcha.baja){marcha.cortes++;if(marcha.baja!=='mano')fino.falsas=0}
         vuelveVoz();                                    // te entendió, o empieza a decir otra cosa
+        if(!texto)return;                               // solo una risa o un tono: nada que escribir
         const linea=di(texto,suyo?'pides':'dice');
         ultimoDicho=suyo?null:linea;
         // Al diario de lo hablado, para que otro día se acuerde también de esto.
@@ -1399,7 +1412,7 @@ async function conversaFluida(){
       // La cortaste a media frase: se deja escrito solo lo que llegó a decir.
       onAgentResponseCorrection:c=>{
         if(ultimoDicho&&c&&c.corrected_agent_response)
-          ultimoDicho.textContent=String(c.corrected_agent_response).replace(/[\s.…]+$/,'')+'…';
+          ultimoDicho.textContent=sinMarcas(c.corrected_agent_response).replace(/[\s.…]+$/,'')+'…';
       },
       onUnhandledClientToolCall:c=>di(((c&&c.tool_name)||'?')+' · no sé hacer eso','hace').classList.add('falla'),
     });
