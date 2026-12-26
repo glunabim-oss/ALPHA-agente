@@ -7,7 +7,7 @@ herramienta tenga su resultado, y que lo irreversible no se ejecute solo.
 import unittest
 from unittest import mock
 
-from nucleo import agente, herramientas, memoria, nube, pc
+from nucleo import agente, diario, herramientas, lugar, memoria, nube, pc, vozpro
 from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
 
@@ -73,6 +73,56 @@ class UnaRespuestaTests(Caso):
         a = self.agente(respuesta([{"type": "text", "text": "Hola."}]))
         a.turno("hola", self.visto.append)
         self.assertIn("Se llama Alberto", self.red.pedidos[0]["system"])
+
+
+class HabladaTests(Caso):
+    """Con una voz que interpreta lo que se le escribe, LIV escribe como se habla."""
+
+    def con_voz(self, modelo="eleven_v4_turbo", **mas):
+        lugar.CLAVE_VOZ.write_text("sk_" + "a1b2c3d4" * 5, encoding="utf-8")
+        lugar.ajusta(voz_pro={"voz": "v-kate", "nombre": "Kate", "modelo": modelo, **mas})
+        parche = mock.patch.dict(vozpro.ESTADO, {"porque": "", "fallos": 0, "sin_tono": ""})
+        parche.start()
+        self.addCleanup(parche.stop)
+
+    def test_she_is_told_how_only_when_she_talks_to_the_person_through_such_a_voice(self):
+        self.assertNotIn("CÓMO SUENAS", self.agente(diario=True).sistema)        # sin voz de ElevenLabs
+        self.con_voz()
+        dicho = self.agente(diario=True).sistema
+        self.assertIn("CÓMO SUENAS", dicho)
+        for marca, _para in agente.MARCAS:
+            self.assertIn(f"[{marca}]", dicho)
+        self.assertIn("Mm… a ver", dicho)
+        self.assertIn("Sin signos de exclamación", dicho)
+        self.assertIn("una confirmación sigue siendo de pocas palabras", dicho)
+        # Va tras las reglas de cuanto habla y antes de lo que sabe de la persona.
+        self.assertLess(dicho.index("CUÁNTO HABLAS"), dicho.index("CÓMO SUENAS"))
+        self.assertLess(dicho.index("CÓMO SUENAS"), dicho.index("LO QUE SABES DE ESTA PERSONA"))
+        # Un encargo o una consulta escriben para leer: a ellos no se les dice.
+        self.assertNotIn("CÓMO SUENAS", self.agente().sistema)
+
+    def test_not_with_another_tone_nor_with_a_voice_that_would_read_the_directions_aloud(self):
+        self.con_voz(tono="tranquila")
+        self.assertNotIn("CÓMO SUENAS", self.agente(diario=True).sistema)
+        self.con_voz(modelo="eleven_flash_v2_5")
+        self.assertNotIn("CÓMO SUENAS", self.agente(diario=True).sistema)
+
+    def test_what_she_wrote_for_the_voice_is_not_kept_as_what_she_said(self):
+        self.con_voz()
+        a = self.agente(respuesta([{"type": "text", "text": "Mm… a ver. [chuckles] Da tiempo de sobra."}]),
+                        respuesta([{"type": "text", "text": "Vale."}]), diario=True)
+        fin = a.turno("¿llego a las dos cosas?", self.visto.append)
+        # A la voz le llega tal cual lo escribio...
+        self.assertEqual("".join(e["d"] for e in self.de("texto")), "Mm… a ver. [chuckles] Da tiempo de sobra.")
+        # ...y lo que queda dicho, apuntado y recordado va sin la indicacion.
+        self.assertEqual(fin["dijo"], "Mm… a ver. Da tiempo de sobra.")
+        self.assertEqual(a.rastro[-1], ("LIV", "Mm… a ver. Da tiempo de sobra."))
+        self.assertNotIn("chuckles", lugar.DIARIO.read_text(encoding="utf-8"))
+        self.assertEqual(diario.rastro().count("Mm… a ver. Da tiempo de sobra."), 1)
+        # La conversacion con Claude solo crece y vuelve tal cual: ahi la indicacion sigue.
+        a.turno("gracias", self.visto.append)
+        self.assertEqual(self.red.pedidos[1]["messages"][1]["content"][0]["text"],
+                         "Mm… a ver. [chuckles] Da tiempo de sobra.")
 
 
 class HerramientasTests(Caso):

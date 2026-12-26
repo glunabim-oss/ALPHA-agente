@@ -16,6 +16,21 @@ CORTA = 12                 # una frase mas corta que esto se junta con la siguie
 LARGA = 280                # y una mas larga se parte: la voz admite 600 letras
 SOBRA = re.compile(r"https?://\S+|[*_#`>|\[\]]")
 NOMBRE = re.compile(r"\bLIV\b")
+# Una indicacion para la voz: una o dos palabras en ingles entre corchetes ([chuckles], [short
+# pause]). Las voces expresivas la interpretan —una risa, un tono— y no la pronuncian. A la
+# pantalla, a lo que se guarda y a cualquier otra voz no les llega. Lo que va pegado a un
+# parentesis es un enlace, no una indicacion.
+MARCA = re.compile(r"\[[A-Za-z][A-Za-z ]{0,28}[A-Za-z]\](?!\()")
+_MARCA_Y_HUECO = re.compile(MARCA.pattern + r"[ \t]?")
+# Lo ultimo de un trozo que aun puede ser una indicacion: sin cerrar, o recien cerrada.
+_A_MEDIAS = re.compile(r"\[[A-Za-z ]{0,29}|\[[A-Za-z][A-Za-z ]{0,28}[A-Za-z]\]")
+_HUECOS = re.compile(r"[ \t]{2,}")
+# Las que se le proponen a quien escribe, con para que sirve cada una. Pocas y sobrias: ni
+# cansancio ni susurros, que la dejan con voz de sueno.
+MARCAS = (("chuckles", "una risa corta y suave, cuando algo tiene gracia"),
+          ("thoughtful", "cuando lo estás pensando o dudas"),
+          ("curious", "al preguntar algo con interés"),
+          ("warmly", "al decir algo cercano o amable"))
 
 
 def nombra(texto: str) -> str:
@@ -24,9 +39,49 @@ def nombra(texto: str) -> str:
     return NOMBRE.sub("Liv", str(texto))
 
 
+def sin_marcas(texto) -> str:
+    """El texto sin las indicaciones para la voz: lo que se lee en pantalla, lo que se guarda y
+    lo que se le da a una voz que las diria en alto. Sin indicaciones, sale tal cual entro."""
+    texto = str(texto or "")
+    if not MARCA.search(texto):
+        return texto
+    return _HUECOS.sub(" ", _MARCA_Y_HUECO.sub("", texto)).strip()
+
+
+class SinMarcas:
+    """Lo mismo para un texto que llega a trozos, sin esperar a tenerlo entero.
+
+    Un corchete recien abierto se retiene hasta saber si es una indicacion (se cierra pronto
+    y solo lleva letras) o texto corriente, que entonces sale como llego.
+    """
+
+    def __init__(self):
+        self.pendiente = ""
+
+    def pasa(self, trozo) -> str:
+        texto = self.pendiente + str(trozo or "")
+        self.pendiente = ""
+        abre = texto.rfind("[")
+        if abre >= 0 and _A_MEDIAS.fullmatch(texto, abre):
+            texto, self.pendiente = texto[:abre], texto[abre:]
+        return _MARCA_Y_HUECO.sub("", texto)
+
+    def resto(self) -> str:
+        """Lo que quedaba retenido cuando el texto se acaba."""
+        texto, self.pendiente = self.pendiente, ""
+        return _MARCA_Y_HUECO.sub("", texto)
+
+
 def limpia(texto: str) -> str:
-    """Lo que se puede decir en voz alta: sin direcciones web ni marcas, y con el nombre como se dice."""
-    return " ".join(SOBRA.sub(" ", nombra(texto)).split())
+    """Lo que se puede decir en voz alta: sin direcciones web ni signos de formato, con el nombre
+    como se dice y con las indicaciones para la voz enteras (quien habla decide si las entiende)."""
+    texto = nombra(texto)
+    trozos, ultimo = [], 0
+    for hallada in MARCA.finditer(texto):
+        trozos += [SOBRA.sub(" ", texto[ultimo:hallada.start()]), hallada.group(0)]
+        ultimo = hallada.end()
+    trozos.append(SOBRA.sub(" ", texto[ultimo:]))
+    return " ".join(" ".join(trozos).split())
 
 
 def parte(frase: str) -> list[str]:
@@ -36,6 +91,9 @@ def parte(frase: str) -> list[str]:
     while len(frase) > LARGA:
         corte = max(frase.rfind(", ", 0, LARGA), frase.rfind(" ", 0, LARGA))
         corte = corte if corte > 40 else LARGA
+        abre = frase.rfind("[", 0, corte + 1)
+        if abre > 40 and "]" not in frase[abre:corte + 1] and MARCA.match(frase, abre):
+            corte = abre - 1                       # una indicacion no se parte por la mitad
         out.append(frase[:corte + 1].strip())
         frase = frase[corte + 1:].strip()
     return out + [frase] if frase else out
@@ -62,9 +120,18 @@ class Hablador:
         while True:
             corte = None
             for hallado in FIN_DE_FRASE.finditer(self.resto):
-                if hallado.start() >= CORTA:
-                    corte = hallado
-                    break
+                if hallado.start() < CORTA:
+                    continue
+                if self.resto.endswith(("…", "..."), 0, hallado.start()) and "\n" not in hallado.group(0):
+                    # Unos puntos suspensivos pueden ser una pausa a media frase («a las diez… y la
+                    # visita a las cuatro»): partirla ahi la deja en dos audios y se oye el corte.
+                    sigue = self.resto[hallado.end():hallado.end() + 1]
+                    if not sigue:
+                        return                     # aun no se sabe: se espera a la letra siguiente
+                    if sigue.islower():
+                        continue
+                corte = hallado
+                break
             if corte is None:
                 return
             frase, self.resto = self.resto[:corte.start()], self.resto[corte.end():]
@@ -77,7 +144,7 @@ class Hablador:
 
     def _encola(self, frase: str) -> None:
         for trozo in parte(frase):
-            if re.search(r"\w", trozo):
+            if re.search(r"\w", MARCA.sub("", trozo)):   # una indicacion suelta no es una frase
                 self.cola.put(trozo)
 
     def cierra(self) -> None:
@@ -109,7 +176,7 @@ class Hablador:
                 # pantalla para que la diga con la voz del sistema. Solo las que faltan:
                 # mandar el texto entero repetia en otra voz lo que ya habia sonado.
                 self.muda = True
-                self.emite({"t": "muda", "d": frase})
+                self.emite({"t": "muda", "d": sin_marcas(frase)})
                 continue
             if not self.callada.is_set():
                 self.emite({"t": "voz", "n": self.guarda(audio)})

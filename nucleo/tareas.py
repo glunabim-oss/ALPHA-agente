@@ -214,6 +214,21 @@ def quita(numero=None, busca=None) -> str:
     return f"Borrada la tarea n.º {t['id']}: {t['texto']}."
 
 
+def renombra_proyecto(antes, despues) -> int:
+    """Las tareas que decian un proyecto pasan a decir su nombre nuevo. Devuelve cuantas eran."""
+    viejo, nuevo = agenda._plano(antes), agenda._texto(despues, PROYECTO)
+    if not viejo or not nuevo:
+        return 0
+    with CERROJO:
+        todo = _todo()
+        suyas = [t for t in todo["tareas"] if agenda._plano(t["proyecto"]) == viejo]
+        for t in suyas:
+            t["proyecto"] = nuevo
+        if suyas:
+            _guarda(todo)
+    return len(suyas)
+
+
 def mira(proyecto=None, hechas=None, ahora: dt.datetime | None = None) -> str:
     """Las tareas pendientes, para decirlas: primero lo vencido y lo que tiene fecha. Con `hechas`,
     tambien las ultimas que se acabaron."""

@@ -27,7 +27,8 @@ class TemasTests(unittest.TestCase):
         self.assertEqual(len(decididas), len(set(decididas)), "una herramienta está en dos sitios")
         self.assertEqual(set(decididas), {h.nombre for h in herramientas.CATALOGO},
                          "una herramienta nueva tiene que decir de qué tema es, o que no tiene")
-        self.assertEqual(set(herramientas.TEMAS), {"agenda", "correo", "contactos", "archivos", "pc"})
+        self.assertEqual(set(herramientas.TEMAS), {"agenda", "correo", "contactos", "proyectos", "reuniones", "conexiones", "archivos",
+                                                    "pc"})
 
     def test_the_theme_is_added_only_when_there_is_one(self):
         por_nombre = herramientas.por_nombre()
@@ -235,7 +236,8 @@ class CorreoALaVistaTests(CasoCorreo):
         correo.quita()
         self.buzon.pedido.clear()
         self.assertEqual(escenas.datos({"cual": "correo", "refresca": True}),
-                         {"cuenta": {"puesta": False, "direccion": "", "proveedor": ""}, "lista": None, "abierto": None})
+                         {"cuenta": {"puesta": False, "direccion": "", "proveedor": "", "firma": None}, "lista": None,
+                          "abierto": None})
         self.assertEqual(self.buzon.pedido, [])
 
 
@@ -259,7 +261,7 @@ class PanelesTests(unittest.TestCase):
         mide.assert_not_called()
         mira.assert_not_called()
         self.assertEqual(set(ligero), {"pendientes", "accesos", "archivos", "tiempo", "encargos", "rutinas", "agenda",
-                                       "correo", "tareas", "ligero"})
+                                       "correo", "tareas", "proyectos", "reuniones", "ligero"})
         self.assertTrue(ligero["ligero"])
 
 

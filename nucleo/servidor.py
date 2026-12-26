@@ -10,19 +10,22 @@ servidor en una peticion de pagina—, y solo sirve los archivos de una lista.
 from __future__ import annotations
 
 import json
+import os
 import queue
 import secrets
+import socket
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, agenda, avisos, conectores, contactos, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas, tareas,
+from . import (VERSION, agenda, avisos, conectores, contactos, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, programas, proyectos, registro, reuniones, rutinas, tareas,
                tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
 from .errores import Fallo
-from .habla import Hablador, nombra
+from .habla import Hablador, SinMarcas, nombra, sin_marcas
 
 WEB = Path(__file__).resolve().parent.parent / "ui"
 ARCHIVOS = {
@@ -30,6 +33,10 @@ ARCHIVOS = {
     "/cara.js": ("cara.js", "text/javascript"), "/oido.js": ("oido.js", "text/javascript"),
     "/puente.js": ("puente.js", "text/javascript"), "/tablero.js": ("tablero.js", "text/javascript"),
     "/escenas.js": ("escenas.js", "text/javascript"),
+    # Las reuniones: grabarlas con el microfono de la ventana, y su panel.
+    "/graba.js": ("graba.js", "text/javascript"), "/reuniones.js": ("reuniones.js", "text/javascript"),
+    # Las conexiones con los programas de la persona, y su panel.
+    "/conexiones.js": ("conexiones.js", "text/javascript"),
     # La libreria oficial de ElevenLabs para la conversacion fluida, y su audio. Solo se pide en ese modo.
     "/elevenlabs.js": ("elevenlabs.js", "text/javascript"),
     "/elevenlabs-entra.js": ("elevenlabs-entra.js", "text/javascript"),
@@ -63,10 +70,12 @@ ARCHIVOS = {
 }
 # La ventana solo habla con este servidor y, en la conversacion fluida, con ElevenLabs.
 NORMA = ("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
-         "form-action 'none'; media-src blob:; object-src 'none'; "
+         "form-action 'none'; media-src blob:; img-src 'self' blob:; object-src 'none'; "
          "connect-src 'self' https://api.elevenlabs.io wss://api.elevenlabs.io "
          "https://livekit.rtc.elevenlabs.io wss://livekit.rtc.elevenlabs.io")
 CABE = 8 * 1024 * 1024     # lo mas que se acepta en una peticion
+SUBE = correo.ENVIA + 4096 # ...salvo un archivo para adjuntar a un correo: lo que cabe en un correo
+MICROS = ("granted", "prompt", "denied")       # lo que un navegador dice de un permiso
 GUARDA = 40                # audios que se tienen listos a la vez
 
 
@@ -131,7 +140,7 @@ class Sentidos:
         from sentidos import voice
         # Escuchando en línea la ventana tiene una voz con la que seguir: si la
         # de este PC aún está cargando no se espera, habla la ventana.
-        hecho = voice.say(texto, wait=aqui)
+        hecho = voice.say(sin_marcas(texto), wait=aqui)   # la voz del PC diria las indicaciones en alto
         if not aqui:
             # Tras un rato callada suelta la gráfica; al volver a hablarle recarga,
             # y mientras tanto habla la ventana. En este PC no: ahí no hay otra voz buena.
@@ -208,6 +217,7 @@ class Liv:
         self.llamada = threading.Event()
         self.salir = threading.Event()
         self.pulso = 0.0
+        self.micro = ""                            # «granted», «prompt» o «denied», cuando la ventana lo cuenta
         self.hablador = None
         # Los encargos aparte trabajan con la clave, el modelo y los conectores de este agente.
         encargos.conecta(self.agente)
@@ -249,7 +259,7 @@ class Liv:
                "voz_pro": vozpro.estado(),
                "voz_navegador": str(lugar.ajustes().get("voz_navegador") or ""),
                "voz_pc": lugar.voz_pc(),
-               "velocidad": lugar.velocidad(),
+               "velocidad": vozpro.ritmo(),
                "fluida": fluida.estado(),
                "instalando": instala.estado(),
                "habilidades": sorted(habilidades.todas()),
@@ -332,7 +342,7 @@ class Puerta(BaseHTTPRequestHandler):
             largo = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             largo = -1
-        if not 0 <= largo <= CABE:
+        if not 0 <= largo <= (SUBE if self.path == "/api/correo_bandeja" else CABE):
             self.close_connection = True
             raise Fallo("Eso es demasiado grande.", "GRANDE", 413)
         return self.rfile.read(largo) if largo else b""
@@ -347,8 +357,10 @@ class Puerta(BaseHTTPRequestHandler):
         if origen and origen != f"http://127.0.0.1:{self.server.server_port}":
             raise Fallo("Esa peticion no viene de la ventana de LIV.", "ORIGEN", 403)
         ruta = self.path[len("/api/"):]
-        sonido = (self.headers.get("Content-Type") or "").startswith(("audio/", "application/octet"))
-        if sonido:
+        # Un cuerpo que no es JSON sino bytes tal cual: lo dicho al microfono, un archivo para adjuntar
+        # o la imagen de la firma.
+        en_bytes = (self.headers.get("Content-Type") or "").startswith(("audio/", "application/octet"))
+        if en_bytes:
             dato = {}
         else:
             try:
@@ -359,7 +371,7 @@ class Puerta(BaseHTTPRequestHandler):
                 raise Fallo("Peticion ilegible.", "ILEGIBLE", 400)
         a = self.liv
         if ruta == "turno":
-            self._turno(cuerpo if sonido else None, str(dato.get("texto") or ""))
+            self._turno(cuerpo if en_bytes else None, str(dato.get("texto") or ""))
         elif ruta == "permiso":
             self._fluye(lambda emite: a.agente().decide(dato.get("n"), bool(dato.get("si")), emite))
         elif ruta == "voz":
@@ -397,6 +409,11 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "voz_elige":
             lista = vozpro.elige(dato.get("voz"))
             self._responde(_json({**a.estado(), **lista}))
+        elif ruta == "voz_tono":
+            # Como habla la voz de ElevenLabs: natural, tal cual, tranquila o suave.
+            vozpro.entona(dato.get("tono"))
+            fluida.reintenta()
+            self._responde(_json(a.estado()))
         elif ruta == "voz_quita":
             vozpro.quita_clave()
             self._responde(_json(a.estado()))
@@ -463,6 +480,8 @@ class Puerta(BaseHTTPRequestHandler):
             self._responde(_json(tablero.vivo()))
         elif ruta == "pulso":
             a.pulso = time.monotonic()
+            if dato.get("mic") in MICROS:
+                a.micro = dato["mic"]              # el permiso de microfono que ve la ventana
             llamada = a.llamada.is_set()
             a.llamada.clear()
             tocan = avisos.vencidos()
@@ -480,6 +499,7 @@ class Puerta(BaseHTTPRequestHandler):
                 novedades = rutinas.toca()
             except Exception:                  # noqa: BLE001 - lo que hace sola no tumba la tecla ni los avisos
                 novedades = []
+            novedades = novedades + reuniones.acabadas()       # y las actas que ya estan
             for novedad in novedades:
                 a.agente().anota(novedad.pop("nota", "") or f"[LIV le ha dicho por su cuenta: {novedad['texto']}]")
             hechos = encargos.acabados()
@@ -488,7 +508,9 @@ class Puerta(BaseHTTPRequestHandler):
                        else f"El encargo {hecho['n']} «{hecho['titulo']}» ha acabado")
                 a.agente().anota(f"[{que} ({encargos.COMO[hecho['como']]}) y LIV ya se lo ha dicho: "
                                  f"{hecho['dice'][:340]}]")
-            self._responde(_json({"llamada": llamada, "avisos": tocan, "encargos": hechos, "novedades": novedades}))
+            self._responde(_json({"llamada": llamada, "avisos": tocan, "encargos": hechos, "novedades": novedades,
+                                  # Si LIV ha pedido grabar una reunion: el microfono lo tiene la ventana.
+                                  "graba": reuniones.pedido()}))
         elif ruta == "calla":
             if a.hablador is not None:
                 a.hablador.calla()
@@ -526,6 +548,41 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "correo_quita":
             correo.quita()
             self._responde(_json(a.estado()))
+        elif ruta == "correo_imagen":
+            # Una imagen del correo que se esta viendo, para pintarla. Va a la ventana y no al modelo;
+            # de que clase es se mira en sus bytes, y no se guarda en ningun sitio.
+            imagen, clase = correo.imagen(dato.get("n"), str(dato.get("carpeta") or ""), dato.get("k"))
+            self._responde(imagen, clase)
+        elif ruta == "correo_adjunto":
+            # Un clic de la persona sobre un adjunto: guardarlo y, si lo pide, abrirlo con el programa del PC.
+            self._responde(_json(correo.guarda_pieza(dato.get("n"), str(dato.get("carpeta") or ""), dato.get("adjunto"),
+                                                     dato.get("foto"), bool(dato.get("abre")), tablero.anota_archivo)))
+        elif ruta == "correo_carpeta":
+            self._responde(_json(correo.abre_carpeta()))
+        elif ruta == "correo_bandeja":
+            # Lo que la persona adjunta al proximo correo. Con un archivo en el cuerpo, se pone (su nombre
+            # viene en una cabecera); con `quita`, se quita ese; con `todos`, todos; sin nada, se dice que hay.
+            if en_bytes:
+                correo.adjunta(urllib.parse.unquote(self.headers.get("X-Nombre") or ""), cuerpo)
+            elif dato.get("todos"):
+                correo.desadjunta()
+            elif dato.get("quita") is not None:
+                correo.desadjunta(dato.get("quita"))
+            # Con la nota que se le da al modelo (los nombres): en la conversacion fluida la pasa la ventana.
+            self._responde(_json({**correo.bandeja(), "nota": correo.nota_bandeja()}))
+        elif ruta == "correo_firma":
+            # La imagen que va al pie de los correos. Con la imagen en el cuerpo, se pone; con `ancho`,
+            # se cambia a que ancho se ensena; con `quita`, se quita.
+            if en_bytes:
+                correo.pon_firma(cuerpo)
+            elif dato.get("quita"):
+                correo.quita_firma()
+            elif dato.get("ancho") is not None:
+                correo.ajusta_firma(dato.get("ancho"))
+            self._responde(_json(a.estado()))
+        elif ruta == "correo_firma_ve":
+            imagen, clase = correo.firma_imagen()
+            self._responde(imagen, clase)
         elif ruta == "modelo":
             a.agente().cambia(str(dato.get("modelo") or ""), str(dato.get("esfuerzo") or ""))
             self._responde(_json(a.estado()))
@@ -549,11 +606,38 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "contacto":
             # Un clic en el panel de contactos: anadir a alguien, cambiar sus datos o borrarlo. No pasa por Claude.
             self._responde(_json(contactos.desde_ventana(dato)))
+        elif ruta == "proyecto":
+            # Un clic en el panel de proyectos: apuntar uno, cambiar sus datos, su gente o su carpeta, darle
+            # una tarea o una nota, o borrarlo. No pasa por Claude.
+            self._responde(_json(proyectos.desde_ventana(dato)))
+        elif ruta == "proyecto_carpetas":
+            # Para elegir la carpeta de un proyecto: las carpetas de dentro de la del usuario. No sale del PC.
+            self._responde(_json(proyectos.carpetas(dato.get("ruta"))))
+        elif ruta == "proyecto_abre":
+            # Un clic en la carpeta de un proyecto o en uno de sus archivos: lo abre este PC.
+            self._responde(_json({"dice": proyectos.abre(proyectos._solo_numero(dato.get("n")), dato.get("rel"),
+                                                         tablero.anota_archivo)}))
+        elif ruta == "conexion":
+            # Lo que la persona pulsa en «Conexiones»: conectar, poner una llave, encender scripts.
+            self._responde(_json(programas.desde_ventana(dato)))
+        elif ruta == "conexion_imagen":
+            crudo, tipo = programas.imagen(dato.get("n"))
+            self._responde(crudo, tipo)
+        elif ruta == "reunion":
+            # Un clic en el panel de reuniones: grabar, traer un audio, pasarlo a texto, o usar su acta.
+            self._responde(_json(reuniones.desde_ventana(dato, tablero.anota_archivo)))
+        elif ruta == "reunion_audio":
+            # Un trozo de la grabacion (o del audio que se trae), en orden: de que reunion es y cual hace.
+            if not en_bytes:
+                raise Fallo("Falta el audio.", "REUNION_TROZO", 400)
+            self._responde(_json(reuniones.trozo(reuniones._solo_numero(self.headers.get("X-Reunion")),
+                                                 self.headers.get("X-Parte"), cuerpo)))
         elif ruta == "encargo_para":
             encargos.para(dato.get("n"))
             self._responde(_json(tablero.vivo()))
         elif ruta == "salir":
             encargos.cierra()                      # que nada siga gastando con LIV cerrada
+            reuniones.cierra()
             self._responde(_json({"adios": True}))
             a.salir.set()
         else:
@@ -599,6 +683,7 @@ class Puerta(BaseHTTPRequestHandler):
         self._cabeceras(200, "application/x-ndjson; charset=utf-8")
         cola: queue.Queue = queue.Queue()
         hablador = a.hablador = Hablador(cola.put, a.sentidos.di, a.guarda)
+        visto = SinMarcas()                       # a la pantalla no van las indicaciones para la voz
 
         def corre():
             try:
@@ -628,15 +713,26 @@ class Puerta(BaseHTTPRequestHandler):
             if tipo == "_dicha":
                 frases.append({k: v for k, v in evento.items() if k != "t"})
                 continue
+            suelto = ""
             if tipo == "texto":
                 if primera is None:
                     primera = time.monotonic()
                 hablador.alimenta(evento["d"])
+                evento = {**evento, "d": visto.pasa(evento["d"])}
+                if not evento["d"]:
+                    continue                      # era una indicacion, o un trozo de una
             elif tipo == "sigue":
                 hablador.corta()
+                suelto = visto.resto()
             elif tipo == "_fin":
                 fin, acabo = evento["fin"], time.monotonic()
                 hablador.cierra()
+                suelto = visto.resto()
+            # Un corchete que se quedo abierto no era una indicacion: sale como texto.
+            if suelto and sigue and not self._linea({"t": "texto", "d": suelto}):
+                sigue = False
+                hablador.calla()
+            if tipo == "_fin":
                 continue
             elif tipo == "_voz_fin":
                 break
@@ -670,12 +766,38 @@ def _tipo(audio: bytes) -> str:
     return "audio/wav" if audio[:4] == b"RIFF" else "audio/mpeg"
 
 
+# Los puertos de casa. Con el mismo puerto, la ventana tiene siempre la misma direccion y el
+# navegador le guarda lo que se le permite (el microfono). Si estan ocupados, uno cualquiera.
+PUERTOS = (47821, 47822, 47823)
+
+
 class Servidor(ThreadingHTTPServer):
     daemon_threads = True
+    # En Windows, reutilizar la direccion deja que dos programas escuchen en el mismo puerto:
+    # con un puerto fijo, dos LIV abiertas se pisarian. Alli se pide el puerto en exclusiva.
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, liv: Liv | None = None, puerto: int = 0):
         super().__init__(("127.0.0.1", puerto), Puerta)
         self.liv = liv or Liv()
+
+    def server_bind(self):
+        exclusivo = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+        if exclusivo is not None and not self.allow_reuse_address:
+            self.socket.setsockopt(socket.SOL_SOCKET, exclusivo, 1)
+        super().server_bind()
+
+    @classmethod
+    def en_casa(cls, liv: Liv | None = None) -> "Servidor":
+        """El servidor en el primer puerto de casa que este libre, o en uno cualquiera."""
+        liv = liv or Liv()
+        for puerto in (*PUERTOS, 0):
+            try:
+                return cls(liv, puerto)
+            except OSError:
+                if not puerto:
+                    raise
+        raise OSError("sin puerto")                # no se llega: el 0 siempre da uno o lanza
 
     @property
     def enlace(self) -> str:

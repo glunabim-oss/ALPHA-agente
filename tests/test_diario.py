@@ -41,6 +41,11 @@ class ApuntarTests(Caso):
         self.assertEqual((linea["p"], linea["d"]), ("hola de nuevo", "Hola otra vez."))
         self.assertEqual(set(linea), {"t", "p", "d"})
 
+    def test_how_she_said_it_is_not_part_of_what_she_said(self):
+        diario.apunta("¿llego?", "Mm… a ver. [chuckles] Da tiempo   de sobra, [warmly] de verdad.")
+        linea = json.loads(lugar.DIARIO.read_text(encoding="utf-8"))
+        self.assertEqual((linea["p"], linea["d"]), ("¿llego?", "Mm… a ver. Da tiempo de sobra, de verdad."))
+
     def test_an_errand_and_a_consultation_leave_no_trace_in_it(self):
         red = Red(respuesta([{"type": "tool_use", "id": "toolu_1", "name": "pensar_a_fondo",
                               "input": {"pregunta": "Caudal para 12 kW con salto de 10 K."}}], "tool_use"),

@@ -8,6 +8,9 @@
 <script defer src="/oido.js"></script>
 <script defer src="/cara.js"></script>
 <script defer src="/tablero.js"></script>
+<script defer src="/graba.js"></script>
+<script defer src="/reuniones.js"></script>
+<script defer src="/conexiones.js"></script>
 <script defer src="/escenas.js"></script>
 <script defer src="/puente.js"></script>
 <script defer src="/three.js"></script>
@@ -18,6 +21,11 @@
   <header>
     <div class="marca"><img src="/gela.svg" alt="GELA Engineering Lab" width="125" height="38"><b>LIV</b></div>
     <div class="lado">
+      <!-- Mientras se graba una reunion, se ve en cualquier panel, y se puede terminar desde aqui. -->
+      <div class="grabando" id="grabando" role="status" hidden>
+        <button type="button" id="grabandoVer" title="Ver la grabación">Grabando <b id="grabandoReloj"></b></button>
+        <button type="button" id="grabandoFin">Terminar</button>
+      </div>
       <div class="reloj"><b id="hora" aria-hidden="true"></b><span id="fecha" aria-hidden="true"></span><span class="clima" id="clima" hidden></span></div>
       <details class="ajustes" id="ajustes">
         <summary>Ajustes</summary>
@@ -148,6 +156,266 @@
       </div>
     </section>
 
+    <section class="tema" id="tProyectos" aria-label="Proyectos">
+      <div class="cabeza">
+        <h2>Proyectos</h2>
+        <span class="nota">Cada obra con lo suyo. Pregúntame «¿cómo va el hospital?» o dime «apunta en la nave que…».</span>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
+      </div>
+      <div class="cuerpo c-proyectos">
+        <section class="panel obras">
+          <h3>Tus proyectos <i id="obrasCuenta"></i></h3>
+          <div class="busca">
+            <input type="search" id="obrasBusca" maxlength="80" autocomplete="off" placeholder="Buscar proyecto…" aria-label="Buscar un proyecto por nombre, cliente o código">
+            <button type="button" id="obraNueva" title="Apuntar un proyecto nuevo">Nuevo</button>
+          </div>
+          <ul id="obras"></ul>
+          <button type="button" class="mas" id="obrasCerradas" hidden></button>
+        </section>
+        <article class="panel obra" id="obra" aria-label="Ficha del proyecto">
+          <div class="obra-vista" id="obraVista">
+            <div class="obra-cabeza">
+              <div class="obra-quien">
+                <h4 id="obraNombre"></h4>
+                <p id="obraDe"></p>
+                <p class="obra-que" id="obraQue" hidden></p>
+              </div>
+              <span class="obra-estado" id="obraEstado"></span>
+            </div>
+            <p class="obra-entrega" id="obraEntrega"></p>
+            <p class="callado cae" id="obraDice" role="alert" hidden></p>
+            <div class="obra-cuerpo" id="obraCuerpo">
+              <section class="obra-parte" aria-label="Tareas del proyecto">
+                <h5>Pendiente <i id="obraTareasCuenta"></i></h5>
+                <form class="busca" id="obraTareaNueva">
+                  <input type="text" id="obraTareaTexto" maxlength="200" autocomplete="off" placeholder="Añadir una tarea…" aria-label="Tarea nueva del proyecto">
+                  <button type="submit">Añadir</button>
+                </form>
+                <ul id="obraTareas"></ul>
+              </section>
+              <section class="obra-parte" aria-label="Bitácora del proyecto">
+                <h5>Bitácora <i id="obraNotasCuenta"></i></h5>
+                <form class="busca" id="obraNotaNueva">
+                  <input type="text" id="obraNotaTexto" maxlength="600" autocomplete="off" placeholder="Apuntar una nota…" aria-label="Nota nueva de la bitácora: algo que ha pasado o se ha decidido">
+                  <button type="submit">Apuntar</button>
+                </form>
+                <ul id="obraNotas"></ul>
+              </section>
+            </div>
+            <div class="hacer" id="obraHacer">
+              <button type="button" class="lleno" id="obraCuenta" title="LIV mira la ficha y te dice lo que importa">Que me lo cuente LIV</button>
+              <button type="button" id="obraCorreos">Sus correos</button>
+              <button type="button" id="obraCita">Nueva cita</button>
+              <button type="button" id="obraEdita">Editar</button>
+            </div>
+          </div>
+          <form class="obra-forma" id="obraForma" aria-label="Datos del proyecto" hidden>
+            <h4 id="obraFormaTitulo">Proyecto nuevo</h4>
+            <div class="campos">
+              <label>Nombre<input type="text" id="oNombre" maxlength="60" autocomplete="off" placeholder="Hospital de Talca"></label>
+              <label>Cliente<input type="text" id="oCliente" maxlength="80" autocomplete="off"></label>
+              <label>Código<input type="text" id="oCodigo" maxlength="24" autocomplete="off" spellcheck="false" placeholder="El de expediente, si lo tiene"></label>
+              <label>Entrega<input type="date" id="oEntrega"></label>
+              <label id="oEstadoFila">Estado<select id="oEstado">
+                <option value="activo">En marcha</option>
+                <option value="pausa">En pausa</option>
+                <option value="cerrado">Cerrado</option>
+              </select></label>
+              <label>Qué es<input type="text" id="oNota" maxlength="300" autocomplete="off" placeholder="Climatización de quirófanos, cuatro plantas…"></label>
+              <p class="callado cae" id="obraFormaDice" role="alert" hidden></p>
+            </div>
+            <div class="hacer">
+              <button type="submit" class="lleno" id="obraGuarda">Guardar</button>
+              <button type="button" id="obraCancela">Cancelar</button>
+              <button type="button" class="borra" id="obraBorra" hidden>Borrar</button>
+            </div>
+          </form>
+        </article>
+        <div class="lateral" id="obraLado">
+          <section class="panel citas" aria-label="Próximas citas del proyecto">
+            <h3>Próximas citas <i id="obraCitasCuenta"></i></h3>
+            <ul id="obraCitas"></ul>
+          </section>
+          <section class="panel" aria-label="Gente del proyecto">
+            <h3>Gente <i id="obraGenteCuenta"></i></h3>
+            <ul class="obra-gente" id="obraGente"></ul>
+            <select class="obra-mas" id="obraGenteMas" aria-label="Añadir al proyecto a alguien de tus contactos"></select>
+          </section>
+          <section class="panel" aria-label="Carpeta del proyecto">
+            <h3>Su carpeta <i id="obraCarpetaDonde"></i></h3>
+            <p class="callado" id="obraCarpetaDice" hidden></p>
+            <ul class="obra-archivos" id="obraArchivos"></ul>
+            <div class="obra-botones" id="obraCarpetaHacer">
+              <button type="button" class="mas" id="obraCarpetaAbre" title="Abrirla en el explorador de este PC">Abrir carpeta</button>
+              <button type="button" class="mas" id="obraCarpetaElige"></button>
+              <button type="button" class="mas" id="obraCarpetaQuita" title="El proyecto deja de tener carpeta. No se borra nada.">Quitar</button>
+            </div>
+            <!-- Elegir carpeta: se anda por las de dentro de la carpeta de usuario. Lo pinta escenas.js. -->
+            <div class="elige" id="obraElige" hidden>
+              <p class="migas" id="obraMigas"></p>
+              <div class="atajos" id="obraAtajos"></div>
+              <ul id="obraCarpetas"></ul>
+              <div class="obra-botones">
+                <button type="button" class="mas usa" id="obraEligeUsa">Usar esta carpeta</button>
+                <button type="button" class="mas" id="obraEligeCierra">Cancelar</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section class="tema" id="tConexiones" aria-label="Conexiones">
+      <div class="cabeza">
+        <h2>Conexiones</h2>
+        <span class="nota">Trabajo en tus programas cuando me lo pides. Lo que cambie algo espera tu clic.</span>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
+      </div>
+      <div class="cuerpo c-conexiones">
+        <section class="panel cx-lista" aria-label="Tus programas">
+          <h3>Tus programas <i id="xCuenta"></i></h3>
+          <div id="xLista"></div>
+        </section>
+        <section class="panel cx-ficha" id="xFicha" aria-label="El programa elegido">
+          <div class="cx-cabeza">
+            <h4 id="xNombre"></h4>
+            <span class="cx-estado" id="xEstado"></span>
+          </div>
+          <p class="cx-para" id="xPara"></p>
+          <p class="callado" id="xComo" role="status"></p>
+          <p class="callado" id="xContesta" hidden></p>
+          <p class="callado cae" id="xDice" role="alert" hidden></p>
+          <ol class="cx-pasos" id="xPasos" hidden></ol>
+          <form class="cx-forma" id="xToken" aria-label="La llave de Monday" hidden>
+            <input type="password" id="xTokenQue" autocomplete="off" spellcheck="false" maxlength="3000" placeholder="Pega aquí la llave" aria-label="La llave de Monday">
+            <button type="submit" class="lleno" id="xTokenVa">Conectar</button>
+          </form>
+          <form class="cx-forma" id="xCliente" aria-label="Tu cliente de Google" hidden>
+            <input type="text" id="xClienteQue" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Client ID" aria-label="Client ID">
+            <input type="password" id="xSecretoQue" autocomplete="off" spellcheck="false" maxlength="200" placeholder="Client secret" aria-label="Client secret">
+            <button type="submit" class="lleno" id="xClienteVa">Conectar</button>
+          </form>
+          <div class="elige cx-elige" id="xElige" hidden>
+            <div class="migas" id="xMigas"></div>
+            <div class="atajos" id="xAtajos"></div>
+            <ul id="xCarpetas"></ul>
+            <p class="callado cae" id="xCarpetasDice" role="alert" hidden></p>
+            <div class="hacer">
+              <button type="button" class="lleno" id="xUsa">Usar esta carpeta</button>
+              <button type="button" id="xEligeCierra">Cancelar</button>
+            </div>
+          </div>
+          <div class="hacer" id="xHacer"></div>
+          <label class="cx-scripts" id="xScripts" hidden>
+            <input type="checkbox" id="xScriptsSi">
+            <span><b id="xScriptsQue"></b> Un script puede hacer cualquier cosa en el programa y en este PC. Cada uno te lo enseño entero y espera tu clic.</span>
+          </label>
+          <dl class="cx-puede" id="xPuede" hidden></dl>
+          <figure class="cx-vista" id="xVista" hidden>
+            <img id="xVistaImg" alt="La última vista del programa">
+            <figcaption class="callado" id="xVistaDe"></figcaption>
+          </figure>
+          <p class="callado cx-pie" id="xPie"></p>
+        </section>
+        <section class="panel cx-actos" aria-label="Lo que ha hecho LIV en tus programas">
+          <h3>Lo que he hecho</h3>
+          <ul id="xActos"></ul>
+        </section>
+      </div>
+    </section>
+
+    <section class="tema" id="tReuniones" aria-label="Reuniones">
+      <div class="cabeza">
+        <h2>Reuniones</h2>
+        <span class="nota">Las grabo, las paso a texto y levanto el acta. Dime «graba la reunión» o «¿qué quedamos ayer?».</span>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
+      </div>
+      <div class="cuerpo c-reuniones">
+        <section class="panel junta-nueva" aria-label="Grabar una reunión">
+          <div id="jGraba">
+            <h3>Grabar</h3>
+            <div class="junta-datos">
+              <input type="text" id="jTitulo" maxlength="80" autocomplete="off" placeholder="De qué es (si no, uso tu agenda)" aria-label="De qué es la reunión">
+              <select id="jProyecto" aria-label="De qué proyecto es"></select>
+              <label class="junta-pc" title="El micrófono solo te oye a ti: así se oye también a los demás"><input type="checkbox" id="jPc"> Videollamada: graba también el PC</label>
+            </div>
+            <div class="hacer">
+              <button type="button" class="lleno" id="jEmpieza">Grabar reunión</button>
+              <button type="button" id="jTrae" title="Del móvil, o de una llamada guardada">Traer audio…</button>
+            </div>
+            <input type="file" id="jArchivo" accept="audio/*,video/*,.m4a,.opus,.amr,.wma,.mkv" hidden>
+          </div>
+          <div class="junta-viva" id="jViva" hidden>
+            <h3>Grabando</h3>
+            <p class="junta-reloj"><b id="jReloj">0:00</b><span id="jVivaTitulo"></span></p>
+            <div class="medidor" id="jNivel" aria-hidden="true"></div>
+            <p class="callado" id="jVivaDice"></p>
+            <div class="hacer">
+              <button type="button" class="lleno" id="jTermina">Terminar y levantar el acta</button>
+              <button type="button" id="jDescarta">Descartar</button>
+            </div>
+          </div>
+          <p class="callado cae" id="jGrabaDice" role="alert" hidden></p>
+          <div class="junta-motor">
+            <label id="jMotorFila">Pasar a texto con <select id="jMotor"></select></label>
+            <p class="callado" id="jMotorDice"></p>
+          </div>
+        </section>
+        <section class="panel obras juntas">
+          <h3>Tus reuniones <i id="jCuenta"></i></h3>
+          <div class="busca" id="jBusca" hidden>
+            <input type="search" id="jBuscaTexto" maxlength="80" autocomplete="off" placeholder="Buscar reunión…" aria-label="Buscar una reunión por título, proyecto o fecha">
+          </div>
+          <ul id="jLista"></ul>
+        </section>
+        <article class="panel obra junta" aria-label="Ficha de la reunión">
+          <p class="callado junta-nada" id="jNada">Aquí verás el acta: de qué se habló, qué se acordó y qué quedó pendiente, de quién y para cuándo.</p>
+          <div class="obra-vista" id="jVista" hidden>
+            <div class="obra-cabeza" id="jCabeza">
+              <div class="obra-quien">
+                <h4 id="jNombre"></h4>
+                <p id="jDe"></p>
+              </div>
+              <span class="obra-estado" id="jEstado"></span>
+            </div>
+            <form class="junta-forma" id="jForma" aria-label="Título y proyecto de la reunión" hidden>
+              <input type="text" id="jFTitulo" maxlength="80" autocomplete="off" aria-label="Título">
+              <select id="jFProyecto" aria-label="Proyecto"></select>
+              <div class="hacer">
+                <button type="submit" class="lleno">Guardar</button>
+                <button type="button" id="jFCancela">Cancelar</button>
+              </div>
+            </form>
+            <p class="callado cae" id="jDice" role="alert" hidden></p>
+            <div class="junta-avance" id="jVa" hidden>
+              <p class="callado" id="jVaDice" role="status"></p>
+              <div class="medidor" id="jVaBarra" aria-hidden="true"></div>
+              <button type="button" class="mas" id="jPara">Parar</button>
+            </div>
+            <div class="junta-modos" id="jModos" hidden>
+              <button type="button" id="jVerActa" aria-pressed="true">Acta</button>
+              <button type="button" id="jVerDicho" aria-pressed="false">Lo que se dijo</button>
+            </div>
+            <p class="junta-sin" id="jSin" hidden></p>
+            <div class="obra-cuerpo junta-acta" id="jActa" hidden>
+              <section class="obra-parte" id="jActaUno" aria-label="Resumen y temas"></section>
+              <section class="obra-parte" id="jActaOtro" aria-label="Acuerdos y pendientes"></section>
+            </div>
+            <div class="junta-dicho" id="jDicho" hidden>
+              <div class="busca">
+                <input type="search" id="jDichoBusca" maxlength="80" autocomplete="off" placeholder="Buscar en lo que se dijo…" aria-label="Buscar en lo que se dijo">
+                <span class="callado" id="jDichoCuenta"></span>
+              </div>
+              <ol id="jDichoLineas"></ol>
+            </div>
+            <div class="hacer" id="jHacer"></div>
+            <div class="obra-botones" id="jMas"></div>
+            <p class="callado" id="jPie"></p>
+          </div>
+        </article>
+      </div>
+    </section>
+
     <section class="tema" id="tCorreo" aria-label="Correo">
       <div class="cabeza">
         <h2>Correo</h2>
@@ -163,6 +431,8 @@
           <p class="callado" id="correoDice" hidden></p>
           <button type="button" class="mas" id="correoPon" hidden>Poner mi correo</button>
           <ul id="correos"></ul>
+          <!-- Lo que adjuntas al proximo correo: lo pinta el puente. -->
+          <div class="lleva" id="correoLleva" hidden></div>
         </section>
         <article class="panel lectura" id="abierto" aria-live="polite"></article>
       </div>
@@ -321,11 +591,28 @@
   <nav class="temas" id="temas" aria-label="Paneles">
     <button type="button" data-escena="ella" aria-pressed="true">LIV</button>
     <button type="button" data-escena="agenda" aria-pressed="false">Agenda <b id="cAgenda" hidden></b></button>
+    <button type="button" data-escena="proyectos" aria-pressed="false">Proyectos <b id="cProyectos" hidden></b></button>
+    <button type="button" data-escena="reuniones" aria-pressed="false">Reuniones <b id="cReuniones" hidden></b></button>
     <button type="button" data-escena="correo" aria-pressed="false">Correo <b id="cCorreo" hidden></b></button>
     <button type="button" data-escena="contactos" aria-pressed="false">Contactos</button>
+    <button type="button" data-escena="conexiones" aria-pressed="false">Conexiones</button>
     <button type="button" data-escena="archivos" aria-pressed="false">Archivos <b id="cArchivos" hidden></b></button>
     <button type="button" data-escena="pc" aria-pressed="false">Tu PC</button>
     <button type="button" data-escena="charla" aria-pressed="false">Conversación</button>
   </nav>
+
+  <!-- Una imagen del correo, grande. Se cierra con Esc, con su boton o tocando fuera. -->
+  <div class="visor" id="visor" role="dialog" aria-modal="true" aria-label="Imagen del correo" hidden>
+    <div class="visor-barra">
+      <span id="visorNombre"></span>
+      <span id="visorDice" aria-live="polite"></span>
+      <button type="button" id="visorAntes" title="La anterior (flecha izquierda)" aria-label="Imagen anterior">‹</button>
+      <button type="button" id="visorDespues" title="La siguiente (flecha derecha)" aria-label="Imagen siguiente">›</button>
+      <button type="button" id="visorAbre" title="Guardarla y abrirla con el programa de tu PC">Abrir en el PC</button>
+      <button type="button" id="visorGuarda" title="Guardarla en Documentos\LIV\Adjuntos">Guardar</button>
+      <button type="button" id="visorCierra" title="Cerrar (Esc)">Cerrar</button>
+    </div>
+    <div class="visor-lienzo" id="visorLienzo"><img id="visorFoto" alt="" hidden></div>
+  </div>
 </body>
 </html>

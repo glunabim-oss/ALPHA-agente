@@ -219,8 +219,9 @@ class PaginaTests(unittest.TestCase):
         pagina = (UI / "index.html").read_text(encoding="utf-8")
         nav = pagina[pagina.index('<nav class="temas"'):pagina.index("</nav>")]
         self.assertEqual(re.findall(r'data-escena="(\w+)" aria-pressed="(\w+)"', nav),
-                         [("ella", "true"), ("agenda", "false"), ("correo", "false"), ("contactos", "false"),
-                          ("archivos", "false"), ("pc", "false"), ("charla", "false")])
+                         [("ella", "true"), ("agenda", "false"), ("proyectos", "false"), ("reuniones", "false"),
+                          ("correo", "false"), ("contactos", "false"), ("conexiones", "false"), ("archivos", "false"),
+                          ("pc", "false"), ("charla", "false")])
 
     def test_every_served_file_exists(self):
         for ruta, (nombre, _) in servidor.ARCHIVOS.items():
@@ -314,13 +315,17 @@ class CatalogoTests(unittest.TestCase):
                           "correo", "leer_correo", "guardar_adjunto", "enviar_correo", "guardar_borrador",
                           "agenda", "apuntar_cita", "cambiar_cita", "borrar_cita", "cita_a_calendario",
                           "enviar_cita", "tareas", "apuntar_tarea", "cambiar_tarea", "borrar_tarea",
-                          "contactos", "apuntar_contacto", "cambiar_contacto", "borrar_contacto"])
+                          "contactos", "apuntar_contacto", "cambiar_contacto", "borrar_contacto",
+                          "proyectos", "apuntar_proyecto", "cambiar_proyecto", "anotar_proyecto", "borrar_proyecto",
+                          "reuniones", "grabar_reunion", "reunion_de_archivo", "usar_acta",
+                          "programas", "usar_programa"])
         self.assertEqual(herramientas.para_claude(herramientas.CATALOGO),
                          herramientas.para_claude(herramientas.CATALOGO))
 
     def test_only_what_cannot_be_undone_needs_permission(self):
         self.assertEqual([h.nombre for h in herramientas.CATALOGO if h.permiso],
-                         ["ejecutar", "borrar_lo_hablado", "rutina", "enviar_correo", "enviar_cita"])
+                         ["ejecutar", "borrar_lo_hablado", "rutina", "enviar_correo", "enviar_cita",
+                          "borrar_proyecto"])                                    # se lleva su bitácora, y no vuelve
 
     def test_what_leaves_the_pc_is_marked(self):
         self.assertEqual({h.nombre for h in herramientas.CATALOGO if h.sale},
@@ -330,7 +335,11 @@ class CatalogoTests(unittest.TestCase):
                           "correo", "leer_correo",                               # lo que hay en el buzón y lo que dice
                           "agenda",                                              # sus citas vuelven a viajar al mirarlas
                           "tareas",                                              # y lo que tiene pendiente, tambien
-                          "contactos"})                                          # la gente con la que trabaja, al mirarla
+                          "contactos",                                           # la gente con la que trabaja, al mirarla
+                          "proyectos",                                           # y sus proyectos, con lo que tienen dentro
+                          "reuniones",                                           # lo que se dijo en ellas, y su acta
+                          "reunion_de_archivo",                                  # su texto va a Claude, para el acta
+                          "usar_programa"})                                      # lo que hay en sus programas
 
     def test_every_schema_is_valid_and_closed(self):
         for h in herramientas.CATALOGO:

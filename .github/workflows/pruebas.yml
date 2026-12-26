@@ -84,6 +84,14 @@ jobs:
           }
           Get-Content salida.txt, errores.txt
           if (-not $abierta) { throw 'LIV no ha llegado a abrir su ventana.' }
+          # La ventana es un Edge de verdad, y cuenta que permiso de microfono ve: ya tiene que estar dado.
+          $micro = $false
+          foreach ($i in 1..20) {
+            if (Select-String -Path salida.txt -Pattern 'El microfono ya esta permitido en la ventana' -Quiet) { $micro = $true; break }
+            Start-Sleep -Seconds 2
+          }
+          Select-String -Path salida.txt -Pattern 'microfono' | ForEach-Object { 'microfono: ' + $_.Line }
+          if (-not $micro) { throw 'La ventana no tiene el microfono permitido al abrir.' }
           # Nadie abre ningun otro archivo: el oido tiene que instalarse solo, con LIV abierta.
           $oido = $false
           foreach ($i in 1..300) {

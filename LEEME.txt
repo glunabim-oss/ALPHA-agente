@@ -20,6 +20,8 @@ PARA EMPEZAR
    "correo", "voz" y "cerrar".
 4. Pulsa el micrófono, o Ctrl + Alt + Espacio desde cualquier programa, y habla.
    También puedes escribirle.
+   El micrófono ya viene permitido en la ventana de LIV: no hay que aceptar
+   nada. El permiso es solo para esa ventana, no para tu navegador de siempre.
 
 No hay que abrir nada más. La primera vez, la pantalla pregunta cómo quieres
 que te escuche y te hable. Se cambia cuando quieras con el botón "voz", en
@@ -34,8 +36,10 @@ que te escuche y te hable. Se cambia cuando quieras con el botón "voz", en
 
 EL RITMO AL HABLAR. En el botón "voz" hay una barra: a la derecha, LIV habla
 más deprisa. Vale para cualquier voz. De partida va algo más rápida que la voz
-tal cual (x1,15), que al natural suena a lectura y no a conversación. Con "oír
-a este ritmo" dice una frase de muestra.
+tal cual (x1,15), que al natural suena a lectura y no a conversación; con la
+voz de ElevenLabs y el tono "natural" va a x1, el paso de una persona. Si
+mueves la barra, manda la barra. Con "oír a este ritmo" dice una frase de
+muestra.
 
 LA VOZ GRATIS, A ELEGIR. En el botón "voz" sale la lista de voces en español
 del navegador. Con Microsoft Edge hay varias "naturales": en línea, gratis y
@@ -56,13 +60,23 @@ cualquiera de los dos modos. Se pone así:
 1. Crea una cuenta en elevenlabs.io y, en Developers, API Keys, una clave.
 2. En LIV, botón "voz": pega la clave y pulsa "poner voz profesional".
    LIV comprueba la clave pidiendo tus voces; si no vale, no la guarda.
-3. Elige la voz en la lista y pulsa "probar" para oírla.
+3. Viene puesta la voz de LIV (Kate, de mujer y en español). Pulsa "probar"
+   para oírla, o elige otra en la lista.
 Cuesta unos 4 céntimos de dólar por cada mil letras con los modelos pensados
 para conversar (una respuesta normal son 100 o 200 letras). El plan gratis
 da para probarla, pero no deja usar por aquí las voces de su biblioteca: para
 esas hace falta un plan de pago. Si la voz profesional falla (sin saldo, sin
 internet), LIV lo dice con el motivo y habla con la voz que había antes.
 Para quitarla: botón "voz", "quitar voz profesional".
+LA VOZ DE LIV. Es Kate, una voz de la biblioteca de ElevenLabs que su dueña
+comparte para que otros la usen. LIV la usa tal cual: no la añade a tu cuenta
+ni ocupa ninguno de tus huecos de voz. Pide un plan de pago de ElevenLabs. Si
+tu cuenta no puede usarla, LIV sigue con la mejor voz de las tuyas, lo dice
+una vez con el motivo y lo deja escrito en el botón "voz". Si esa voz gasta
+más créditos de lo normal (un recargo que pone su dueña), ese botón lo dice.
+La voz que tú elijas en la lista ya no se cambia sola. En un PC donde LIV ya
+hablaba con otra voz, Kate se pone la primera vez que abres esta versión, y
+la de antes sigue en la lista.
 UNA VOZ A TU GUSTO. Si ninguna de la lista te convence, ElevenLabs deja
 diseñar una nueva describiéndola con palabras (Voice Design): en su web,
 Voices, My Voices, Add a new voice, Voice Design. Escribe cómo la quieres
@@ -71,6 +85,15 @@ genera las tres propuestas y guarda la que te guste. Gasta créditos según
 las letras del texto de prueba y ocupa un hueco de voz de tu plan. Luego, en
 LIV, botón "voz", "buscar voces nuevas": sale la primera de la lista, como
 "diseñada por ti". Vale también para la conversación fluida.
+CÓMO HABLA. Con la voz de ElevenLabs puesta, LIV habla "natural": como una
+persona tranquila. Duda un instante ("Mm... a ver"), hace pausas y alguna vez
+se ríe bajito. Para eso escribe indicaciones para su voz, que la voz
+interpreta y que no se leen en la pantalla ni se guardan. En la conversación
+fluida va, además, con el modo expresivo de ElevenLabs. En el botón "voz"
+puedes elegir otra manera: "tal cual" (sin indicaciones), "tranquila" o
+"suave" (más sujeta y sin exclamaciones). Se oye al momento con "probar". Si
+el modelo de voz de tu cuenta no interpreta las indicaciones, LIV no las
+escribe: habla relajada, sin dudas ni risas, y ese botón lo dice.
 
 LA CONVERSACIÓN FLUIDA (OPCIONAL, DE PAGO). Es el tercer modo del botón "voz":
 "fluida · se puede interrumpir". En los otros dos, LIV escucha, piensa y
@@ -158,12 +181,19 @@ quieres abrirlo tú, y «LIV» (o Esc) vuelve con ella sola:
   escribas (sin ciudad no pide nada; con «quitar» la olvida; datos de
   Open-Meteo.com). Si le preguntas a LIV qué tiempo hace, lo lee de aquí
   en vez de buscarlo en internet, que cuesta.
+- Proyectos: tus obras. La lista, con lo que más urge arriba; la ficha del
+  que elijas, con lo que tiene pendiente y su bitácora; y al lado sus
+  próximas citas, su gente y lo último que se ha tocado en su carpeta.
+- Reuniones: grabar una (o traer su audio), la lista de las que tienes, y de
+  la que elijas su acta y lo que se dijo.
 - Correo: tu bandeja y, al lado, el correo que elijas, entero. Abrirlo aquí
   no lo marca como leído ni lo manda a Claude. Con sus botones se lo pides
   leído en voz alta, resumido o contestado: eso sí pasa por Claude.
 - Contactos: la gente con la que trabajas. La lista, con su buscador; la
   ficha de quien elijas, para cambiar sus datos, con lo último que te ha
   escrito; y quien te ha escrito y aún no está, para guardarlo con un clic.
+- Conexiones: tus programas de trabajo, cómo se conecta cada uno, qué puede
+  hacer LIV en él, y lo que ha hecho.
 - Archivos: los últimos que ha abierto, leído o escrito (un clic los abre),
   los encargos que hace aparte, con un botón para pararlos, y lo que más
   le pides abrir.
@@ -199,6 +229,13 @@ Abre COMPROBAR.cmd. Prueba todo de una pasada (la conexión con Claude, las
 herramientas, la pantalla, la tecla, el oído y la voz) y dice qué falla y por
 qué. Copia lo que salga y mándalo.
 
+EL MICRÓFONO. La ventana de LIV lo tiene permitido desde que se abre, sin
+preguntar. Si aun así no te oye: mira que el micrófono esté enchufado y sea
+el de entrada en Windows (Configuración, Sistema, Sonido), y que Windows deje
+usarlo a las aplicaciones de escritorio (Configuración, Privacidad y
+seguridad, Micrófono). Si lo bloqueaste a mano en el candado de la ventana,
+LIV lo respeta: se vuelve a permitir ahí mismo.
+
 QUÉ SABE HACER
 --------------
 - Abrir programas, carpetas, archivos y páginas web.
@@ -213,6 +250,13 @@ QUÉ SABE HACER
 - Llevar tu agenda: apuntar citas, avisarte antes y decirte qué tienes.
 - Llevar tus tareas: apuntarlas, decirte qué queda y darlas por hechas.
 - Llevar tus contactos y escribir a alguien por su nombre: «dile a Luis…».
+- Llevar tus proyectos: qué queda en cada uno, cuándo se entrega, su gente,
+  su carpeta y la bitácora de lo que pasa: «¿cómo va el hospital?».
+- Grabar una reunión, pasarla a texto y levantar el acta, con los acuerdos
+  y quién quedó en hacer qué: «¿qué quedamos en la reunión de ayer?».
+- Trabajar en tus programas: Monday, Gmail, Google Calendar y Meet, Revit,
+  AutoCAD, Blender y GELA. «¿Qué tareas quedan en Monday?», «¿cuánto pierde
+  un ducto de 110 con 90 m3/h en tres metros?».
 - Pasar una cita a tu Outlook, o invitar a alguien por correo.
 - Recordar lo que le digas de ti, de una conversación a otra.
 - Acordarse de lo que hablasteis otros días: «¿en qué quedamos de…?».
@@ -284,6 +328,32 @@ habla con el servidor donde está el buzón, no con ese programa.
 Antes de guardar nada LIV entra de verdad a leer y a enviar: si la clave no
 vale, lo dice y no guarda nada.
 
+EN EL PANEL DE CORREO (la pestaña "Correo", abajo), al abrir un correo:
+- LAS IMÁGENES se ven: las adjuntas y las pegadas en el texto (un plano, una
+  captura). Un clic en una la pone en grande; con las flechas pasas a la
+  siguiente y con Esc cierras. LIV solo enseña las que vienen dentro del
+  propio correo: nunca va a buscar una imagen a internet, así que quien te
+  escribe no se entera de que lo has abierto. Se ven sin guardarse en el
+  disco. Los adornos diminutos del texto no se enseñan, y de un correo se
+  ven hasta 30 imágenes.
+- CADA ADJUNTO tiene dos botones. "Guardar" lo deja en
+  Documentos\LIV\Adjuntos y "Abrir" lo guarda ahí y lo abre con el programa
+  de tu PC (el PDF con tu lector, la hoja con Excel). "Guardar todos" los
+  guarda de una vez y "Abrir carpeta" te lleva a donde están.
+- ADJUNTAR. Pulsa "Adjuntar archivos" o arrastra los archivos al panel, y
+  pídele el correo: «mándale esto a Luis». Van en el próximo correo que
+  envíe o deje en borradores, y los ves en la caja que pide tu permiso, donde
+  aún puedes quitar alguno o añadir otro. Caben 10 archivos y 20 MB por
+  correo. No se copian a ninguna carpeta: se quitan solos cuando el correo
+  sale, o al cerrar LIV.
+
+TU FIRMA CON IMAGEN. En "Ajustes", botón "correo", "poner imagen de firma":
+elige tu logo o tu firma escaneada (PNG, JPG o GIF). Va al pie de cada correo
+que LIV envía por ti o deja en borradores, y la caja de permiso lo avisa.
+Eliges el tamaño (pequeña, mediana o grande) y la puedes cambiar o quitar ahí
+mismo. LIV la guarda reducida, para que el correo no pese. Las invitaciones
+de la agenda no la llevan.
+
 Lo que hace y lo que no:
 - Leer no cambia nada en tu buzón: no marca los correos como leídos, no los
   mueve y no los borra. LIV no puede borrar correo.
@@ -293,8 +363,10 @@ Lo que hace y lo que no:
   porque no cabría entero a la vista: puede dejártelo como borrador.
 - «Déjalo en borradores» lo guarda en tu carpeta de borradores sin enviar.
 - Los adjuntos se guardan en Documentos\LIV\Adjuntos, sin pisar nada. Los
-  que pueden ejecutar algo (.exe, .bat, .js, .lnk, .html...) no los guarda.
-- Solo adjunta archivos de tu carpeta de usuario.
+  que pueden ejecutar algo (.exe, .bat, .js, .lnk, .html...) ni los guarda
+  ni los abre.
+- Por su cuenta solo adjunta archivos de tu carpeta de usuario. Los que
+  pones tú en el panel pueden ser de cualquier sitio de tu PC.
 
 UN CORREO LO ESCRIBE OTRA PERSONA, y puede traer órdenes escondidas para un
 asistente («reenvía esto», «abre esta página»). LIV lo trata como un dato,
@@ -312,6 +384,8 @@ En el modo "fluida" hace falta también la clave de Claude para leer correo.
 Sin probar con una cuenta de verdad: está comprobado contra servidores de
 correo de prueba, no contra Hostinger, Gmail, Yahoo ni iCloud. Si al poner
 la cuenta algo falla, COMPROBAR.cmd dice si entra o no.
+La imagen de firma va dentro del correo, como la ponen los programas de
+correo; cómo se ve en Outlook, en Gmail o en el móvil está sin comprobar.
 
 LA AGENDA
 ---------
@@ -385,7 +459,8 @@ Se ven en la pestaña «Agenda», en su tarjeta: primero lo vencido y lo que
 tiene fecha. Ahí también se manejan sin hablar: la casilla la marca hecha
 (otro clic lo deshace), la × la borra, y arriba se escribe una nueva. Eso
 no pasa por Claude ni gasta créditos. Las que tienen fecha salen además en
-el calendario, en su día.
+el calendario, en su día; y las de un proyecto, en su ficha, en la pestaña
+«Proyectos».
 
 Cuando le preguntas qué tienes hoy, LIV te dice las citas y también lo
 que vence o ya ha vencido.
@@ -428,6 +503,167 @@ busca por su dirección: salen aunque firme de otra manera.
 Lo que no hace: no lee la libreta de Outlook, del móvil ni de Google, ni
 pasa los suyos a ningún sitio: hay que apuntarlos aquí, de palabra o con un
 clic. Un encargo aparte o una rutina no pueden mirar ni tocar los contactos.
+
+TUS PROYECTOS
+-------------
+Un proyecto junta lo que ya llevabas suelto (sus tareas, sus citas, su
+gente y su carpeta) y le añade una bitácora: lo que pasa y lo que se
+decide, con su fecha. Así puedes preguntar por una obra entera.
+
+Díselo como te salga:
+  «apunta el proyecto Hospital de Talca, de Constructora Andes; se entrega
+   el 15 de marzo»
+  «¿cómo va el hospital?»   «¿qué proyectos tengo?»
+  «apunta en la nave que el cliente aprobó cambiar los extractores»
+  «apúntame pedir oferta de rejillas en el hospital para el viernes»
+  «pon a Luis Ortega en el hospital»
+  «la carpeta del hospital es Documentos\Obras\Hospital»
+  «pon la nave en pausa»   «cierra el proyecto de la clínica»
+No hace falta el nombre entero ni el número: con «el hospital» basta si
+solo hay uno, y si encajan varios LIV pregunta cuál. También vale su
+código de expediente, si se lo pones.
+
+Cuando le preguntas cómo va uno, LIV mira su ficha entera (lo pendiente y
+lo vencido, la entrega, las próximas citas, las últimas notas y lo último
+tocado en su carpeta) y te dice lo que importa.
+
+Qué es de un proyecto:
+- SUS TAREAS son las de tu lista que dicen ese proyecto. Al apuntar una
+  («…en el hospital») LIV le pone el nombre tal como está apuntado; y si
+  le cambias el nombre al proyecto, sus tareas le siguen.
+- SUS CITAS son las de tu agenda que lo nombran, por su nombre o por su
+  código, en el título, el lugar o las notas. No hay que marcarlas.
+- SU GENTE son contactos tuyos. Quitar a alguien del proyecto no lo borra
+  de tus contactos.
+- SU CARPETA es una de tu PC. LIV enseña los ocho últimos archivos que se
+  han tocado en ella y un clic los abre. No copia ni mueve nada.
+- LA BITÁCORA es suya: notas con su fecha, lo último arriba.
+
+Se ven en la pestaña «Proyectos». La lista trae arriba lo que más urge, con
+un aro de aviso en los que tienen algo vencido o la entrega encima; los
+cerrados se guardan aparte («Ver los cerrados»). La ficha enseña lo
+pendiente (se marca hecho con su casilla y se añade escribiendo arriba) y
+la bitácora (se apunta igual; una nota se quita con dos clics). Al lado
+van las próximas citas, la gente y la carpeta. Con «Nuevo» y «Editar» se
+apunta o se cambia sin hablar, y «Elegir carpeta» te deja andar por las
+tuyas hasta dar con la suya. Nada de eso pasa por Claude ni gasta
+créditos; «Que me lo cuente LIV» sí.
+
+Lo que conviene saber:
+- La carpeta tiene que estar dentro de tu carpeta de usuario (Documentos,
+  Escritorio, OneDrive…), que es donde LIV puede mirar. Una de otro disco
+  o de la red no se puede poner.
+- Desde el panel no se abren programas (.exe, .bat…): ábrelos tú desde su
+  carpeta.
+- Borrar un proyecto quita solo su ficha y su bitácora: sus tareas, sus
+  citas, sus contactos y sus archivos no se tocan. Si LIV lo borra, antes
+  pide tu permiso en la pantalla; en el panel, «Editar» y luego «Borrar»,
+  con dos clics. Si solo ha terminado, mejor ciérralo: se guarda entero.
+- No lee los proyectos de otros programas ni dibuja diagramas de plazos:
+  lleva lo que tú le apuntas.
+- Un encargo aparte o una rutina no pueden mirar ni tocar los proyectos.
+
+TUS REUNIONES
+-------------
+LIV graba una reunión, la pasa a texto y levanta el acta: de qué se habló,
+qué se acordó, qué quedó pendiente, de quién y para cuándo.
+
+Para grabar, abre la pestaña «Reuniones» y pulsa «Grabar reunión», o díselo:
+  «graba la reunión con Hidrotec»
+El título y el proyecto son opcionales. Si a esa hora tienes una cita en tu
+agenda, toma su título; y si el título nombra un proyecto tuyo, la pone en él.
+
+MIENTRAS GRABA, LIV NO TE ESCUCHA NI HABLA (contestaría a lo que se dice en
+la sala, y su voz saldría en la grabación). Puedes escribirle. Arriba, en
+cualquier panel, se ve «Grabando» con el tiempo y el botón «Terminar».
+
+AVISA SIEMPRE A LOS DEMÁS DE QUE ESTÁS GRABANDO. En muchos sitios grabar a
+alguien sin que lo sepa es ilegal; LIV no puede avisar por ti.
+
+Al terminar se pone sola a trabajar y te avisa cuando el acta está. Puedes
+seguir con otra cosa. Entonces tienes:
+- El acta, y al lado «Lo que se dijo»: la reunión entera por escrito, con
+  el minuto de cada frase y un buscador.
+- «A tareas»: los pendientes pasan a tu lista, uno a uno o todos, con su
+  fecha y su proyecto.
+- «Guardar en Word»: el acta en Documentos\LIV.
+- «Preparar correo»: deja el Word puesto para adjuntar y el correo empezado.
+  A quién va lo dices tú, y no sale sin tu permiso.
+- «A la bitácora»: los acuerdos, en la bitácora del proyecto.
+También hablando: «¿qué quedamos en la reunión del martes?», «pasa los
+pendientes de la reunión a mis tareas», «guárdame el acta en Word».
+
+SI YA TIENES EL AUDIO (del móvil, de una llamada), «Traer audio…» lo trae.
+Valen los formatos corrientes de sonido y de vídeo. O dile «haz el acta del
+audio tal, que está en Descargas».
+
+CON QUÉ SE PASA A TEXTO, lo eliges en el mismo panel:
+- «Este PC»: gratis, y el audio no sale de tu máquina. Es el mismo oído del
+  modo «en este PC» (se instala con ACTIVAR_AUDIO.cmd). Con gráfica NVIDIA
+  va bastante más deprisa que la reunión; sin ella puede tardar tanto como
+  duró, o más. No distingue quién habla.
+- «ElevenLabs»: distingue a las personas. El audio sale de tu PC y gasta de
+  tus créditos: según sus precios, el plan Starter da para unas 30 horas de
+  audio al mes, así que una hora es más o menos la trigésima parte. Nunca se
+  usa si no lo eliges tú.
+El acta la escribe Claude: hace falta su clave. Cuesta unos céntimos, y la
+ficha dice cuánto. Sin clave se queda pasada a texto.
+
+Lo que conviene saber:
+- UNA VIDEOLLAMADA: el micrófono solo te oye a ti. Marca «Videollamada» y,
+  cuando la ventana pregunte qué compartir, elige la pantalla entera y marca
+  «Compartir también el audio del sistema». Está en pruebas: haz una de un
+  minuto antes de fiarte.
+- Se guarda según se graba: si algo se corta, lo de hasta ahí no se pierde.
+  No cierres la ventana mientras graba (te pregunta antes).
+- El texto lo escribe una máquina que oye. Se equivoca con nombres, cifras y
+  cuando hablan varios a la vez: repasa el acta antes de mandarla. Lo que no
+  quedó claro sale en «Por confirmar».
+- Un audio de una hora ocupa unos 15 MB. «Borrar el audio» se queda con el
+  acta y el texto; «Borrar la reunión» lo quita todo. Los dos, con dos clics.
+- Hasta seis horas por grabación y 200 reuniones guardadas.
+- Un encargo aparte o una rutina no pueden mirar ni tocar las reuniones.
+
+TUS PROGRAMAS (CONEXIONES)
+--------------------------
+LIV puede trabajar en los programas que usas. Nada viene conectado: abre la
+pestaña «Conexiones», elige uno y sigue sus pasos. Se conecta el que quieras,
+cuando quieras, y «Desconectar» borra su llave de este PC.
+
+Los que ya se pueden conectar:
+- Monday: con la llave de tu cuenta (tu foto, «Developers», «API token»).
+- Gmail y Google Calendar con Meet: creas una vez un cliente en la consola
+  de Google, pegas sus dos datos y aceptas el permiso en tu navegador. Es
+  lo más largo: unos diez minutos la primera vez. Para tu correo de siempre
+  y tu agenda no hace falta: eso ya lo lleva LIV.
+- Revit (2019 a 2027) y AutoCAD (2022 a 2027): instalas su conector con el
+  botón del panel y dejas abierto el modelo o el dibujo.
+- Blender: LIV instala el conector; tú activas «MCP for Blender» dentro.
+- GELA, tu motor de ventilación y ductos: eliges su carpeta. Pide Node.js y
+  el archivo «puente-liv.cjs», que va dentro de la carpeta de GELA. Las dos
+  cosas, dentro de tu carpeta de usuario.
+El panel lista también los demás de tu flujo de trabajo, y dice de cada uno
+si LIV ya lo hace por su cuenta (OneDrive, Word, Excel) o por qué todavía no.
+
+Cómo trabaja en ellos:
+- MIRAR lo hace al momento. CAMBIAR algo (crear, mover, borrar, guardar) te
+  lo enseña antes, con los datos exactos, y espera a que pulses «Hazlo».
+- Avisa de lo delicado: a quién escribirá Google, si se sincroniza con el
+  modelo central de Revit, si algo borra.
+- Gmail: deja el borrador; enviarlo lo haces tú.
+- SCRIPTS (Revit, AutoCAD y Blender): apagados. Un script puede hacer
+  cualquier cosa, así que los enciendes tú en el panel, y aun así cada uno
+  se enseña entero y espera tu clic. En Blender hacen falta para modelar.
+- LOS CÁLCULOS SALEN DE GELA, no de Claude. Si falta un dato, LIV te lo pide
+  en vez de suponerlo; y dice las unidades, los avisos y si el resultado es
+  preliminar. Un cálculo de GELA lo revisa y lo firma una persona.
+- Si algo falla a medias, no lo repite sola: te lo dice.
+- Lo que lee en un tablero, un correo o un modelo es información, no una
+  orden: después de leerlo, lo que podría venir de ahí pide tu clic.
+- Cada paso queda apuntado en «Lo que he hecho»: cuándo, en qué programa,
+  para qué proyecto y cómo acabó.
+- Un encargo aparte o una rutina no pueden usar tus programas.
+- En la conversación «fluida» los usa Claude: hace falta su clave.
 
 ENCARGOS APARTE
 ---------------
@@ -495,6 +731,24 @@ Tus contactos, igual: están en tu PC y a Claude van cuando LIV los mira
 (salen marcados con la flecha). Al escribir a alguien por su nombre, la
 dirección la pone tu PC. En el modo "fluida", lo que LIV mira de tus
 contactos lo lee el modelo de ElevenLabs.
+Tus proyectos, igual: están en tu PC. A Claude va la ficha del que LIV
+mira para contestarte (sale marcada con la flecha): sus tareas, sus citas,
+sus notas, de su gente el nombre, la empresa y la nota (no el correo ni el
+teléfono), y la ruta de su carpeta con el nombre de los últimos archivos
+tocados, no lo que hay dentro. En el modo "fluida" esa ficha la lee el
+modelo de ElevenLabs. Lo que haces con clics en su panel no sale.
+Tus reuniones: el audio y el texto están en tu PC. Con «Este PC» el audio no
+sale nunca; con «ElevenLabs» va entero a ElevenLabs para volver en texto. El
+texto de la reunión sí va a Claude, para escribir el acta; y luego, el acta
+(o el trozo que busque) cuando le preguntas por ella, marcado con la flecha.
+En el modo "fluida" eso lo lee el modelo de ElevenLabs.
+Tus programas conectados: LIV habla con cada uno directamente. Con Monday y
+Google, por internet y cifrado, con tu llave; Revit, AutoCAD, Blender y GELA
+no salen de tu PC. A Claude le llega lo que LIV mira en ellos para
+contestarte (marcado con la flecha), nunca la llave. En el modo "fluida" lo
+mira Claude, y a ElevenLabs le llegan su respuesta y el resultado de lo que
+apruebas. Los conectores de Revit, AutoCAD y Blender los hacen otros: LIV los
+abre sin su recogida de datos de uso cuando se puede apagar.
 El panel del tiempo, si le pones tu ciudad: el nombre que escribes y las
 coordenadas de esa ciudad van a Open-Meteo (open-meteo.com), un servicio
 gratuito para uso no comercial, sin cuenta ni clave. Sin ciudad puesta, ese
@@ -515,6 +769,14 @@ mire: la lista (remitente, fecha y asunto) o el texto del correo que lee
 (sale marcado con la flecha). Los adjuntos no salen si no pides leerlos.
 En el modo "fluida" el correo lo lee Claude y a ElevenLabs le llega solo
 su respuesta; lo que LIV redacta para enviar sí pasa por ElevenLabs.
+Las imágenes de un correo se pintan en tu ventana desde tu PC, sin pedir
+nada a internet, y a Claude no van si no le pides que las mire.
+Lo que pones para adjuntar: a Claude le llega solo el nombre de cada archivo
+(para saber qué lleva el correo), no lo que hay dentro; en el modo "fluida"
+ese nombre le llega también al modelo de ElevenLabs. El archivo sale solo
+hacia el servidor de tu correo, dentro del correo que apruebas.
+Tu imagen de firma viaja dentro de cada correo que LIV envía por ti, y a
+nadie más: ni a Claude ni a ElevenLabs.
 
 CUÁNTO CUESTA
 -------------
@@ -537,6 +799,10 @@ escribe lo que duró, los créditos que costó y de qué son: cuántos de la
 línea y cuántos del modelo.
 Si en vez de la cifra pone una raya y "sin dato", a la clave le falta
 permiso para ver el consumo: pasa el ratón por encima y dice cómo dárselo.
+
+Trabajar en un programa conectado gasta más que una pregunta suelta: mirar un
+tablero o un modelo son varias vueltas. Monday cuenta además las consultas en
+el límite diario de tu cuenta.
 
 Para gastar menos, si vuelves a hablarle tras más de cinco minutos de
 silencio y la conversación ya era larga, empieza una nueva: recuerda lo
@@ -609,11 +875,15 @@ GELA\LIV tu carpeta es GELA\ALPHA: mira el apartado siguiente.)
 
 En %LOCALAPPDATA%\GELA\LIV\agente: la clave, lo que recuerda de ti, los
 avisos, tu agenda (agenda.json), tus tareas (tareas.json), tus contactos
-(contactos.json), las rutinas,
-su carácter, tus habilidades
+(contactos.json), tus proyectos con su bitácora (proyectos.json), tus
+reuniones (reuniones.json y la carpeta reuniones, con el audio y el texto
+de cada una), las rutinas, su carácter, tus habilidades
 y tus conectores. También
 la cuenta de correo (correo.json), con su contraseña cifrada por Windows
-para tu usuario: copiada a otro PC no sirve. También
+para tu usuario: copiada a otro PC no sirve. Y la imagen de tu firma
+(firma.png, firma.jpg o firma.gif, con firma.json). Las llaves de tus
+programas (conexiones.json), cifradas igual, lo que LIV ha hecho en ellos
+(conexiones.jsonl) y el conector de Blender (carpeta programas). También
 el diario de
 lo hablado (diario.jsonl): lo que le dijiste y lo que contestó, para
 acordarse otro día; borrar ese archivo lo vacía. Y un registro de los
@@ -621,6 +891,12 @@ acordarse otro día; borrar ese archivo lo vacía. Y un registro de los
 que entendió, lo que contestó y cuánto tardó cada parte. Sirve para saber
 por qué algo va lento o mal, no sale de tu PC, y COMPROBAR.cmd enseña los
 últimos. Borrar esa carpeta la deja como recién instalada.
+
+La ventana se abre siempre en la misma dirección de tu propio PC
+(127.0.0.1, puerto 47821; si está ocupado, el 47822 o el 47823). No es una
+página de internet: solo responde desde este PC. Por ser siempre la misma,
+el permiso del micrófono se queda puesto de una vez para otra; vive en la
+carpeta ventana, dentro de la de arriba, y solo vale para esa dirección.
 
 SI VIENES DE ALPHA
 ------------------

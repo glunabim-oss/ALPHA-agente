@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta
 
 from . import lugar
 from .errores import Fallo
+from .habla import sin_marcas
 
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -47,7 +48,8 @@ def _lineas() -> list[dict]:
 
 def apunta(pides: str, dice: str, cuando: float | None = None) -> None:
     """Un intercambio. Si no se puede escribir, LIV sigue: es memoria, no un requisito."""
-    pides, dice = " ".join(str(pides or "").split())[:LARGO], " ".join(str(dice or "").split())[:LARGO]
+    # Lo que LIV dijo, sin las indicaciones para la voz: son como lo dijo, no lo que dijo.
+    pides, dice = " ".join(str(pides or "").split())[:LARGO], " ".join(sin_marcas(dice).split())[:LARGO]
     if not (pides or dice) or lugar.ajustes().get("diario") is False:
         return
     linea = json.dumps({"t": int(cuando if cuando is not None else time.time()), "p": pides, "d": dice},

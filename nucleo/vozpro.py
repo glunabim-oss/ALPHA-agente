@@ -10,10 +10,12 @@ La peticion sigue la referencia oficial (elevenlabs.io/docs/api-reference):
   GET  /v2/voices      las voces de la cuenta
   GET  /v1/models      los modelos que la cuenta puede usar
   GET  /v1/user/subscription   lo gastado en este periodo y el tope del plan
+  GET  /v1/shared-voices       la biblioteca de voces: si la voz de la casa tiene recargo
 """
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -21,6 +23,7 @@ import urllib.request
 
 from . import lugar
 from .errores import Fallo
+from .habla import MARCA, sin_marcas
 
 BASE = "https://api.elevenlabs.io"
 # Por orden de preferencia: los pensados para conversar (rapidos y a mitad de
@@ -30,8 +33,30 @@ FORMATO = "mp3_44100_128"        # el que admiten todos los planes
 PLAZO = 20                       # segundos por frase: mas que eso ya no es conversar
 INTENTOS = 2                     # fallos seguidos antes de dejar de insistir en la sesion
 MUESTRA = "Hola. Así sueno con esta voz. ¿Te gusta?"
+# La misma, dicha como habla una persona: es lo que se oye con el tono natural.
+MUESTRA_VIVA = "Mm… a ver. Hola, así sueno con esta voz. [chuckles] ¿Qué te parece?"
+# Como habla. Cada tono es una indicacion que el modelo de voz interpreta y cuanto se sujeta a
+# la voz tal cual es (stability: mas alto, menos efusiva). «natural» es como una persona
+# tranquila: relajada, sin sujetar la voz, y con lo que LIV escribe dicho como se habla (dudas,
+# pausas, alguna risa). Sin cansancio ni pausas largas: eso la deja con sueno.
+TONOS = {"natural": ("[relaxed]", None), "": ("", None), "tranquila": ("[calm]", 0.6),
+         "suave": ("[softly]", 0.65)}
+PARTIDA = "natural"              # sin haber elegido nada, habla asi
+# Los modelos que interpretan la indicacion. Los demas la leerian en alto: a esos no se les manda.
+CON_INDICACIONES = ("eleven_v4_turbo", "eleven_v3_conversational", "eleven_v4", "eleven_v3")
 
-ESTADO = {"porque": "", "fallos": 0}
+# La voz de la casa: la que LIV trae puesta, la que se eligio para ella. Es una voz de la
+# biblioteca de ElevenLabs, compartida alli por su duena para que otros la usen. Con un plan
+# de pago se usa por su identificador, sin anadirla a la cuenta (guia oficial de la biblioteca:
+# «You can use voices from the Voice Library directly without saving them to My Voices»;
+# «Voice Library voices are not available via the API to free tier users»). Vacia: sin voz de
+# la casa, y LIV elige la que mejor encaja de la cuenta.
+CASA = {"id": "EYBbN7OENxAX5QX56IiW", "nombre": "Kate", "detalle": "la voz de LIV · mujer · en español",
+        "busca": "Kate 1"}
+# Los fallos que son de la voz, y no de la clave ni de la red: no esta, el plan no la deja, la rechaza.
+DE_LA_VOZ = ("VOZ_FALTA", "VOZ_PLAN", "VOZ_RECHAZA")
+
+ESTADO = {"porque": "", "fallos": 0, "sin_tono": ""}
 FRESCO = 45                      # segundos que vale la cuenta ya pedida: no se pregunta a cada frase
 CUENTA = {"cuando": 0.0, "dato": None, "vetada": False}
 
@@ -100,6 +125,11 @@ def _traduce(codigo: int, cuerpo: bytes) -> Fallo:
                      "Developers, API Keys, edita la clave y dale acceso a todo (o al menos a Voces, "
                      "Texto a voz y ElevenAgents), o crea otra sin restricciones. " + mensaje,
                      "CLAVE_VOZ_PERMISO", 403)
+    if any(p in junto for p in ("free user", "free_user", "free tier", "free plan")) and (
+            "library" in junto or "voice" in junto):
+        # Las voces de la biblioteca no se pueden usar por la API con un plan gratuito.
+        return Fallo("Esa voz es de la biblioteca de ElevenLabs y solo se puede usar con un plan de "
+                     "pago. " + mensaje, "VOZ_PLAN", 402)
     if codigo == 401:
         return Fallo("ElevenLabs no acepta esa clave. Copiala entera desde elevenlabs.io "
                      "(Developers, API Keys) y pegala otra vez. " + mensaje, "CLAVE_VOZ_MALA", 401)
@@ -185,7 +215,15 @@ def voces(clave: str = "") -> list[dict]:
                     "VOZ_RARA", 502) from None
     lista = [v for v in lista if isinstance(v, dict) and v.get("voice_id")]
     lista.sort(key=_vale, reverse=True)            # el orden es estable: a igualdad, el de ElevenLabs
-    return [_resumida(v) for v in lista]
+    return _con_casa([_resumida(v) for v in lista])
+
+
+def _con_casa(lista: list[dict]) -> list[dict]:
+    """La voz de la casa, la primera, este o no guardada en la cuenta de la persona."""
+    if not CASA.get("id"):
+        return lista
+    return [{"id": CASA["id"], "nombre": CASA["nombre"], "detalle": CASA["detalle"]}] + [
+        v for v in lista if v["id"] != CASA["id"]]
 
 
 def _modelo(clave: str) -> str:
@@ -210,7 +248,8 @@ def _ajustes() -> dict:
 
 
 def guarda_clave(valor: str) -> dict:
-    """Comprueba la clave pidiendo las voces, y deja elegida la que mejor encaja."""
+    """Comprueba la clave pidiendo las voces, y deja puesta la voz de la casa (o, si la
+    persona ya eligio otra a mano, esa)."""
     valor = _pulida(valor)
     lista = voces(valor)                           # si la clave no vale, aqui salta y no se guarda
     if not lista:
@@ -222,10 +261,26 @@ def guarda_clave(valor: str) -> dict:
         raise Fallo(f"No se ha podido guardar la clave ({type(exc).__name__}).",
                     "CLAVE_DISCO", 500) from exc
     antes = _ajustes()
-    elegida = next((v for v in lista if v["id"] == antes.get("voz")), lista[0])
-    lugar.ajusta(voz_pro={"voz": elegida["id"], "nombre": elegida["nombre"], "modelo": _modelo(valor)})
-    ESTADO.update(porque="", fallos=0)
+    suya = next((v for v in lista if v["id"] == antes.get("voz")), None)
+    a_mano = suya is not None and (bool(antes.get("mano")) or not CASA.get("id"))
+    elegida = suya if a_mano else lista[0]         # la primera es la de la casa
+    nueva = {"voz": elegida["id"], "nombre": elegida["nombre"], "modelo": _modelo(valor)}
+    if isinstance(antes.get("tono"), str):
+        nueva["tono"] = antes["tono"]              # como habla no depende de la clave
+    if antes.get("mano") and a_mano:
+        nueva["mano"] = True
+    if CASA.get("id") and not a_mano:
+        nueva["casa"] = CASA["id"]
+        # Por si esta cuenta no puede usarla: la que tenia, o la que mejor encaja de las suyas.
+        reserva = suya if suya is not None and suya["id"] != CASA["id"] else next(
+            (v for v in lista if v["id"] != CASA["id"]), None)
+        if reserva:
+            nueva["reserva"] = {"voz": reserva["id"], "nombre": reserva["nombre"]}
+    lugar.ajusta(voz_pro=nueva)
+    ESTADO.update(porque="", fallos=0, sin_tono="")
     CUENTA.update(cuando=0.0, dato=None, vetada=False)   # otra clave puede ser otra cuenta
+    if nueva.get("casa") == nueva["voz"]:
+        mira_casa()                                # si esa voz gasta mas creditos, que se sepa
     return {"voces": lista}
 
 
@@ -247,9 +302,175 @@ def elige(voz_id: str) -> dict:
     elegida = next((v for v in lista if v["id"] == str(voz_id)), None)
     if elegida is None:
         raise Fallo("Esa voz no esta en tu cuenta de ElevenLabs.", "VOZ_FALTA", 404)
-    lugar.ajusta(voz_pro={**_ajustes(), "voz": elegida["id"], "nombre": elegida["nombre"]})
-    ESTADO.update(porque="", fallos=0)
+    antes = {k: v for k, v in _ajustes().items() if k != "casa_fuera"}
+    # «mano»: la eligio la persona. Desde ahora no se le cambia sola, ni por la de la casa.
+    lugar.ajusta(voz_pro={**antes, "voz": elegida["id"], "nombre": elegida["nombre"], "mano": True})
+    ESTADO.update(porque="", fallos=0, sin_tono="")
     return {"voces": lista}
+
+
+# ───── La voz de la casa ──────────────────────────────────────────────────
+
+def asienta() -> bool:
+    """Al arrancar: la voz de la casa, si la persona no ha elegido otra a mano.
+
+    Una vez por instalacion. La que habia queda de reserva, por si la cuenta no puede usar
+    la de la casa. No pregunta nada a ElevenLabs. Verdadero si la ha cambiado.
+    """
+    ahora = _ajustes()
+    if not CASA.get("id") or not hay_clave() or ahora.get("mano") or ahora.get("casa") == CASA["id"]:
+        return False
+    nueva = {k: v for k, v in ahora.items() if k != "casa_fuera"}
+    nueva.update(voz=CASA["id"], nombre=CASA["nombre"], casa=CASA["id"])
+    if ahora.get("voz") and ahora["voz"] != CASA["id"]:
+        nueva["reserva"] = {"voz": str(ahora["voz"]), "nombre": str(ahora.get("nombre") or "")}
+    lugar.ajusta(voz_pro=nueva)
+    ESTADO.update(porque="", fallos=0, sin_tono="")
+    return True
+
+
+def de_casa() -> bool:
+    """Si habla con la voz de la casa porque LIV la puso, no porque la persona la eligiera."""
+    ahora = _ajustes()
+    return bool(CASA.get("id")) and ahora.get("voz") == CASA["id"] and not ahora.get("mano")
+
+
+def deja_casa(motivo: str) -> bool:
+    """La voz de la casa no sirve con esta cuenta: se sigue con la de reserva y se apunta por
+    que. Verdadero si se ha cambiado. Una voz elegida a mano no se toca."""
+    if not de_casa():
+        return False
+    ahora = _ajustes()
+    reserva = ahora.get("reserva") if isinstance(ahora.get("reserva"), dict) else {}
+    if not reserva.get("voz") or reserva["voz"] == CASA["id"]:
+        try:
+            suyas = [v for v in voces() if v["id"] != CASA["id"]]
+        except Fallo:
+            return False
+        if not suyas:
+            return False
+        reserva = {"voz": suyas[0]["id"], "nombre": suyas[0]["nombre"]}
+    nueva = {k: v for k, v in ahora.items() if k != "reserva"}
+    nueva.update(voz=str(reserva["voz"]), nombre=str(reserva.get("nombre") or ""), casa=CASA["id"],
+                 casa_fuera=" ".join(str(motivo).split())[:300])
+    lugar.ajusta(voz_pro=nueva)
+    ESTADO.update(porque="", fallos=0, sin_tono="")
+    return True
+
+
+def con_reserva(haz, exc: Fallo):
+    """La voz de la casa ha fallado con `exc`: prueba `haz()` con la de reserva.
+
+    Si asi sale, desde ahora habla con la de reserva, queda dicho por que, y devuelve lo que
+    `haz` diera. Si falla igual, no era cosa de la voz: la deja como estaba y lanza `exc`.
+    Tambien lo lanza, sin probar nada, si el fallo no es propio de la voz o si la voz la
+    eligio la persona.
+    """
+    if exc.code not in DE_LA_VOZ or not de_casa():
+        raise exc
+    antes, humor = _ajustes(), dict(ESTADO)
+    if not deja_casa(str(exc)):
+        raise exc
+    try:
+        return haz()
+    except Fallo:
+        lugar.ajusta(voz_pro=antes)
+        ESTADO.update(humor)
+        raise exc from None
+
+
+MIRADA = 8                       # segundos: mirar el recargo no puede dejar a nadie esperando
+
+
+def mira_casa() -> None:
+    """Si la voz de la casa tiene recargo de creditos en la biblioteca, se apunta para decirlo.
+
+    Se pregunta una vez. Lo que no se pueda saber no es un fallo: no se dice nada.
+    """
+    try:
+        _mira_casa()
+    except Exception:                              # noqa: BLE001
+        pass                                       # es un dato de cortesia: que no estorbe nunca
+
+
+TOPE_RECARGO = 100.0             # mas que esto no es un recargo: es un dato roto
+
+
+def _mira_casa() -> None:
+    if not CASA.get("id") or not hay_clave() or isinstance(lugar.ajustes().get("voz_casa"), dict):
+        return
+    for busca in (CASA["id"], CASA.get("busca") or CASA["nombre"]):
+        try:
+            # `include_custom_rates`: sin el, la lista puede dejar fuera justo las que tienen recargo.
+            crudo = _pide("GET", "/v1/shared-voices?" + urllib.parse.urlencode(
+                {"search": busca, "page_size": 100, "include_custom_rates": "true"}), _clave(), plazo=MIRADA)
+            lista = json.loads(crudo.decode("utf-8", "replace")).get("voices") or []
+        except (Fallo, ValueError, AttributeError):
+            return                                 # sin permiso o sin red: otra vez sera
+        suya = next((v for v in lista if isinstance(v, dict) and v.get("voice_id") == CASA["id"]), None)
+        if suya is None:
+            continue
+        try:
+            recargo = float(suya.get("rate") or 1)
+        except (TypeError, ValueError):
+            recargo = 1.0
+        # `max` y `min` en este orden dejan en 1 lo que no es un numero (NaN).
+        lugar.ajusta(voz_casa={"voz": CASA["id"], "recargo": round(min(max(1.0, recargo), TOPE_RECARGO), 2)})
+        return
+
+
+def _recargo() -> float:
+    """Por cuanto multiplica los creditos la voz de la casa (1: lo normal o no se sabe)."""
+    dato = lugar.ajustes().get("voz_casa")
+    if not isinstance(dato, dict) or dato.get("voz") != CASA.get("id"):
+        return 1.0
+    try:
+        return min(max(1.0, float(dato.get("recargo") or 1)), TOPE_RECARGO)
+    except (TypeError, ValueError):
+        return 1.0
+
+
+# ───── Como habla ─────────────────────────────────────────────────────
+
+def tono() -> str:
+    """Como habla: «natural» (de partida), «» (tal cual), «tranquila» o «suave»."""
+    dicho = _ajustes().get("tono")
+    return dicho if isinstance(dicho, str) and dicho in TONOS else PARTIDA
+
+
+def firmeza():
+    """Cuanto se sujeta la voz a como es (stability), o None si no se sujeta."""
+    return TONOS[tono()][1]
+
+
+def hablada() -> bool:
+    """Si lo que LIV escribe lo va a decir, con el tono natural, una voz que interpreta
+    indicaciones: entonces puede escribirlo como se habla, con dudas, pausas y alguna risa."""
+    return (activa() and tono() == PARTIDA and str(_ajustes().get("modelo") or "") in CON_INDICACIONES
+            and not ESTADO["sin_tono"] and ESTADO["fallos"] < INTENTOS)
+
+
+def ritmo() -> float:
+    """A que ritmo habla. Manda lo que la persona puso en la barra; si no la ha tocado, la voz
+    de ElevenLabs con el tono natural va a su paso (x1), que es como habla una persona."""
+    if "velocidad" not in lugar.ajustes() and hay_clave() and tono() == PARTIDA:
+        return 1.0
+    return lugar.velocidad()
+
+
+def entona(cual) -> None:
+    cual = str(cual or "")
+    if cual not in TONOS:
+        raise Fallo("No conozco ese tono de voz.", "VOZ_TONO", 400)
+    lugar.ajusta(voz_pro={**_ajustes(), "tono": cual})
+    ESTADO.update(porque="", fallos=0, sin_tono="")
+
+
+def _calmada(texto: str) -> str:
+    """Sin exclamaciones: son lo que mas empuja a una voz a sonar efusiva."""
+    texto = re.sub(r"\?!+|!+\?", "?", texto.replace("¡", ""))
+    texto = re.sub(r"!+\.?", ".", texto)
+    return re.sub(r"\.(\s*[,;:])", r"\1", texto).strip()
 
 
 # ───── Decir una frase ────────────────────────────────────────────────────
@@ -310,11 +531,22 @@ def consumo(fresco: bool = False) -> dict:
     return cuenta
 
 
-def _frase(texto: str, voz_id: str, modelo: str, clave: str) -> bytes:
+def _frase(texto: str, voz_id: str, modelo: str, clave: str, cual: str = "") -> bytes:
+    indicacion, firme = TONOS.get(cual, TONOS[""])
+    entiende = modelo in CON_INDICACIONES
+    if not entiende:
+        texto = sin_marcas(texto)                  # este modelo las diria en alto
+    if cual:
+        texto = _calmada(texto)
+        if indicacion and entiende and not MARCA.match(texto):
+            # No se ve ni se oye: le dice como decirlo. Si la frase ya trae la suya, manda esa.
+            texto = indicacion + " " + texto
     cuerpo = {"text": texto}
     if modelo:
         cuerpo["model_id"] = modelo
         cuerpo["language_code"] = "es"             # numeros y fechas, leidos en espanol
+    if firme is not None:
+        cuerpo["voice_settings"] = {"stability": firme}
     ruta = ("/v1/text-to-speech/" + urllib.parse.quote(voz_id, safe="")
             + "?" + urllib.parse.urlencode({"output_format": FORMATO}))
     audio = _pide("POST", ruta, clave, cuerpo)
@@ -323,10 +555,25 @@ def _frase(texto: str, voz_id: str, modelo: str, clave: str) -> bytes:
     return audio
 
 
+def _entonada(texto: str, voz_id: str, modelo: str, clave: str) -> bytes:
+    """La frase con el tono elegido. Si ElevenLabs no admite el ajuste, la dice tal cual."""
+    cual = tono()
+    if cual and not ESTADO["sin_tono"]:
+        try:
+            return _frase(texto, voz_id, modelo, clave, cual)
+        except Fallo as exc:
+            if exc.code != "VOZ_RECHAZA":
+                raise
+            ESTADO["sin_tono"] = str(exc)          # en esta sesion no se vuelve a pedir asi
+    return _frase(texto, voz_id, modelo, clave)
+
+
 def prueba(voz_id: str = "") -> bytes:
-    """Una frase de muestra con esa voz, para oirla antes de elegirla. Cuesta unas 40 letras."""
+    """Una frase de muestra con esa voz, para oirla antes de elegirla. Cuesta entre 40 y 80 letras."""
     ahora = _ajustes()
-    return _frase(MUESTRA, str(voz_id or ahora.get("voz") or ""), str(ahora.get("modelo") or ""), _clave())
+    modelo = str(ahora.get("modelo") or "")
+    viva = tono() == PARTIDA and modelo in CON_INDICACIONES and not ESTADO["sin_tono"]
+    return _entonada(MUESTRA_VIVA if viva else MUESTRA, str(voz_id or ahora.get("voz") or ""), modelo, _clave())
 
 
 def di(texto: str):
@@ -340,11 +587,17 @@ def di(texto: str):
     if not texto or not activa() or ESTADO["fallos"] >= INTENTOS:
         return None
     ahora = _ajustes()
+    modelo, clave = str(ahora.get("modelo") or ""), _clave()
     try:
-        audio = _frase(texto, str(ahora["voz"]), str(ahora.get("modelo") or ""), _clave())
+        audio = _entonada(texto, str(ahora["voz"]), modelo, clave)
     except Fallo as exc:
-        ESTADO.update(porque=str(exc), fallos=ESTADO["fallos"] + 1)
-        return None
+        try:
+            # La voz de la casa, si esta cuenta no puede usarla: la frase sale con la de
+            # reserva, y desde ahora habla con esa. Queda dicho por que.
+            audio = con_reserva(lambda: _entonada(texto, str(_ajustes()["voz"]), modelo, clave), exc)
+        except Fallo as igual:
+            ESTADO.update(porque=str(igual), fallos=ESTADO["fallos"] + 1)
+            return None
     ESTADO.update(porque="", fallos=0)
     return audio
 
@@ -353,4 +606,12 @@ def estado() -> dict:
     ahora = _ajustes()
     return {"clave": hay_clave(), "activa": activa(), "voz": str(ahora.get("voz") or ""),
             "nombre": str(ahora.get("nombre") or ""), "modelo": str(ahora.get("modelo") or ""),
-            "porque": ESTADO["porque"]}
+            "porque": ESTADO["porque"],
+            # Como habla: el tono elegido, si el modelo interpreta la indicacion, y si lo han rechazado.
+            "tono": tono(), "indica": str(ahora.get("modelo") or "") in CON_INDICACIONES,
+            "tono_fuera": ESTADO["sin_tono"],
+            # La voz de la casa: si es con la que habla, por que no (si la cuenta no puede
+            # usarla) y si gasta mas creditos de lo normal.
+            "casa": {"voz": str(CASA.get("id") or ""), "nombre": str(CASA.get("nombre") or ""),
+                     "puesta": bool(CASA.get("id")) and ahora.get("voz") == CASA.get("id"),
+                     "fuera": str(ahora.get("casa_fuera") or ""), "recargo": _recargo()}}

@@ -39,6 +39,7 @@ import urllib.parse
 from . import agente as cerebro
 from . import habilidades, herramientas as caja, lugar, memoria, nube, personalidad, registro, tiempo, vozpro
 from .errores import Fallo
+from .habla import MARCAS, sin_marcas
 
 NOMBRE = "LIV"
 # El modelo que piensa durante la conversacion, de los que ofrece ElevenLabs.
@@ -117,6 +118,15 @@ en silencio hasta que hable. Lo mismo si te pide que esperes. Cuando se despida 
 terminado —«eso es todo», «nada más, gracias», «hasta luego»—, despídete con dos o tres \
 palabras y cuelga con `end_call`. No cuelgues por tu cuenta mientras hay algo a medias: al \
 volver a llamarte retomáis donde lo dejasteis."""
+# Con un tono calmado elegido en «voz profesional», tambien se le dice al que escribe: en la
+# conversacion fluida el texto va directo a la voz, y las exclamaciones la aceleran. Con el tono
+# natural y el modo expresivo se le dice mas: que escriba como se habla (cerebro.HABLADA).
+CALMA = """
+
+CÓMO SUENAS
+Hablas tranquila y con naturalidad, como a alguien de confianza: sin signos de exclamación ni \
+entusiasmo de locutora."""
+
 DEL_SISTEMA = {
     "skip_turn": "Quedarte callada, sin decir nada, hasta que la persona hable. Úsala cuando te toca el "
                  "turno y la persona no ha dicho nada, o cuando te pide que esperes.",
@@ -151,6 +161,7 @@ def _guarda(**cambios) -> dict:
 
 
 # De mas a menos: (ajustes finos, sabe callar y colgar). Lo que la cuenta no admita se quita.
+# El modo expresivo va aparte y se quita antes que nada de esto: ver _pon_agente.
 NIVELES = ((True, True), (True, False), (False, False))
 
 
@@ -210,7 +221,7 @@ def _campos(esquema: dict) -> dict:
 def _config(mano: caja.Herramienta) -> dict:
     """La herramienta tal como la quiere ElevenLabs: del lado del cliente y esperando respuesta."""
     esquema = mano.esquema()
-    lenta = mano.nombre in ("ver_pantalla", "buscar_en_internet", "mirar_archivo", "correo")
+    lenta = mano.nombre in ("ver_pantalla", "buscar_en_internet", "mirar_archivo", "correo", "usar_programa")
     config = {"type": "client", "name": mano.nombre,
               "description": " ".join(str(esquema.get("description") or mano.nombre).split())[:1800],
               "expects_response": True,
@@ -219,6 +230,31 @@ def _config(mano: caja.Herramienta) -> dict:
     if campos["properties"]:
         config["parameters"] = {"type": "object", **campos}
     return config
+
+
+@dataclasses.dataclass
+class EnEspera:
+    """Lo que contesta el Claude de LIV cuando para seguir hace falta el clic de la persona."""
+    dice: str
+    ordenes: list
+
+
+def _en_programa(agente, args: dict):
+    """Un encargo en un programa conectado, hecho por el Claude de LIV: mira, piensa los pasos y los da.
+
+    Lo que solo mira lo hace. Lo que cambia algo vuelve como orden pendiente, para que la
+    persona la vea entera y la apruebe aqui.
+    """
+    programa, encargo = str(args.get("programa") or "").strip(), str(args.get("encargo") or "").strip()
+    suyas = tuple(m for m in agente.catalogo if m.nombre in ("programas", "usar_programa"))
+    otro = cerebro.Agente(cliente=agente._cliente, catalogo=suyas, modelo=agente.modelo, esfuerzo=agente.esfuerzo,
+                          internet=False)
+    dicho = str(otro.turno(
+        f"Trabaja en {programa} con tus herramientas (empieza por `programas` con ese programa) y haz esto: "
+        f"{encargo}\nContesta en dos o tres frases, para decirlas en voz alta, con las unidades y los avisos que "
+        "importen. Si hay que cambiar algo, pídelo con usar_programa: se le enseña a la persona y lo aprueba. Si falta "
+        "un dato, di cuál.", lambda _ev: None).get("dijo") or "").strip() or "No he sacado nada en claro."
+    return EnEspera(dicho, list(otro.pendientes.values())) if otro.pendientes else dicho
 
 
 def _aparte(agente, catalogo, internet: bool, dicho: str) -> str:
@@ -293,6 +329,24 @@ def manos(agente) -> dict:
                     + (str(args.get("pregunta") or "").strip() or "¿qué se ve?")),
                 lambda a: "archivo enseñado a Claude · " + caja._corta(a.get("ruta"), 60),
                 obligado=("ruta", "pregunta"), sale=True)
+        elif mano.nombre == "programas":
+            continue                         # quien conversa no los maneja: se lo encarga al Claude de LIV
+        elif mano.nombre == "usar_programa":
+            if not claude:
+                continue                     # lo que hay en un tablero o en un modelo no se le manda crudo
+            mano = caja.Herramienta(
+                "usar_programa",
+                "Hace algo en un programa de la persona: Monday, Gmail, Google Calendar y Meet, Revit, AutoCAD, "
+                "Blender o GELA (su motor de cálculo de ventilación y ductos). Dile qué programa y qué hay que "
+                "averiguar o hacer, con todos los datos, y te devuelve la respuesta ya resumida. Lo que cambie "
+                "algo se enseña en pantalla y espera el clic de la persona. Los cálculos de ventilación y ductos se "
+                "piden siempre a GELA: no los hagas tú. Si un programa no está conectado, lo dice. Tarda unos "
+                "segundos: avisa con dos palabras antes de usarla.",
+                {"programa": {"type": "string", "description": "El programa: Monday, Revit, GELA…"},
+                 "encargo": {"type": "string", "description": "Qué hay que averiguar o hacer, con todos los datos."}},
+                lambda args: _en_programa(agente, args),
+                lambda a: caja._corta(a.get("programa"), 20) + " · " + caja._corta(a.get("encargo"), 40),
+                obligado=("programa", "encargo"), sale=True, mancha=mano.mancha)
         elif mano.nombre == "tiempo_que_hace":
             # Aqui quien piensa es el modelo de ElevenLabs: le llegan los grados, no que ciudad es.
             mano = dataclasses.replace(
@@ -326,19 +380,22 @@ def manos(agente) -> dict:
     return lista
 
 
-def instrucciones(calla: bool = False) -> str:
+def instrucciones(calla: bool = False, viva: bool = False) -> str:
     """Lo que el agente sabe de si mismo y de la persona. El orden, como en el resto de LIV.
 
     `calla`: tiene las herramientas del sistema para callar y colgar, y se le dice cuando usarlas.
+    `viva`: su voz va en modo expresivo, y se le dice que escriba como habla una persona.
     """
     return (cerebro.ERES + personalidad.texto() + REGLAS + (CALLA if calla else "")
+            + (cerebro.HABLADA if viva else CALMA if vozpro.tono() else "")
             + (CON_CLAUDE if _con_claude() else SIN_CLAUDE)
             + habilidades.para_el_modelo() + cerebro.SABES + memoria.para_el_modelo())
 
 
 def dicho(pides, dice) -> None:
     """Lo que se acaba de decir en la conversacion fluida: por si se cuelga y se reabre enseguida."""
-    pides, dice = " ".join(str(pides or "").split())[:300], " ".join(str(dice or "").split())[:300]
+    # Lo que dijo, sin las indicaciones para la voz.
+    pides, dice = " ".join(str(pides or "").split())[:300], " ".join(sin_marcas(dice).split())[:300]
     if not (pides or dice):
         return
     with CERROJO:
@@ -420,19 +477,27 @@ def _voz() -> str:
     return lista[0]["id"]
 
 
-def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool, calla: bool = False) -> dict:
+def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool, calla: bool = False,
+           viva: bool = False) -> dict:
     """El agente, como lo pide la referencia. `entera` lleva los ajustes finos; sin ellos, lo imprescindible.
 
     `calla` le da las dos herramientas del sistema para quedarse callada y para colgar, y las
     reglas de cuando usarlas. Va aparte de los ajustes finos: si la cuenta no las admite, se
     queda sin ellas y con todo lo demas.
+
+    `viva` enciende el modo expresivo de ElevenLabs: la voz interpreta el tono de lo que dice
+    y las indicaciones entre corchetes de quien escribe (una risa, una duda). Por la API viene
+    apagado y hay que pedirlo. Tambien va aparte: sin el, misma voz y mismos ajustes.
     """
     habla = {"voice_id": voz, "model_id": modelo_voz}
+    if viva:
+        habla["expressive_mode"] = True
+        habla["suggested_audio_tags"] = [{"tag": marca, "description": para} for marca, para in MARCAS]
     # Con los ajustes finos va tambien lo que ElevenLabs cree oir (vad_score): con eso la ventana
     # le baja la voz cuando la persona habla encima, y queda medido en la caja negra.
     charla = {"client_events": EVENTOS + (["vad_score"] if entera else [])}
     ficha = {"agent": {"first_message": "", "language": "es",
-                       "prompt": {"prompt": instrucciones(calla), "llm": elegido(), "tool_ids": ids,
+                       "prompt": {"prompt": instrucciones(calla, viva), "llm": elegido(), "tool_ids": ids,
                                   "ignore_default_personality": True}},
              "tts": habla, "conversation": charla}
     if calla:
@@ -440,7 +505,10 @@ def _ficha(ids: list, voz: str, modelo_voz: str, entera: bool, calla: bool = Fal
             nombre: {"name": nombre, "description": para, "params": {"system_tool_type": nombre}}
             for nombre, para in DEL_SISTEMA.items()}
     if entera:
-        habla["speed"] = round(min(RITMO_MAX, max(RITMO_MIN, lugar.velocidad())), 2)
+        habla["speed"] = round(min(RITMO_MAX, max(RITMO_MIN, vozpro.ritmo())), 2)
+        firme = vozpro.firmeza()
+        if firme is not None:
+            habla["stability"] = firme             # mas sujeta a como es la voz: menos efusiva
         charla["max_duration_seconds"] = DURA
         # Callada dos minutos, cuelga sola: el servicio cobra por minuto de conversacion abierta.
         ficha["turn"] = {"turn_timeout": 30, "silence_end_call_timeout": CALLADA}
@@ -454,17 +522,30 @@ def _pon_agente(ids: list) -> str:
     guardado, voz = _guardado(), _voz()
     antes, fina, sabe = guardado.get("voz_modelo"), guardado.get("entera"), guardado.get("calla")
     modelos = [m for m in dict.fromkeys((antes, vozpro._ajustes().get("modelo")) + VOCES) if m in VOCES]
-    pruebas = [(m, entera, calla) for entera, calla in NIVELES for m in modelos]
+    # Con el tono natural se pide el modo expresivo, a las voces que interpretan indicaciones
+    # (a otra le llegarian escritas y las diria en alto). Si la cuenta ya lo rechazo, no se
+    # insiste. Es lo primero que se quita: sin el se queda con la misma voz y los mismos ajustes.
+    quiere = vozpro.tono() == vozpro.PARTIDA and guardado.get("viva") is not False
+
+    def vivas(modelo):
+        return (True, False) if quiere and modelo in vozpro.CON_INDICACIONES else (False,)
+
+    pruebas = [(m, entera, calla, viva) for entera, calla in NIVELES for m in modelos for viva in vivas(m)]
     if antes in VOCES and isinstance(fina, bool):
         # Lo que ya funciono, primero. Un agente de antes de saber callar lo prueba una vez con
         # ello y, si la cuenta no lo admite, se queda como estaba.
-        sabidas = [(antes, fina, sabe)] if isinstance(sabe, bool) else [(antes, fina, fina), (antes, fina, False)]
+        callas = (sabe,) if isinstance(sabe, bool) else (fina, False)
+        sabidas = [(antes, fina, calla, viva) for calla in callas for viva in vivas(antes)]
         pruebas = list(dict.fromkeys(sabidas + pruebas))
-    primero = None
-    for modelo_voz, entera, calla in pruebas:
-        ficha = _ficha(ids, voz, modelo_voz, entera, calla)
+    primero, sin_viva = None, set()
+    for modelo_voz, entera, calla, viva in pruebas:
+        ficha = _ficha(ids, voz, modelo_voz, entera, calla, viva)
         huella, hecho = _huella(ficha), str(guardado.get("agente") or "")
+        # Lo mismo sin el modo expresivo, justo despues de que lo rechazara: la cuenta no lo admite.
+        sabido = {"viva": False} if (modelo_voz, entera, calla) in sin_viva else {"viva": True} if viva else {}
         if hecho and guardado.get("agente_huella") == huella:
+            if sabido and guardado.get("viva") is not sabido["viva"]:
+                _guarda(**sabido)
             return hecho
         try:
             if hecho:
@@ -482,18 +563,41 @@ def _pon_agente(ids: list) -> str:
             if exc.code != "VOZ_RECHAZA":
                 raise
             primero = primero or exc         # no admite esa voz o ese ajuste: se prueba sin el
+            if viva:
+                sin_viva.add((modelo_voz, entera, calla))
             continue
-        _guarda(agente=hecho, agente_huella=huella, voz_modelo=modelo_voz, entera=entera, calla=calla)
+        # `expresiva`: como ha quedado este agente. `viva` (en `sabido`): lo que la cuenta admite.
+        _guarda(agente=hecho, agente_huella=huella, voz_modelo=modelo_voz, entera=entera, calla=calla,
+                expresiva=viva, **sabido)
         return hecho
     raise primero or Fallo("ElevenLabs no ha aceptado el agente.", "VOZ_RECHAZA", 502)
+
+
+def reintenta() -> None:
+    """La persona ha vuelto a elegir como habla: lo que la cuenta rechazo se prueba otra vez."""
+    with CERROJO:
+        if _guardado().get("viva") is False:
+            ahora = _guardado()
+            ahora.pop("viva", None)
+            lugar.ajusta(fluida=ahora)
 
 
 def _pase(agente, via: str) -> dict:
     lista = manos(agente)
     ids, fuera = _pon_manos(lista)
-    hecho = urllib.parse.quote(_pon_agente(ids), safe="")
+    cambio = False
+    try:
+        hecho = _pon_agente(ids)
+    except Fallo as exc:
+        # La voz de la casa, si esta cuenta no puede ponersela a un agente: con la de reserva,
+        # sin rehacer nada, y queda dicho por que. Si con esa falla igual, no era la voz.
+        hecho = vozpro.con_reserva(lambda: _pon_agente(ids), exc)
+        cambio = True
+    hecho = urllib.parse.quote(hecho, safe="")
     dado = {"manos": [n for n in lista if n not in fuera], "fuera": fuera,
             "nota": cerebro.ahora_dicho() + _hilo() + " Empieza la conversación."}
+    if cambio:
+        dado["voz_cambio"] = True              # la ventana vuelve a mirar con que voz habla, y lo dice
     if via == "websocket":
         # La otra via: mas lenta, pero pasa por redes que no dejan salir el audio directo.
         firmada = str(_llama("GET", "/v1/convai/conversation/get-signed-url?agent_id=" + hecho).get("signed_url") or "")
@@ -536,6 +640,9 @@ def _hace(mano, args: dict, ve: str) -> dict:
     except Exception as exc:                      # noqa: BLE001 - una herramienta no tumba la conversacion
         return caja.con_tema({"ok": False, "ve": ve, "dice": f"Ha fallado por dentro ({type(exc).__name__}).",
                               "sale": mano.sale}, mano)
+    if isinstance(salida, EnEspera):
+        return caja.con_tema({"ok": True, "ve": ve, "dice": salida.dice[:CABE], "sale": mano.sale,
+                              "ordenes": salida.ordenes}, mano)
     if isinstance(salida, list):                  # texto e imagenes: al agente de voz, solo el texto
         salida = " ".join(str(b.get("text") or "") for b in salida if b.get("type") == "text")
     return caja.con_tema({"ok": True, "ve": ve, "dice": str(salida)[:CABE], "sale": mano.sale}, mano)
@@ -549,8 +656,9 @@ def usa(agente, nombre, args) -> dict:
     args = dict(args) if isinstance(args, dict) else {}
     ve = mano.ve(args)
     # Con un correo leido en la conversacion, lo que ese texto querria conseguir tambien espera un clic.
-    recelo = not mano.permiso and _AJENO[0] and cerebro.recela(mano, args)
-    if mano.permiso or recelo:
+    espera = mano.espera(args)
+    recelo = not espera and _AJENO[0] and cerebro.recela(mano, args)
+    if espera or recelo:
         _NUMERO[0] += 1
         PENDIENTES[_NUMERO[0]] = (mano, args)
         try:
@@ -562,9 +670,28 @@ def usa(agente, nombre, args) -> dict:
         return caja.con_tema({"ok": True, "ve": ve, "dice": PIDE_PERMISO, "permiso": _NUMERO[0],
                               "detalle": detalle[:cerebro.DETALLE]}, mano)
     hecho = _hace(mano, args, ve)
-    if hecho["ok"] and mano.ajeno:
+    if hecho["ok"] and mano.trae_ajeno(args):
         _AJENO[0] = True                     # hasta que empiece otra conversacion
-    return hecho
+    ordenes = hecho.pop("ordenes", None)
+    return _pide_por_el(hecho, ordenes) if ordenes else hecho
+
+
+def _pide_por_el(hecho: dict, ordenes: list) -> dict:
+    """Lo que el Claude de LIV ha dejado esperando permiso, a la pantalla: cada orden, su caja."""
+    piden, fallos = [], []
+    for mano, args in ordenes[:6]:
+        ve = mano.ve(args)
+        try:
+            detalle = mano.detalle(args) if mano.detalle else ""
+        except Fallo as exc:
+            fallos.append(str(exc))
+            continue
+        _NUMERO[0] += 1
+        PENDIENTES[_NUMERO[0]] = (mano, args)
+        piden.append(caja.con_tema({"permiso": _NUMERO[0], "ve": ve, "detalle": detalle[:cerebro.DETALLE]}, mano))
+    if not piden:
+        return {**hecho, "ok": False, "dice": " ".join(fallos) or hecho["dice"]}
+    return {**hecho, **piden[0], "otros": piden[1:], "dice": hecho["dice"] + "\n" + PIDE_PERMISO}
 
 
 CONVERSACION = re.compile(r"conv_[A-Za-z0-9]{6,80}")
@@ -599,7 +726,9 @@ def apunta(dato) -> dict:
              "manos": numero("manos", 9999), "bajadas": numero("bajadas", 9999), "falsas": numero("falsas", 9999),
              "fondo": round(numero("fondo", 1, float), 2), "pico": round(numero("pico", 1, float), 2),
              "vad": round(numero("vad", 1, float), 2), "mide": dato.get("mide") is True,
-             "suelo": round(numero("suelo", 1, float), 2)}
+             "suelo": round(numero("suelo", 1, float), 2),
+             # Con que voz hablo y si iba en modo expresivo: para saber, desde fuera, como sonaba.
+             "voz": str(_guardado().get("voz_modelo") or ""), "viva": _guardado().get("expresiva") is True}
     registro.apunta(linea)
     return {"apuntado": True}
 
@@ -663,6 +792,8 @@ def decide(numero, si: bool) -> dict:
         return {"ok": True, "ve": ve + " · no", "hecho": False,
                 "nota": f"[Nota de LIV: la persona ha dicho que NO a: {ve}. No se ha hecho.]"}
     hecho = _hace(mano, args, ve)
+    if hecho["ok"] and mano.trae_ajeno(args):
+        _AJENO[0] = True
     que = "Resultado: " if hecho["ok"] else "Ha fallado: "
     return {**hecho, "hecho": True,
             "nota": f"[Nota de LIV: la persona ha aprobado: {ve}. {que}{hecho['dice'][:1500]}]"}

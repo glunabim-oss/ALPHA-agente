@@ -14,8 +14,8 @@ import platform
 import sys
 import time
 
-from . import (VERSION, correo, herramientas, limpia, lugar, nube, pc, registro, tablero, tecla, tiempo, ventana,
-               vozpro)
+from . import (VERSION, correo, herramientas, limpia, llaves, lugar, nube, pc, programas, registro, tablero, tecla,
+               tiempo, ventana, vozpro)
 from .agente import Agente
 from .errores import Fallo
 
@@ -311,6 +311,26 @@ def el_correo():
         return False, f"no entra [{fallo.code}]: pulsa «correo» en la pantalla y pon la cuenta otra vez"
 
 
+def conexiones():
+    """Los programas que la persona haya conectado: que cada uno contesta. No cambia nada en ellos."""
+    puestas = [p for p in programas.CONECTA if llaves.lee(p.id).get("puesta") is True]
+    if not puestas:
+        return True, "ninguna puesta: es opcional (pestaña «Conexiones»)"
+    dichos, bien = [], True
+    try:
+        for p in puestas:
+            try:
+                programas._prueba(p)
+                dichos.append(p.nombre + (": su conector va, pero el programa esta cerrado"
+                                          if llaves.lee(p.id).get("cerrado") else ": bien"))
+            except Fallo as fallo:
+                bien = False
+                dichos.append(f"{p.nombre}: no entra [{fallo.code}]")
+    finally:
+        programas.cierra()
+    return bien, " · ".join(dichos)
+
+
 # El orden importa: primero lo barato y lo que lo demas necesita. Asi un informe
 # cortado a medias ya dice algo.
 PASOS = (
@@ -330,6 +350,7 @@ PASOS = (
     ("Paneles de la ventana", paneles),
     ("El tiempo", el_tiempo),
     ("El correo", el_correo),
+    ("Programas conectados", conexiones),
     ("Tecla de llamada", llamada),
     ("Ventana (navegador)", navegador),
     ("Oido instalado", oido_puesto),
@@ -388,6 +409,9 @@ def turnos(cuantos: int = 12) -> list[str]:
                 f"medido (en silencio baja a {t.get('suelo', 0)})" if t["mide"] else "SIN MEDIR")
             lineas.append(f"      microfono mientras ella habla: fondo {t.get('fondo', 0)}, pico {t.get('pico', 0)}"
                           f"  ·  voz encima segun ElevenLabs: {t.get('vad', 0)}{sonido}")
+            if t.get("voz"):
+                # Con que voz hablo: en modo expresivo interpreta lo que se le escribe (una risa, un tono).
+                lineas.append(f"      voz: {t['voz']}  ·  " + ("en modo expresivo" if t.get("viva") else "sin modo expresivo"))
             continue
         oido, voz = t.get("oido_estado") or {}, t.get("voz_estado") or {}
         lineas.append(f"  {str(t.get('cuando', ''))[11:]}  {t.get('modelo', '?').replace('claude-', ''):11}"

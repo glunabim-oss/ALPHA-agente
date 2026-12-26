@@ -157,9 +157,9 @@ def mirar(ruta: str, paginas="", al_tocar=None) -> list:
     return bloques
 
 
-def escribir(nombre: str, contenido: str, al_tocar=None) -> str:
-    """Dejarte un archivo nuevo en Documentos\\LIV: texto, un Word o un Excel, segun la
-    extension del nombre. Nunca pisa uno que exista."""
+def deja(nombre: str, contenido: str, al_tocar=None) -> tuple[Path, str]:
+    """Un archivo nuevo en Documentos\\LIV: texto, un Word o un Excel, segun la extension del
+    nombre. Nunca pisa uno que exista. Devuelve donde ha quedado y lo que haya que contar de el."""
     limpio = re.sub(r'[\\/:*?"<>|\r\n\t]', " ", str(nombre or "")).strip(" .")[:80]
     if not limpio:
         raise Fallo("Hace falta un nombre para el archivo.", "ESCRIBE_NOMBRE", 400)
@@ -186,4 +186,10 @@ def escribir(nombre: str, contenido: str, al_tocar=None) -> str:
                     "ESCRIBE_FALLO", 502) from exc
     if al_tocar:
         al_tocar(destino, "escrito")
+    return destino, nota
+
+
+def escribir(nombre: str, contenido: str, al_tocar=None) -> str:
+    """Lo mismo, dicho para el modelo."""
+    destino, nota = deja(nombre, contenido, al_tocar)
     return f"Guardado en {destino}." + (" " + nota if nota else "")

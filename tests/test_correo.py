@@ -128,7 +128,8 @@ class CuentaTests(Caso):
     def test_a_mailbox_hosted_at_hostinger_is_known_by_its_servers_whatever_the_domain(self):
         self.buzon.usuario = self.salida.usuario = "ana@estudio-clima.test"
         hecho = correo.pon("ana@estudio-clima.test", CLAVE, "Ana Ruiz", "imap.hostinger.com", "smtp.hostinger.com")
-        self.assertEqual(hecho, {"puesta": True, "direccion": "ana@estudio-clima.test", "proveedor": "Hostinger"})
+        self.assertEqual(hecho, {"puesta": True, "direccion": "ana@estudio-clima.test", "proveedor": "Hostinger",
+                                 "firma": None})
         self.assertEqual(self.s.pedidas[-2:], [("imap", "imap.hostinger.com", 993), ("smtp", "smtp.hostinger.com", 465, "ssl")])
         guardado = correo.cuenta()
         self.assertEqual((guardado["usuario"], guardado["copia"]), ("ana@estudio-clima.test", True))
@@ -179,7 +180,8 @@ class CuentaTests(Caso):
         crudo = lugar.CORREO.read_text(encoding="utf-8")
         self.assertNotIn(CLAVE, crudo)
         self.assertEqual(correo._clave(correo.cuenta()), CLAVE)
-        self.assertEqual(correo.estado(), {"puesta": True, "direccion": "ana@prueba.test", "proveedor": "prueba.test"})
+        self.assertEqual(correo.estado(), {"puesta": True, "direccion": "ana@prueba.test", "proveedor": "prueba.test",
+                                           "firma": None})
         if os.name == "posix":
             self.assertEqual(lugar.CORREO.stat().st_mode & 0o777, 0o600)
 
@@ -209,7 +211,7 @@ class CuentaTests(Caso):
     def test_removing_the_account_deletes_it_from_this_pc_only(self):
         self.cuenta()
         antes = len(self.buzon.pedido)
-        self.assertEqual(correo.quita(), {"puesta": False, "direccion": "", "proveedor": ""})
+        self.assertEqual(correo.quita(), {"puesta": False, "direccion": "", "proveedor": "", "firma": None})
         self.assertFalse(lugar.CORREO.exists())
         self.assertEqual(len(self.buzon.pedido), antes, "quitarla no toca el servidor")
         self.assertEqual(correo.quita()["puesta"], False, "quitar dos veces no falla")
@@ -786,11 +788,13 @@ class ArnesTests(Caso):
         manos = herramientas.por_nombre()
         self.assertTrue(manos["enviar_correo"].permiso)
         self.assertIs(manos["enviar_correo"].detalle, correo.detalle)
-        self.assertEqual({n for n, m in manos.items() if m.ajeno}, {"correo", "leer_correo", "guardar_adjunto"})
+        self.assertEqual({n for n, m in manos.items() if m.ajeno}, {"correo", "leer_correo", "guardar_adjunto", "reuniones"})
         self.assertEqual({n for n, m in manos.items() if m.recela}, {"abrir", "recordar", "guardar_habilidad", "cambiar_caracter",
                                                                       "apuntar_cita", "cambiar_cita", "borrar_cita",
                                                                       "apuntar_tarea", "cambiar_tarea", "borrar_tarea",
-                                                                      "apuntar_contacto", "cambiar_contacto", "borrar_contacto"})
+                                                                      "apuntar_contacto", "cambiar_contacto", "borrar_contacto",
+                                                                      "apuntar_proyecto", "cambiar_proyecto", "anotar_proyecto",
+                                                                      "grabar_reunion", "reunion_de_archivo", "usar_acta"})
         for nombre in ("correo", "leer_correo"):
             self.assertTrue(manos[nombre].sale, "lo que se lee va a Claude: se avisa")
         self.assertFalse(manos["guardar_borrador"].permiso)
