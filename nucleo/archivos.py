@@ -1,6 +1,6 @@
 """Tus archivos: buscarlos, leerlos y dejarte uno escrito.
 
-Dos limites que no se negocian: ALPHA solo mira dentro de tu carpeta de usuario,
+Dos limites que no se negocian: LIV solo mira dentro de tu carpeta de usuario,
 y nunca en los sitios donde viven claves y contrasenas. Leer un archivo es
 mandarlo a Claude, asi que cada lectura se ve en la pantalla.
 """
@@ -158,7 +158,7 @@ def mirar(ruta: str, paginas="", al_tocar=None) -> list:
 
 
 def escribir(nombre: str, contenido: str, al_tocar=None) -> str:
-    """Dejarte un archivo nuevo en Documentos\\ALPHA: texto, un Word o un Excel, segun la
+    """Dejarte un archivo nuevo en Documentos\\LIV: texto, un Word o un Excel, segun la
     extension del nombre. Nunca pisa uno que exista."""
     limpio = re.sub(r'[\\/:*?"<>|\r\n\t]', " ", str(nombre or "")).strip(" .")[:80]
     if not limpio:
@@ -173,7 +173,7 @@ def escribir(nombre: str, contenido: str, al_tocar=None) -> str:
         datos, nota = redacta.excel(contenido)
     else:
         datos = str(contenido or "").encode("utf-8")
-    base = (pc.carpeta("documentos") or casa()) / "ALPHA"
+    base = (pc.carpeta("documentos") or casa()) / "LIV"
     try:
         base.mkdir(parents=True, exist_ok=True)
         destino, n = base / limpio, 1

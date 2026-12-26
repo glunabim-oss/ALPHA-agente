@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ALPHA</title>
+<title>LIV</title>
 <link rel="icon" href="/icono.svg">
 <link rel="stylesheet" href="/cara.css">
 <script defer src="/oido.js"></script>
@@ -13,7 +13,7 @@
 </head>
 <body data-escena="ella">
   <header>
-    <div class="marca"><img src="/gela.svg" alt="GELA Engineering Lab" width="125" height="38"><b>ALPHA</b></div>
+    <div class="marca"><img src="/gela.svg" alt="GELA Engineering Lab" width="125" height="38"><b>LIV</b></div>
     <div class="lado">
       <div class="reloj"><b id="hora" aria-hidden="true"></b><span id="fecha" aria-hidden="true"></span><span class="clima" id="clima" hidden></span></div>
       <details class="ajustes" id="ajustes">
@@ -23,9 +23,9 @@
           <select id="modelo" title="Con qué modelo piensa. Auto: uno rápido para conversar, y el más capaz solo para lo que pide pensar despacio y para los encargos." aria-label="Modelo"></select>
           <button id="nueva" type="button" title="Empezar una conversación nueva">Conversación nueva</button>
           <button id="clave" type="button" title="Cambiar la clave de Claude">Clave de Claude</button>
-          <button id="correo" type="button" title="Poner tu correo para que ALPHA lo lea y escriba por ti">Mi correo</button>
+          <button id="correo" type="button" title="Poner tu correo para que LIV lo lea y escriba por ti">Mi correo</button>
           <button id="voz" type="button" title="Cómo te escucho y te hablo: en línea o en este PC">Voz y oído</button>
-          <button id="salir" type="button" title="Cerrar ALPHA">Cerrar ALPHA</button>
+          <button id="salir" type="button" title="Cerrar LIV">Cerrar LIV</button>
         </div>
       </details>
     </div>
@@ -33,7 +33,7 @@
 
   <div class="escenario">
     <!-- Ella: su retrato dentro de la lente, lo que esta haciendo y la onda de su voz. -->
-    <section class="ella" aria-label="ALPHA">
+    <section class="ella" aria-label="LIV">
       <div class="lente">
         <svg class="anillos" viewBox="0 0 470 470" fill="none" aria-hidden="true">
           <circle cx="235" cy="235" r="232" stroke="#cfe2f6" stroke-width="1"/>
@@ -50,7 +50,7 @@
     </section>
 
     <!-- Mientras hace algo, los pasos: salen a su derecha y se recogen solos. -->
-    <aside class="flota" id="fichaAhora" aria-label="Lo que ALPHA está haciendo" hidden>
+    <aside class="flota" id="fichaAhora" aria-label="Lo que LIV está haciendo" hidden>
       <h3><svg class="dib" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>Ahora <i id="ahoraQue">última orden</i></h3>
       <ul id="ahora"></ul>
     </aside>
@@ -67,7 +67,7 @@
       <div class="botones">
         <button class="tecla" id="escribir" type="button" aria-controls="barra" aria-expanded="false">
           <svg class="dib" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.500 10h.01M10 10h.01M13.500 10h.01M17 10h.01M8 14h8"/></svg>Escribir</button>
-        <button class="mic" id="mic" type="button" aria-label="Hablar con ALPHA">
+        <button class="mic" id="mic" type="button" aria-label="Hablar con LIV">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/>
@@ -77,14 +77,14 @@
           <svg class="dib" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>Callar</button>
       </div>
       <form class="barra" id="barra">
-        <input id="dicho" placeholder="Escribe aquí lo que necesites" autocomplete="off" aria-label="Escribe a ALPHA">
+        <input id="dicho" placeholder="Escribe aquí lo que necesites" autocomplete="off" aria-label="Escribe a LIV">
         <button class="envia" type="submit" aria-label="Enviar">
           <svg class="dib" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button>
       </form>
       <p class="pie" id="pie"></p>
     </footer>
 
-    <!-- ===== Los paneles por tema. Aparece el del tema en el que ALPHA esta trabajando. ===== -->
+    <!-- ===== Los paneles por tema. Aparece el del tema en el que LIV esta trabajando. ===== -->
     <section class="tema" id="tAgenda" aria-label="Agenda">
       <div class="cabeza">
         <h2>Agenda</h2>
@@ -93,7 +93,7 @@
           <button type="button" data-di="¿Qué tengo esta semana?">¿Y esta semana?</button>
           <button type="button" data-di="¿Qué tareas tengo pendientes?">¿Qué tengo pendiente?</button>
         </div>
-        <button type="button" class="vuelve" data-escena="ella">Volver con ALPHA</button>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
       </div>
       <div class="cuerpo c-agenda">
         <section class="panel mes">
@@ -146,7 +146,7 @@
         <div class="frases">
           <button type="button" id="correoRefresca" title="Volver a mirar la bandeja de entrada. No marca nada como leído.">Actualizar</button>
         </div>
-        <button type="button" class="vuelve" data-escena="ella">Volver con ALPHA</button>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
       </div>
       <div class="cuerpo c-correo">
         <section class="panel bandeja">
@@ -163,7 +163,7 @@
       <div class="cabeza">
         <h2>Contactos</h2>
         <span class="nota">A quien esté aquí le escribo por su nombre: «mándale esto a Luis».</span>
-        <button type="button" class="vuelve" data-escena="ella">Volver con ALPHA</button>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
       </div>
       <div class="cuerpo c-contactos">
         <section class="panel gente">
@@ -215,7 +215,7 @@
           <button type="button" data-di="Abre mis descargas">Abre mis descargas</button>
           <button type="button" data-di="Abre mis documentos">Abre mis documentos</button>
         </div>
-        <button type="button" class="vuelve" data-escena="ella">Volver con ALPHA</button>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
       </div>
       <div class="cuerpo c-archivos">
         <section class="panel arch">
@@ -242,7 +242,7 @@
           <button type="button" data-di="Mira mi pantalla">Mira mi pantalla</button>
           <button type="button" data-di="¿Cómo va mi PC?">¿Cómo va mi PC?</button>
         </div>
-        <button type="button" class="vuelve" data-escena="ella">Volver con ALPHA</button>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
       </div>
       <div class="cuerpo c-pc">
         <section class="panel vivo">
@@ -289,14 +289,14 @@
     <!-- La conversacion entera no tiene panel propio: es lo dicho (#hablado), a lo grande. -->
     <div class="cabeza c-charla" id="cabezaCharla">
       <h2>Conversación</h2>
-      <button type="button" class="vuelve" data-escena="ella">Volver con ALPHA</button>
+      <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
     </div>
   </div>
 
-  <!-- Lo gastado en Claude y en ElevenLabs: abajo y a un lado, en pequeno. Es lo unico que acompana a ALPHA. -->
+  <!-- Lo gastado en Claude y en ElevenLabs: abajo y a un lado, en pequeno. Es lo unico que acompana a LIV. -->
   <aside class="saldos" id="saldos" aria-label="Lo gastado">
     <div class="saldo" id="indClaude"
-         title="Lo que ALPHA calcula que llevas gastado en Claude este mes. La factura la da Anthropic.">
+         title="Lo que LIV calcula que llevas gastado en Claude este mes. La factura la da Anthropic.">
       <h3>Claude</h3>
       <p class="cifra"><b id="gasto">0,00</b> $</p>
       <p class="resto"><span>gastado este mes</span></p>
@@ -310,7 +310,7 @@
   </aside>
 
   <nav class="temas" id="temas" aria-label="Paneles">
-    <button type="button" data-escena="ella" aria-pressed="true">ALPHA</button>
+    <button type="button" data-escena="ella" aria-pressed="true">LIV</button>
     <button type="button" data-escena="agenda" aria-pressed="false">Agenda <b id="cAgenda" hidden></b></button>
     <button type="button" data-escena="correo" aria-pressed="false">Correo <b id="cCorreo" hidden></b></button>
     <button type="button" data-escena="contactos" aria-pressed="false">Contactos</button>

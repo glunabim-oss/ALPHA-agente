@@ -1,12 +1,28 @@
-"""Donde guarda ALPHA sus cosas. Todo en la carpeta del usuario, nada en el programa."""
+"""Donde guarda LIV sus cosas. Todo en la carpeta del usuario, nada en el programa."""
 import json
 import os
 import sys
 import threading
 from pathlib import Path
 
+ANTES = "ALPHA"                           # como se llamaba LIV hasta la version 0.13
+
+
+def casa(base: Path | str | None = None) -> Path:
+    """La carpeta de LIV dentro de la del usuario: GELA\\LIV.
+
+    Pero LIV se llamo ALPHA, y quien ya la tenia guarda en GELA\\ALPHA el oido y la voz
+    instalados (unos 9 GB) y todo lo suyo: la clave, lo que recuerda, la agenda. En ese PC
+    se sigue usando esa carpeta, sin mover nada. La nueva manda en cuanto existe.
+    Hacen la misma cuenta sentidos/voice.py, sentidos/audio.py e instalar/casa.cmd.
+    """
+    base = Path(base or os.environ.get("LOCALAPPDATA") or Path.home() / ".local/share") / "GELA"
+    nueva, vieja = base / "LIV", base / ANTES
+    return vieja if vieja.is_dir() and not nueva.is_dir() else nueva
+
+
 # La misma raiz que usan el oido y la voz ya instalados: no hay que reinstalarlos.
-CASA = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local/share"))) / "GELA" / "ALPHA"
+CASA = casa()
 AGENTE = CASA / "agente"
 CLAVE = AGENTE / "clave.txt"
 CLAVE_VOZ = AGENTE / "clave-voz.txt"       # la de la voz profesional, si la persona pone una
@@ -28,7 +44,7 @@ CAPTURAS = AGENTE / "capturas"
 VENTANA = AGENTE / "ventana"
 TABLERO = AGENTE / "tablero.json"        # lo que mas se abre y los ultimos archivos, para los paneles
 # El paquete de la nube va en una carpeta propia, una por version de Python:
-# ALPHA arranca sin mirar los paquetes del usuario, y un paquete compilado para
+# LIV arranca sin mirar los paquetes del usuario, y un paquete compilado para
 # 3.12 no carga en 3.13.
 PAQUETES = AGENTE / "paquetes" / f"py{sys.version_info.major}{sys.version_info.minor}"
 
@@ -61,7 +77,7 @@ def ajustes() -> dict:
     return got if isinstance(got, dict) else {}
 
 
-# Cómo oye y habla ALPHA. «linea»: con el servicio de voz del navegador; no
+# Cómo oye y habla LIV. «linea»: con el servicio de voz del navegador; no
 # instala nada ni carga el PC, y lo que se dice pasa por ese servicio. «local»:
 # con los motores de este PC; nada de la voz sale de él, pero pesan y tardan.
 # «fluida»: una conversación de verdad, que se puede interrumpir, con el servicio
@@ -71,11 +87,11 @@ MODOS = ("linea", "local", "fluida")
 
 
 def modo() -> str:
-    dicho = os.environ.get("ALPHA_MODO") or ajustes().get("modo") or ""
+    dicho = os.environ.get("LIV_MODO") or ajustes().get("modo") or ""
     return dicho if dicho in MODOS else ""
 
 
-# A qué ritmo habla ALPHA. 1 es la voz tal cual sale; al natural las voces
+# A qué ritmo habla LIV. 1 es la voz tal cual sale; al natural las voces
 # sintéticas van despacio y suenan a lectura, no a conversación.
 VELOCIDAD = 1.15
 VELOCIDAD_MIN, VELOCIDAD_MAX = 0.8, 1.6
@@ -92,7 +108,7 @@ def velocidad() -> float:
 
 
 def voz_pc() -> bool:
-    """La persona quiere que ALPHA hable con la voz de este PC aunque escuche en línea."""
+    """La persona quiere que LIV hable con la voz de este PC aunque escuche en línea."""
     return bool(ajustes().get("voz_pc"))
 
 

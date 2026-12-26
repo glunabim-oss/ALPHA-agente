@@ -1,4 +1,4 @@
-"""La ventana de ALPHA: el navegador del sistema en modo aplicacion, con su propio perfil."""
+"""La ventana de LIV: el navegador del sistema en modo aplicacion, con su propio perfil."""
 from __future__ import annotations
 
 import ctypes
@@ -32,7 +32,7 @@ def navegador() -> Path | None:
 
 
 def abre(enlace: str, perfil: Path, medida: str = "1180,860"):
-    """Abrir ALPHA en su ventana. Devuelve el proceso, o None si no hay navegador."""
+    """Abrir LIV en su ventana. Devuelve el proceso, o None si no hay navegador."""
     programa = navegador()
     if programa is None:
         return None
@@ -43,7 +43,7 @@ def abre(enlace: str, perfil: Path, medida: str = "1180,860"):
              "--window-size=" + medida, "--no-first-run", "--no-default-browser-check",
              "--disable-background-mode",
              # Con la ventana minimizada el navegador duerme los relojes de la
-             # pagina: ALPHA dejaria de oir la tecla y de dar los avisos.
+             # pagina: LIV dejaria de oir la tecla y de dar los avisos.
              "--disable-background-timer-throttling", "--disable-renderer-backgrounding",
              "--disable-backgrounding-occluded-windows",
              # Que pueda sonar al llamarla con la tecla, sin haber hecho clic antes.

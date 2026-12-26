@@ -1,4 +1,4 @@
-"""El carácter de ALPHA y sus habilidades: lo que es tuyo y puedes cambiar."""
+"""El carácter de LIV y sus habilidades: lo que es tuyo y puedes cambiar."""
 import json
 import os
 import subprocess
@@ -144,7 +144,7 @@ class HabilidadesTests(Caso):
         self.pon("otra", "---\nname: otra\n")
         self.assertNotIn("rota", habilidades.todas())
         self.assertNotIn("otra", habilidades.todas())
-        self.agente()                             # y ALPHA arranca igual
+        self.agente()                             # y LIV arranca igual
 
     def test_claude_loads_a_skill_and_follows_it_in_the_same_turn(self):
         a = self.agente(

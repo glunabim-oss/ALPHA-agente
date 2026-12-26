@@ -1,7 +1,7 @@
-"""Lo hablado: el diario de conversaciones que ALPHA guarda en este PC.
+"""Lo hablado: el diario de conversaciones que LIV guarda en este PC.
 
 Lo que se vigila: que solo apunta quien habla con la persona; que una conversación
-nueva —también tras cerrar ALPHA— sabe de qué se hablaba; que la búsqueda encuentra
+nueva —también tras cerrar LIV— sabe de qué se hablaba; que la búsqueda encuentra
 lo de días atrás sin importar acentos ni plurales; que un diario roto no tumba nada;
 y que borrarlo pide permiso.
 """
@@ -105,13 +105,13 @@ class ApuntarTests(Caso):
 
 
 class RastroTests(Caso):
-    def test_a_new_conversation_knows_what_was_being_said_even_after_closing_alpha(self):
+    def test_a_new_conversation_knows_what_was_being_said_even_after_closing_liv(self):
         self.hablado()
         red = Red(respuesta([T("En fibra.")]))
         a = agente.Agente(cliente=red.cliente(), diario=True)        # como recién abierta: no ha oído nada
         self.assertIn("LO ÚLTIMO QUE HABLASTEIS", a.sistema)
         self.assertIn("Persona: en la planta 2 al final quedamos en fibra, no chapa", a.sistema)
-        self.assertIn("ALPHA: Abiertas.", a.sistema)
+        self.assertIn("LIV: Abiertas.", a.sistema)
         self.assertNotIn("planta 2 lleva conductos de chapa", a.sistema, "solo lo último: lo de antes se busca")
         self.assertIn("`lo_hablado`", a.sistema)
         a.turno("¿en qué quedamos de la planta 2?", lambda ev: None)

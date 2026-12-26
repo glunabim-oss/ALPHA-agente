@@ -43,13 +43,13 @@ class Caso(unittest.TestCase):
 class HacerTests(Caso):
     def test_it_starts_at_once_works_apart_and_is_told_once(self):
         manos = self.monta(respuesta([U(1, "buscar_archivos", {"nombre": "informe"})], "tool_use"),
-                           respuesta([T("He resumido tres informes; el resumen está en Documentos, ALPHA.")]))
+                           respuesta([T("He resumido tres informes; el resumen está en Documentos, LIV.")]))
         dicho = manos["encargar"].hace(PIDE)
         self.assertIn("Encargo 1 en marcha: «Resumir informes»", dicho)
         self.assertIn("sigue atendiéndola", dicho)
         hecho = self.acaba()
         self.assertEqual((hecho["como"], hecho["pasos"], hecho["titulo"]), ("hecho", 1, "Resumir informes"))
-        self.assertEqual(hecho["dice"], "He resumido tres informes; el resumen está en Documentos, ALPHA.")
+        self.assertEqual(hecho["dice"], "He resumido tres informes; el resumen está en Documentos, LIV.")
         self.assertGreater(hecho["usd"], 0)
         self.assertEqual(encargos.acabados(), [{"n": 1, "titulo": "Resumir informes", "como": "hecho", "dice": hecho["dice"],
                                                 "origen": ""}])
@@ -231,7 +231,7 @@ class LimitesTests(Caso):
                 manos["encargos"].hace({"accion": accion, "numero": 7})
             self.assertEqual(fallo.exception.code, "ENCARGO_NADA")
 
-    def test_closing_alpha_stops_them(self):
+    def test_closing_liv_stops_them(self):
         suelta = threading.Event()
         lento = herramientas.Herramienta("buscar_archivos", "Busca.", {}, lambda a: suelta.wait(5) and "ok",
                                          lambda a: "buscar")

@@ -1,4 +1,4 @@
-"""Iniciativa propia: lo que ALPHA hace o dice sin que se lo pidan en el momento.
+"""Iniciativa propia: lo que LIV hace o dice sin que se lo pidan en el momento.
 
 Dos cosas:
 - una RUTINA: a una hora, los dias que toque, hace un encargo aparte y cuenta el
@@ -6,7 +6,7 @@ Dos cosas:
 - una VIGILANCIA: mira una carpeta y avisa cuando llega un archivo nuevo. No
   gasta: no llama al modelo.
 
-Solo funcionan con ALPHA abierta: quien las mueve es el pulso de la ventana.
+Solo funcionan con LIV abierta: quien las mueve es el pulso de la ventana.
 """
 from __future__ import annotations
 
@@ -114,7 +114,7 @@ def prepara(que, hora, dias="", titulo="") -> dict:
 
 def detalle(args: dict) -> str:
     r = prepara(args.get("que"), args.get("hora"), args.get("dias"), args.get("titulo"))
-    return (f"Rutina «{r['titulo']}»: {_dichos(r['dias'])} a las {_hora_dicha(r['hora'])}, con ALPHA abierta.\n"
+    return (f"Rutina «{r['titulo']}»: {_dichos(r['dias'])} a las {_hora_dicha(r['hora'])}, con LIV abierta.\n"
             f"{r['que']}\n\n"
             f"Cada vez que salte gasta créditos de Claude: como mucho {encargos.tope():.2f} $ por vez, "
             f"y {tope_dia():.2f} $ al día entre todas las rutinas.")
@@ -133,7 +133,7 @@ def pon(que, hora, dias="", titulo="", ahora: datetime | None = None) -> str:
         todo["rutinas"].append({"n": todo["numero"], **r, "ultima": ahora.date().isoformat() if ya_paso else ""})
         _guarda()
         return (f"Rutina {todo['numero']} puesta: «{r['titulo']}», {_dichos(r['dias'])} a las {_hora_dicha(r['hora'])}. "
-                "Solo salta con ALPHA abierta.")
+                "Solo salta con LIV abierta.")
 
 
 def _nombres(carpeta: Path, patron: str) -> dict[str, int] | None:
@@ -185,7 +185,7 @@ def vigila(carpeta, patron="") -> str:
         _guarda()
         return (f"Vigilancia {todo['numero']} puesta: aviso cuando llegue "
                 + (f"un archivo «{patron}»" if patron else "un archivo nuevo") + f" a «{sitio.name}». "
-                "Solo vigilo con ALPHA abierta; lo que llegue estando cerrada lo digo al abrir.")
+                "Solo vigilo con LIV abierta; lo que llegue estando cerrada lo digo al abrir.")
 
 
 def quita(numero) -> str:
@@ -329,5 +329,5 @@ def toca(ahora: datetime | None = None, mira: bool | None = None) -> list[dict]:
                     "texto": (f"Ha llegado un archivo a {x['titulo']}: " if uno
                               else f"Han llegado {len(nuevos)} archivos a {x['titulo']}: ") + _junta(nuevos) + ".",
                     "nota": f"[{'Ha llegado un archivo nuevo' if uno else 'Han llegado archivos nuevos'} a una carpeta "
-                            f"que vigilas, y ALPHA ya se lo ha dicho: {rutas}]"})
+                            f"que vigilas, y LIV ya se lo ha dicho: {rutas}]"})
     return novedades

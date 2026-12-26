@@ -1,8 +1,8 @@
 """Lo hablado: un diario de las conversaciones, guardado en este PC.
 
-Cada vez que ALPHA contesta se apunta lo que se le pidio y lo que dijo. Sirve
+Cada vez que LIV contesta se apunta lo que se le pidio y lo que dijo. Sirve
 para dos cosas: que una conversacion nueva sepa de que se hablaba antes, aunque
-ALPHA se haya cerrado entre medias, y que se pueda buscar en lo de dias atras.
+LIV se haya cerrado entre medias, y que se pueda buscar en lo de dias atras.
 
 No sale del PC por si solo: al modelo le llega lo ultimo hablado al empezar una
 conversacion, y lo que el mismo busque con su herramienta.
@@ -46,7 +46,7 @@ def _lineas() -> list[dict]:
 
 
 def apunta(pides: str, dice: str, cuando: float | None = None) -> None:
-    """Un intercambio. Si no se puede escribir, ALPHA sigue: es memoria, no un requisito."""
+    """Un intercambio. Si no se puede escribir, LIV sigue: es memoria, no un requisito."""
     pides, dice = " ".join(str(pides or "").split())[:LARGO], " ".join(str(dice or "").split())[:LARGO]
     if not (pides or dice) or lugar.ajustes().get("diario") is False:
         return
@@ -110,7 +110,7 @@ def _dicho(e: dict, ahora: datetime, largo: int) -> str:
     if e["p"]:
         partes.append("  Persona: " + corta(e["p"]))
     if e["d"]:
-        partes.append("  ALPHA: " + corta(e["d"]))
+        partes.append("  LIV: " + corta(e["d"]))
     return "\n".join(partes)
 
 
@@ -127,7 +127,7 @@ PALABRA = re.compile(r"[a-z0-9]+")
 VACIAS = frozenset("""que del las los una uno unos unas con por para como pero mas sus esto esta este eso esa ese
     hay fue era son ser estar esta estan muy sin sobre entre cuando donde quien cual cuales tambien
     algo nada todo toda todos todas hace hacer dije dijiste dijo hablamos hablar quedamos quedo dime
-    alpha ayer hoy otro otra dia vez the and""".split())
+    liv alpha ayer hoy otro otra dia vez the and""".split())
 
 
 # Dictado, un numero llega unas veces en letra y otras en cifra: «planta dos» y «planta 2» son lo mismo.

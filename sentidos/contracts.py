@@ -1,4 +1,4 @@
-"""El error que se puede ensenar a quien usa ALPHA. Los codigos son estables."""
+"""El error que se puede ensenar a quien usa LIV. Los codigos son estables."""
 import re
 
 

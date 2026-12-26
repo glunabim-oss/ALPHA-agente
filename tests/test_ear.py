@@ -5,7 +5,7 @@ Lo medido en MOONBIM: de 1,4 s por transcripción, 1,07 s era preparación
 transcribir. Esta pieza deja de pagar esa preparación en cada frase.
 
 Lo que se vigila aquí es casi todo lo que NO debe pasar: que no se use antes de
-saber qué motor va, que un oído muerto no deje a ALPHA sorda, que se suelte la
+saber qué motor va, que un oído muerto no deje a LIV sorda, que se suelte la
 tarjeta, y que se pueda apagar.
 """
 
@@ -87,7 +87,7 @@ class LivingTests(unittest.TestCase):
         self.assertEqual(json.loads(head)["bytes"], 5)
         self.assertEqual(rest, b"12345")
 
-    def test_a_dead_ear_does_not_leave_alpha_deaf(self):
+    def test_a_dead_ear_does_not_leave_liv_deaf(self):
         voice.HEAR.update(process=Fake([]), where="cuda", used=1.0)
         self.assertIsNone(voice._ask_living(b"audio", True),
                           "debería decir «óyelo como antes», no inventarse nada")
@@ -124,7 +124,7 @@ class LivingTests(unittest.TestCase):
              mock.patch.object(voice, "start_hearing", lambda d: started.append(d)), \
              mock.patch.object(voice, "_attempt") as attempt:
             attempt.return_value = mock.Mock(
-                returncode=0, stdout=b"ALPHA_PROBE_OK cuda\n", stderr=b"")
+                returncode=0, stdout=b"LIV_PROBE_OK cuda\n", stderr=b"")
             voice._run(b"", "--probar")
         self.assertEqual(started, [])
 
@@ -222,7 +222,7 @@ class EarSizeTests(unittest.TestCase):
         self.assertEqual(caught.exception.status, 400)
 
     def test_changing_it_retires_the_one_loaded(self):
-        # Si no, seguirías oyendo con el viejo hasta cerrar ALPHA.
+        # Si no, seguirías oyendo con el viejo hasta cerrar LIV.
         retired = []
         with mock.patch.object(self.voice, "retire_hearing",
                                lambda force=False: retired.append(force)):
@@ -263,7 +263,7 @@ class DoubleMatchesRealTests(unittest.TestCase):
 
 
 class EarMissingTests(unittest.TestCase):
-    """Elegir un oído que no está bajado dejaba a ALPHA sin dictado.
+    """Elegir un oído que no está bajado dejaba a LIV sin dictado.
 
     Whisper abre con local_files_only, así que uno que no esté no se descarga
     solo: revienta al transcribir, mucho después de elegirlo, y con un mensaje
@@ -298,7 +298,7 @@ class EarMissingTests(unittest.TestCase):
                          "un intento fallido no puede cambiar el oído")
 
     def test_a_saved_choice_that_vanished_falls_back(self):
-        # Si no, ALPHA abriría sin dictado y sin forma de arreglarlo dentro.
+        # Si no, LIV abriría sin dictado y sin forma de arreglarlo dentro.
         with self._only("small"):
             self.assertEqual(self.voice.Ear().settle("large-v3"), "small")
 

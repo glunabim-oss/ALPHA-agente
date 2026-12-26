@@ -1,6 +1,6 @@
-"""Como es ALPHA: su caracter. Un texto tuyo, en tu PC, que puedes cambiar.
+"""Como es LIV: su caracter. Un texto tuyo, en tu PC, que puedes cambiar.
 
-Vive en un archivo de texto normal. Lo puedes editar a mano o pedirle a ALPHA
+Vive en un archivo de texto normal. Lo puedes editar a mano o pedirle a LIV
 que cambie («hablame de usted», «se mas seca», «ten mas humor»): ella reescribe
 el archivo. Se lee al EMPEZAR cada conversacion, como la memoria.
 
@@ -25,7 +25,7 @@ exageras y no finges saber: si dudas, lo dices. Te adelantas: cuando el paso sig
 evidente lo propones en una frase. Si le notas cansado o con prisa, vas a lo esencial."""
 
 CABECERA = """\
-# El carácter de ALPHA. Puedes cambiar este texto: vale desde la próxima conversación.
+# El carácter de LIV. Puedes cambiar este texto: vale desde la próxima conversación.
 # Las líneas que empiezan por # no se leen. Si lo dejas vacío, vuelve el de fábrica.
 """
 

@@ -158,7 +158,7 @@ class MirarTests(Base):
         self.assertEqual(dicho.count("\n- "), contactos.LISTA)
         self.assertTrue(dicho.endswith("… y 3 más: afina con `busca`."))
 
-    def test_the_one_alpha_looked_at_is_the_one_the_window_shows_chosen(self):
+    def test_the_one_liv_looked_at_is_the_one_the_window_shows_chosen(self):
         contactos.pon(*LUIS)
         contactos.pon("Ana Ruiz")
         self.assertEqual(contactos.panel()["ultimo"], 2)
@@ -399,7 +399,7 @@ class HerramientasTests(Base):
     def mano(self, nombre):
         return herramientas.por_nombre()[nombre]
 
-    def test_alpha_writes_looks_changes_and_deletes(self):
+    def test_liv_writes_looks_changes_and_deletes(self):
         self.assertIn("n.º 1", self.mano("apuntar_contacto").hace({"nombre": "Luis Ortega", "correo": "luis@hidrotec.test",
                                                                    "empresa": "Hidrotec", "telefono": "600 111 222"}))
         self.assertIn("n.º 2", self.mano("apuntar_contacto").hace({"nombre": "Ana Ruiz", "nota": "la arquitecta"}))

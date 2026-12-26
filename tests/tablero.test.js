@@ -48,10 +48,10 @@ function abre(){
     document:{getElementById:id=>ids[id],createElement:tag=>new El(tag),createElementNS:(_,tag)=>new El(tag),hidden:false},
     performance:{now:()=>reloj},Date,Math,JSON,Object,String,Number,Array,
     setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,requestAnimationFrame:()=>0,
-    AlphaCara:{nivel:()=>0},
+    LivCara:{nivel:()=>0},
   };
   vm.createContext(caja);
-  vm.runInContext(ui('tablero.js')+'\nthis.T=AlphaTablero;',caja);
+  vm.runInContext(ui('tablero.js')+'\nthis.T=LivTablero;',caja);
   const T=caja.T;
   T.arranca(manos);
   const textos=id=>ids[id].children.map(k=>k.textContent);
@@ -513,7 +513,7 @@ test('Cada día del pronóstico lleva su nombre, y el de hoy dice «hoy»',()=>{
 // ---------- encargos aparte ----------
 const ENCARGOS=()=>[
   {n:2,titulo:'Buscar normativa',como:'marcha',paso:'archivo enviado a Claude · RITE.pdf',pasos:4,usd:0.031,segundos:75,dice:''},
-  {n:1,titulo:'Resumir informes',como:'hecho',paso:'',pasos:7,usd:0.12,segundos:190,dice:'El resumen está en Documentos, ALPHA.'}];
+  {n:1,titulo:'Resumir informes',como:'hecho',paso:'',pasos:7,usd:0.12,segundos:190,dice:'El resumen está en Documentos, LIV.'}];
 
 test('Sin encargos el panel no existe; con ellos enseña por dónde va cada uno',()=>{
   const v=abre();
@@ -526,7 +526,7 @@ test('Sin encargos el panel no existe; con ellos enseña por dónde va cada uno'
   assert.equal(marcha.className,'encargo marcha');
   assert.equal(marcha.textContent,'●Buscar normativaen marcha · 75 s · 0,03 $archivo enviado a Claude · RITE.pdfparar');
   assert.equal(marcha.title,'Encargo 2 · 4 pasos');
-  assert.equal(hecho.textContent,'✓Resumir informeshecho · 3 min · 0,12 $El resumen está en Documentos, ALPHA.ver');
+  assert.equal(hecho.textContent,'✓Resumir informeshecho · 3 min · 0,12 $El resumen está en Documentos, LIV.ver');
 });
 
 test('Un encargo en marcha se para con su botón, y de uno terminado se ve lo que sacó',()=>{
@@ -535,7 +535,7 @@ test('Un encargo en marcha se para con su botón, y de uno terminado se ve lo qu
   const boton=li=>li.children.at(-1).children.at(-1);
   boton(v.ids.encargos.children[0]).onclick();
   boton(v.ids.encargos.children[1]).onclick();
-  assert.deepEqual(JSON.parse(JSON.stringify(v.hecho)),[['para',2],['ver',{n:1,titulo:'Resumir informes',dice:'El resumen está en Documentos, ALPHA.'}]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(v.hecho)),[['para',2],['ver',{n:1,titulo:'Resumir informes',dice:'El resumen está en Documentos, LIV.'}]]);
 });
 
 test('El panel de encargos no se repinta cada dos segundos: el botón de parar no baila',()=>{
@@ -568,8 +568,8 @@ test('Sin rutinas el panel no existe; con ellas dice cuándo salta cada una y qu
   const [hora,carpeta]=v.ids.rutinas.children;
   assert.equal(hora.textContent,'↻Parte de la mañanade lunes a viernes · 9:00×');
   assert.equal(carpeta.textContent,'◉Descargasvigilo · *.pdf×');
-  assert.equal(hora.title,'Rutina 1 · solo con ALPHA abierta');
-  assert.equal(carpeta.title,'Vigilancia 2 · solo con ALPHA abierta');
+  assert.equal(hora.title,'Rutina 1 · solo con LIV abierta');
+  assert.equal(carpeta.title,'Vigilancia 2 · solo con LIV abierta');
 });
 
 test('Cada rutina se quita con su botón, y el panel no se repinta si nada cambia',()=>{

@@ -2,7 +2,7 @@
 
 MCP (Model Context Protocol) es el estandar con el que un programa le ofrece
 herramientas a un asistente: hay servidores MCP para archivos, calendarios,
-correo, bases de datos, GitHub, navegadores y cientos de cosas mas. ALPHA se
+correo, bases de datos, GitHub, navegadores y cientos de cosas mas. LIV se
 conecta a los que tu le digas y sus herramientas se suman a las suyas.
 
 Se declaran en un archivo tuyo, `mcp.json`, con el mismo formato que usa la
@@ -21,7 +21,7 @@ Tres reglas:
   Solo se libran las herramientas que el propio servidor declara de solo
   lectura, o los servidores en los que pongas `"confiar": true`.
 - Lo que devuelve un conector viaja a Claude, igual que un archivo que lees.
-- Un conector que no arranca no tumba ALPHA: se dice cual y por que, y se sigue
+- Un conector que no arranca no tumba LIV: se dice cual y por que, y se sigue
   con los demas.
 
 Las herramientas se fijan al EMPEZAR cada conversacion, como todo lo demas: un
@@ -73,7 +73,7 @@ def paquete_listo() -> bool:
 
 
 def instala() -> None:
-    """Instalar el cliente de MCP en la carpeta de ALPHA. Solo si hay conectores."""
+    """Instalar el cliente de MCP en la carpeta de LIV. Solo si hay conectores."""
     lugar.PAQUETES.mkdir(parents=True, exist_ok=True)
     try:
         hecho = subprocess.run(
@@ -103,7 +103,7 @@ def _resultado(hecho) -> object:
             partes.append({"type": "image", "source": {
                 "type": "base64", "media_type": bloque.mime_type, "data": bloque.data}})
         else:
-            texto.append(f"[contenido de tipo «{tipo}» que ALPHA no sabe pasar]")
+            texto.append(f"[contenido de tipo «{tipo}» que LIV no sabe pasar]")
     dicho = "\n".join(t for t in texto if t).strip()
     if not dicho and not partes:
         estructura = getattr(hecho, "structured_content", None)
@@ -116,7 +116,7 @@ def _resultado(hecho) -> object:
 
 
 class Conectores:
-    """Los servidores MCP conectados mientras ALPHA esta abierta."""
+    """Los servidores MCP conectados mientras LIV esta abierta."""
 
     def __init__(self):
         self.servidores: dict[str, dict] = {}     # nombre -> {estado, porque, tools, cliente, conf}
@@ -147,7 +147,7 @@ class Conectores:
                                for n, c in conf.items()}
             dentro = threading.Event()
             self._hilo = threading.Thread(target=self._corre, args=(dentro,), daemon=True,
-                                          name="alpha-conectores")
+                                          name="liv-conectores")
             self._hilo.start()
             dentro.wait(10)
         limite = espera
@@ -178,7 +178,7 @@ class Conectores:
             bucle.close()
 
     async def _vive(self, nombre: str) -> None:
-        """Un servidor: conectar, preguntar que sabe hacer, y quedarse hasta que ALPHA cierre."""
+        """Un servidor: conectar, preguntar que sabe hacer, y quedarse hasta que LIV cierre."""
         dato = self.servidores[nombre]
         conf = dato["conf"]
         try:

@@ -1,4 +1,4 @@
-"""Lo que hace falta antes de abrir ALPHA: el paquete de Claude, instalado una vez."""
+"""Lo que hace falta antes de abrir LIV: el paquete de Claude, instalado una vez."""
 import subprocess
 import sys
 
@@ -7,7 +7,7 @@ from .errores import Fallo
 
 
 def conectores_listos() -> None:
-    """El cliente de MCP, solo si has configurado algun conector. Si falla, ALPHA abre igual."""
+    """El cliente de MCP, solo si has configurado algun conector. Si falla, LIV abre igual."""
     from . import conectores
     if not conectores.configurados() or conectores.paquete_listo():
         return
@@ -16,12 +16,12 @@ def conectores_listos() -> None:
         conectores.instala()
         print("Listo: conectores.", flush=True)
     except Fallo as fallo:
-        print(f"No se ha podido instalar: {fallo} [{fallo.code}]. ALPHA abre sin conectores.",
+        print(f"No se ha podido instalar: {fallo} [{fallo.code}]. LIV abre sin conectores.",
               flush=True)
 
 
 def lector_listo() -> None:
-    """El lector de PDF. Si no se puede instalar, ALPHA abre igual: solo no lee PDF."""
+    """El lector de PDF. Si no se puede instalar, LIV abre igual: solo no lee PDF."""
     from . import documentos
     if documentos.pdf_listo():
         return
@@ -30,7 +30,7 @@ def lector_listo() -> None:
         documentos.instala()
         print("Listo: lector de PDF.", flush=True)
     except Fallo as fallo:
-        print(f"No se ha podido instalar: {fallo} [{fallo.code}]. ALPHA abre sin leer PDF.",
+        print(f"No se ha podido instalar: {fallo} [{fallo.code}]. LIV abre sin leer PDF.",
               flush=True)
 
 

@@ -15,7 +15,7 @@ MOST_AUDIO = 64 * 1024 * 1024
 BEGAN = time.monotonic()
 
 
-# Los oidos que ALPHA sabe bajar, de peor a mejor. El numero es lo que ocupa en
+# Los oidos que LIV sabe bajar, de peor a mejor. El numero es lo que ocupa en
 # la tarjeta; el acierto en espanol sube con el tamano.
 SIZES = {"small": "0,6 GB. Entiende el espanol a medias.",
          "medium": "1,5 GB. Bastante mejor en espanol.",
@@ -23,11 +23,11 @@ SIZES = {"small": "0,6 GB. Entiende el espanol a medias.",
 
 
 def mark(stage, detail=""):
-    print("ALPHA_STEP", stage, *([detail] if detail else []), file=sys.stderr, flush=True)
+    print("LIV_STEP", stage, *([detail] if detail else []), file=sys.stderr, flush=True)
     # En una linea aparte, para no estorbar a quien lee las etapas. Es el reloj
     # desde que arranco el proceso: la diferencia entre dos marcas es lo que
     # costo lo que hay en medio.
-    print("ALPHA_MS", stage, round((time.monotonic() - BEGAN) * 1000),
+    print("LIV_MS", stage, round((time.monotonic() - BEGAN) * 1000),
           file=sys.stderr, flush=True)
 
 
@@ -142,7 +142,7 @@ def kind(device: str, wanted: str) -> str:
         return wanted
     for other in ("float16", "int8_float16", "float32", "int8_float32", "int8", "int16"):
         if other in allowed:
-            print("ALPHA_COMPUTE", other, file=sys.stderr, flush=True)
+            print("LIV_COMPUTE", other, file=sys.stderr, flush=True)
             return other
     return wanted
 
@@ -225,7 +225,7 @@ def main():
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     if not setup:
         os.environ["HF_HUB_OFFLINE"] = "1"
-    cuda = os.environ.get("ALPHA_WHISPER_DEVICE") == "cuda"
+    cuda = os.environ.get("LIV_WHISPER_DEVICE") == "cuda"
     stage = "IMPORT"
     mark(stage)
     try:
@@ -233,17 +233,21 @@ def main():
             # Antes de importar: ctranslate2 carga sus DLL al importarse. No se
             # anuncia como etapa, o se colaria en el mensaje de un fallo que la
             # etapa real describe mejor.
-            print("ALPHA_CUDA_DIRS", len(open_cuda_libraries()), file=sys.stderr, flush=True)
+            print("LIV_CUDA_DIRS", len(open_cuda_libraries()), file=sys.stderr, flush=True)
         import numpy as np
         from faster_whisper import WhisperModel
         # Cual oir. "small" entiende el espanol a medias y eso se nota en cada
-        # frase: lo que no transcribe bien, ALPHA no puede entenderlo por mucho
+        # frase: lo que no transcribe bien, LIV no puede entenderlo por mucho
         # que piense. "medium" y "large-v3" aciertan bastante mas, a cambio de
         # tarjeta y de unos cientos de ms. Lo elige el usuario en Equipo.
-        size = os.environ.get("ALPHA_OIDO", "small")
+        size = os.environ.get("LIV_OIDO", "small")
         if size not in SIZES:
             size = "small"
-        model = Path(os.environ["LOCALAPPDATA"]) / "GELA" / "ALPHA" / ("whisper-" + size)
+        # La carpeta de LIV, o la de antes (GELA\\ALPHA) si es la que hay: la misma cuenta
+        # que sentidos/voice.py, escrita aqui porque este motor corre aislado.
+        store = Path(os.environ["LOCALAPPDATA"]) / "GELA"
+        store = store / ("ALPHA" if (store / "ALPHA").is_dir() and not (store / "LIV").is_dir() else "LIV")
+        model = store / ("whisper-" + size)
         if setup:
             from faster_whisper.utils import download_model
             download_model(size, output_dir=str(model))
@@ -282,7 +286,7 @@ def main():
         if living:
             # A partir de aqui el modelo ya esta en la tarjeta. Decirlo es lo que
             # permite a quien lo arranco saber que la espera termino.
-            print("ALPHA_HEAR_READY", "cuda" if cuda else "cpu",
+            print("LIV_HEAR_READY", "cuda" if cuda else "cpu",
                   file=sys.stderr, flush=True)
             while True:
                 try:
@@ -313,7 +317,7 @@ def main():
         stage = "OUTPUT"
         mark(stage)
         if probe:
-            channel.write(b"ALPHA_PROBE_OK " + (b"cuda" if cuda else b"cpu") + b"\n")
+            channel.write(b"LIV_PROBE_OK " + (b"cuda" if cuda else b"cpu") + b"\n")
         channel.flush()
         return 0
     except Exception as exc:
@@ -322,7 +326,7 @@ def main():
         mark("MEMORY" if isinstance(exc, MemoryError) else stage, type(exc).__name__)
         # El tipo solo no dice nada: «RuntimeError» puede ser una DLL que falta,
         # memoria que no alcanza o una tarjeta que no sirve. El mensaje si.
-        print("ALPHA_WHY", " ".join(str(exc).split())[:400], file=sys.stderr, flush=True)
+        print("LIV_WHY", " ".join(str(exc).split())[:400], file=sys.stderr, flush=True)
         return 1
 
 

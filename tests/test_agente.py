@@ -187,7 +187,7 @@ class PermisoTests(Caso):
         resultado = self.red.pedidos[1]["messages"][2]["content"][0]
         self.assertIn("NO ESTÁ HECHO", resultado["content"])
 
-    def test_saying_yes_runs_exactly_what_was_shown_and_alpha_reports_it(self):
+    def test_saying_yes_runs_exactly_what_was_shown_and_liv_reports_it(self):
         a = self.agente(respuesta([usa("ejecutar", self.ORDEN)], "tool_use"),
                         respuesta([{"type": "text", "text": "¿Cierro Chrome?"}]),
                         respuesta([{"type": "text", "text": "Cerrado."}]))
@@ -281,7 +281,7 @@ class SoloCreceTests(Caso):
         nuevo = self.red.pedidos[1]
         self.assertEqual(len(nuevo["messages"]), 1)
         self.assertIn("Persona: cuándo es la reunión", nuevo["system"])
-        self.assertIn("ALPHA: El lunes.", nuevo["system"])
+        self.assertIn("LIV: El lunes.", nuevo["system"])
 
 
 class PausaTests(Caso):
@@ -351,7 +351,7 @@ class PausaTests(Caso):
         a.ultima -= agente.FRIA + 5
         a.decide(numero, True, self.visto.append)
         self.assertEqual(hecho, [1])
-        self.assertGreater(len(self.red.pedidos[2]["messages"]), 1, "aprobó y ALPHA ya no sabía de qué iba")
+        self.assertGreater(len(self.red.pedidos[2]["messages"]), 1, "aprobó y LIV ya no sabía de qué iba")
 
 
 class FallosTests(Caso):

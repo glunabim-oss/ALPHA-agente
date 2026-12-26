@@ -1,6 +1,6 @@
 name: Pruebas
 
-# ALPHA se escribe en Linux y vive en Windows: se prueba en los dos, en cada subida.
+# LIV se escribe en Linux y vive en Windows: se prueba en los dos, en cada subida.
 on:
   push:
   pull_request:
@@ -27,33 +27,33 @@ jobs:
       - name: El paquete de Claude y el revisor
         run: python -m pip install --quiet anthropic pyflakes "mcp>=2,<3" "pypdf>=5,<8"
       - name: Nada sin usar ni mal escrito
-        run: python -m pyflakes nucleo sentidos tests alpha.py
+        run: python -m pyflakes nucleo sentidos tests liv.py
       - name: Pruebas de Python
         run: python -E -s -B -m unittest discover -s tests -t .
       - name: Pruebas de la ventana
         shell: bash
         run: node --test tests/*.test.js
-      - name: El primer arranque instala el paquete en la carpeta de ALPHA
+      - name: El primer arranque instala el paquete en la carpeta de LIV
         shell: bash
         # En un Python limpio, sin el paquete: como el PC de quien lo abre por primera vez.
         run: |
           python -m venv "$RUNNER_TEMP/limpio"
           LIMPIO="$RUNNER_TEMP/limpio/bin/python"
           if [ -f "$RUNNER_TEMP/limpio/Scripts/python.exe" ]; then LIMPIO="$RUNNER_TEMP/limpio/Scripts/python.exe"; fi
-          export LOCALAPPDATA="$RUNNER_TEMP/alpha-primera-vez"
+          export LOCALAPPDATA="$RUNNER_TEMP/liv-primera-vez"
           "$LIMPIO" -E -s -B -c "from nucleo import nube; assert not nube.paquete_listo(), 'el Python limpio ya traia el paquete'"
           "$LIMPIO" -E -s -B -m nucleo.prepara
-          "$LIMPIO" -E -s -B -c "from nucleo import nube, lugar; m = nube._sdk(); assert str(lugar.PAQUETES) in m.__file__, m.__file__; print('paquete', m.__version__, 'desde la carpeta de ALPHA')"
-          "$LIMPIO" -E -s -B -c "from nucleo import comprobar, lugar; bien, dicho = comprobar.lector(); assert bien, dicho; import pypdf; assert str(lugar.PAQUETES) in pypdf.__file__, pypdf.__file__; print('lector de PDF:', dicho, 'desde la carpeta de ALPHA')"
+          "$LIMPIO" -E -s -B -c "from nucleo import nube, lugar; m = nube._sdk(); assert str(lugar.PAQUETES) in m.__file__, m.__file__; print('paquete', m.__version__, 'desde la carpeta de LIV')"
+          "$LIMPIO" -E -s -B -c "from nucleo import comprobar, lugar; bien, dicho = comprobar.lector(); assert bien, dicho; import pypdf; assert str(lugar.PAQUETES) in pypdf.__file__, pypdf.__file__; print('lector de PDF:', dicho, 'desde la carpeta de LIV')"
       - name: La comprobacion no se cae donde no hay nada
         shell: bash
         run: |
-          export LOCALAPPDATA="$RUNNER_TEMP/alpha-comprobar"
+          export LOCALAPPDATA="$RUNNER_TEMP/liv-comprobar"
           python -E -s -B -m nucleo.comprobar || true
-          test -f "$LOCALAPPDATA/GELA/ALPHA/agente/comprobacion.json"
+          test -f "$LOCALAPPDATA/GELA/LIV/agente/comprobacion.json"
 
   # Lo que le pasa a quien baja el ZIP en un PC cualquiera: sin Python, sin
-  # tarjeta grafica y sin nada de ALPHA. Los Windows de GitHub no tienen grafica.
+  # tarjeta grafica y sin nada de LIV. Los Windows de GitHub no tienen grafica.
   pc-limpio:
     name: Un Windows sin nada instalado
     runs-on: windows-latest
@@ -66,15 +66,15 @@ jobs:
           $casa = Join-Path $env:RUNNER_TEMP 'casa nueva'      # con un espacio, como «C:\Users\Ana Maria»
           New-Item -ItemType Directory -Force -Path $casa | Out-Null
           "LOCALAPPDATA=$casa" >> $env:GITHUB_ENV
-          "ALPHA_PYTHON_PROPIO=1" >> $env:GITHUB_ENV
-          "ALPHA_SIN_PREGUNTAS=1" >> $env:GITHUB_ENV
+          "LIV_PYTHON_PROPIO=1" >> $env:GITHUB_ENV
+          "LIV_SIN_PREGUNTAS=1" >> $env:GITHUB_ENV
           # Aqui se prueba oir con los motores del PC; en linea no se instala nada.
-          "ALPHA_MODO=local" >> $env:GITHUB_ENV
-      - name: INICIAR_ALPHA.cmd se trae Python, abre la ventana e instala el oido ella sola
+          "LIV_MODO=local" >> $env:GITHUB_ENV
+      - name: INICIAR_LIV.cmd se trae Python, abre la ventana e instala el oido ella sola
         shell: pwsh
         run: |
           New-Item -ItemType File -Force -Path nada.txt | Out-Null
-          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c', 'INICIAR_ALPHA.cmd' -PassThru `
+          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c', 'INICIAR_LIV.cmd' -PassThru `
             -RedirectStandardInput nada.txt -RedirectStandardOutput salida.txt -RedirectStandardError errores.txt
           $abierta = $false
           foreach ($i in 1..150) {
@@ -83,8 +83,8 @@ jobs:
             if ($p.HasExited) { break }
           }
           Get-Content salida.txt, errores.txt
-          if (-not $abierta) { throw 'ALPHA no ha llegado a abrir su ventana.' }
-          # Nadie abre ningun otro archivo: el oido tiene que instalarse solo, con ALPHA abierta.
+          if (-not $abierta) { throw 'LIV no ha llegado a abrir su ventana.' }
+          # Nadie abre ningun otro archivo: el oido tiene que instalarse solo, con LIV abierta.
           $oido = $false
           foreach ($i in 1..300) {
             Start-Sleep -Seconds 2
@@ -93,13 +93,13 @@ jobs:
             if ($p.HasExited) { break }
           }
           Get-Content salida.txt, errores.txt
-          $apunte = Join-Path $env:LOCALAPPDATA 'GELA\ALPHA\agente\instalacion.txt'
+          $apunte = Join-Path $env:LOCALAPPDATA 'GELA\LIV\agente\instalacion.txt'
           if (Test-Path $apunte) { '--- instalacion.txt (ultimas lineas) ---'; Get-Content $apunte -Tail 25 }
-          if (-not $oido) { throw 'ALPHA no se ha instalado el oido sola.' }
-          if ($p.HasExited) { throw 'ALPHA se ha cerrado sola.' }
-          $motor = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object { $_.CommandLine -match 'alpha\.py' }
+          if (-not $oido) { throw 'LIV no se ha instalado el oido sola.' }
+          if ($p.HasExited) { throw 'LIV se ha cerrado sola.' }
+          $motor = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" | Where-Object { $_.CommandLine -match 'liv\.py' }
           $motor | ForEach-Object { "corre con: " + $_.ExecutablePath }
-          if (-not ($motor.ExecutablePath -like "*GELA\ALPHA\python312\python.exe")) { throw 'No corre con su propio Python.' }
+          if (-not ($motor.ExecutablePath -like "*GELA\LIV\python312\python.exe")) { throw 'No corre con su propio Python.' }
           if (Select-String -Path salida.txt, errores.txt -Pattern 'Traceback' -Quiet) { throw 'Hay un error en la salida.' }
           taskkill /F /T /PID $p.Id | Out-Null
           Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '--app=http://127\.0\.0\.1' } |
@@ -111,10 +111,10 @@ jobs:
           call instalar\python.cmd > segunda.txt 2>&1
           if errorlevel 1 exit /b 1
           findstr /C:"se trae su propio Python" segunda.txt && exit /b 1
-          del "%LOCALAPPDATA%\GELA\ALPHA\python312\python312.dll"
+          del "%LOCALAPPDATA%\GELA\LIV\python312\python312.dll"
           call instalar\python.cmd
           if errorlevel 1 exit /b 1
-          "%ALPHAPY%" -I -c "import sys; print('repuesto:', sys.version.split()[0])"
+          "%LIVPY%" -I -c "import sys; print('repuesto:', sys.version.split()[0])"
           if errorlevel 1 exit /b 1
       - name: PREPARAR_VOZ.cmd, abierto a mano despues, reconoce que no falta nada
         shell: cmd
@@ -127,12 +127,12 @@ jobs:
         run: |
           call instalar\python.cmd
           if errorlevel 1 exit /b 1
-          "%ALPHAPY%" -E -s -B -m tests.pc_limpio
+          "%LIVPY%" -E -s -B -m tests.pc_limpio
           if errorlevel 1 exit /b 1
       - name: La comprobacion entera, tal como la veria quien la lanza
         shell: cmd
         run: |
           call instalar\python.cmd
-          "%ALPHAPY%" -E -s -B -m nucleo.comprobar
+          "%LIVPY%" -E -s -B -m nucleo.comprobar
           exit /b 0
 

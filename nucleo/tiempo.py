@@ -59,7 +59,7 @@ CODIGOS = {
 def _pide(base: str, campos: dict) -> dict:
     """Una pregunta al servicio. Devuelve lo que contesta, o un Fallo que se puede ensenar."""
     peticion = urllib.request.Request(base + "?" + urllib.parse.urlencode(campos),
-                                      headers={"Accept": "application/json", "User-Agent": "ALPHA"})
+                                      headers={"Accept": "application/json", "User-Agent": "LIV"})
     try:
         with urllib.request.urlopen(peticion, timeout=PLAZO) as respuesta:
             dato = json.loads(respuesta.read(TAMANO).decode("utf-8"))
@@ -253,7 +253,7 @@ def visto() -> dict | None:
         toca = e.intento is None or time.monotonic() - e.intento >= e.espera
         if not fresca and e.hilo is None and toca:
             e.intento = time.monotonic()
-            e.hilo = threading.Thread(target=_trae, args=(donde,), daemon=True, name="alpha-tiempo")
+            e.hilo = threading.Thread(target=_trae, args=(donde,), daemon=True, name="liv-tiempo")
             e.hilo.start()
         out = {"lugar": donde["nombre"]}
         if e.lectura is not None and 0 <= ahora - e.cuando < CADUCA:

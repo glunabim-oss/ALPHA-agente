@@ -140,7 +140,7 @@ class RedTests(Caso):
         self.assertEqual(set(campos), {"latitude", "longitude", "current", "daily", "timezone", "forecast_days"})
         self.assertEqual((campos["latitude"], campos["longitude"]), ("40.42", "-3.7"), "redondeadas: la ciudad, no una casa")
         self.assertNotIn("Madrid", url)
-        self.assertEqual(cabeceras.get("User-agent"), "ALPHA")
+        self.assertEqual(cabeceras.get("User-agent"), "LIV")
         self.assertEqual(set(cabeceras), {"Accept", "User-agent"})
         self.assertEqual(plazo, tiempo.PLAZO)
 

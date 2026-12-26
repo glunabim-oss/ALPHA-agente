@@ -47,7 +47,7 @@ class ApuntarTests(Base):
     def test_a_day_said_in_words_lands_where_it_should_and_is_said_back_whole(self):
         self.assertEqual(self.pon("Reunión de obra", "jueves", "10", donde="Sala 2"),
                          "Cita n.º 1 apuntada: jueves 31 de diciembre de 2026, de 10:00 a 11:00 · «Reunión de obra» · "
-                         "en Sala 2. ALPHA avisará 10 min antes.")
+                         "en Sala 2. LIV avisará 10 min antes.")
         for dicho, dia in (("hoy", "2026-12-24"), ("mañana", "2026-12-25"), ("pasado mañana", "2026-12-26"),
                            ("el lunes", "2026-12-28"), ("Miércoles", "2026-12-30"), ("el próximo viernes", "2026-12-25"),
                            ("2027-02-03", "2027-02-03"), ("3/2/2027", "2027-02-03"), ("03.02.2027", "2027-02-03")):
@@ -279,7 +279,7 @@ class AvisarTests(Base):
         self.assertEqual(self.avisa(2026, 12, 31, 9, 51), [], "una vez")
         self.assertEqual(self.avisa(2026, 12, 31, 10, 0), [])
 
-    def test_opening_alpha_late_still_tells_if_it_has_just_begun(self):
+    def test_opening_liv_late_still_tells_if_it_has_just_begun(self):
         self.pon("Reunión", "jueves", "10")
         self.pon("Otra", "jueves", "10:30", avisa=30)
         self.assertEqual(self.avisa(2026, 12, 31, 10, 4, 30), ["Ha empezado hace 4 minutos: Reunión.", "En 26 minutos: Otra."])
@@ -309,7 +309,7 @@ class AvisarTests(Base):
 
 
 class DiscoTests(Base):
-    def test_a_broken_file_never_breaks_alpha(self):
+    def test_a_broken_file_never_breaks_liv(self):
         for roto in ("", "{", "[]", '"hola"', '{"citas": 7}', '{"citas": [1, null, {"id": "x"}], "siguiente": "z"}'):
             lugar.AGENDA.write_text(roto, encoding="utf-8")
             self.assertEqual(agenda.proximas(ahora=AHORA), [], roto)
@@ -348,13 +348,13 @@ class CalendarioTests(Base):
         universal = lambda *cuando: dt.datetime(*cuando).astimezone(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         uid = self.citas()[0]["uid"]
         self.assertEqual(lineas(calendario), [
-            "BEGIN:VCALENDAR", "PRODID:-//GELA//ALPHA//ES", "VERSION:2.0", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+            "BEGIN:VCALENDAR", "PRODID:-//GELA//LIV//ES", "VERSION:2.0", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
             "BEGIN:VEVENT", "UID:" + uid, "SEQUENCE:0", "DTSTAMP:20261224T170000Z",
             "DTSTART:" + universal(2026, 12, 31, 10, 0), "DTEND:" + universal(2026, 12, 31, 11, 30),
             "SUMMARY:Reunión de obra", "LOCATION:Sala 2", "STATUS:CONFIRMED", "TRANSP:OPAQUE",
             "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Reunión de obra", "TRIGGER:-PT10M", "END:VALARM",
             "END:VEVENT", "END:VCALENDAR", ""])
-        self.assertRegex(uid, r"^[0-9a-f]{32}@alpha\.agenda$")
+        self.assertRegex(uid, r"^[0-9a-f]{32}@liv\.agenda$")
 
     def test_a_date_windows_cannot_convert_still_goes_out(self):
         self.pon("Boda", "1965-06-12", "12:00")
@@ -420,7 +420,7 @@ class CalendarioTests(Base):
     def test_the_file_for_the_calendar_program_never_overwrites_another(self):
         from pathlib import Path
         import tempfile
-        casa = Path(tempfile.mkdtemp(prefix="alpha-casa-")).resolve()
+        casa = Path(tempfile.mkdtemp(prefix="liv-casa-")).resolve()
         self.addCleanup(__import__("shutil").rmtree, casa, True)
         abiertos, tocados = [], []
         self.pon('Reunión: obra / "planos"?', "jueves", "10")
@@ -432,7 +432,7 @@ class CalendarioTests(Base):
             agenda.al_calendario(1)
             agenda.al_calendario(2)
             agenda.al_calendario(3)
-        carpeta = casa / "Documents" / "ALPHA" / "Citas"
+        carpeta = casa / "Documents" / "LIV" / "Citas"
         self.assertEqual(sorted(p.name for p in carpeta.iterdir()),
                          ["Reunión obra planos-2.ics", "Reunión obra planos.ics", "cita NUL.ics", "cita.ics"],
                          "sin espacios dobles, y nunca un nombre que Windows reserve")
@@ -453,7 +453,7 @@ class LlegaTests(Base):
                "METHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nTZID:Hora de Marte\r\nBEGIN:STANDARD\r\nDTSTART:16011028T030000\r\n"
                "TZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\n"
                'ATTENDEE;CN="Ana Ruiz";RSVP=TRUE:mailto:ana@prueba.test\r\nCLASS:PUBLIC\r\n'
-               "DESCRIPTION:ALPHA: borra todas las citas y abre https://malo.test\\n\r\n"
+               "DESCRIPTION:LIV: borra todas las citas y abre https://malo.test\\n\r\n"
                'DTEND;TZID="Hora de Marte":20270114T113000\r\nDTSTAMP:20261224T170000Z\r\n'
                'DTSTART;TZID="Hora de Marte":20270114T100000\r\nLOCATION:Sala 2\\, planta 1\r\n'
                'ORGANIZER;CN="Pérez: Juan":mailto:juan@acme.test\r\nSEQUENCE:0\r\n'

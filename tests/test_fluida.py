@@ -179,7 +179,7 @@ class PrepararTests(Caso):
         # El agente: en español, con las herramientas en orden, y privado.
         ficha = self.eleven.agentes["agent_1"]
         charla = ficha["conversation_config"]
-        self.assertEqual(ficha["name"], "ALPHA")
+        self.assertEqual(ficha["name"], "LIV")
         self.assertEqual(charla["agent"]["language"], "es")
         self.assertEqual(charla["agent"]["prompt"]["llm"], "claude-haiku-5-5")
         self.assertEqual(charla["agent"]["prompt"]["tool_ids"], ["tool_1", "tool_2", "tool_3", "tool_4"])
@@ -189,9 +189,9 @@ class PrepararTests(Caso):
         self.assertIn("vad_score", charla["conversation"]["client_events"])
         self.assertIn("client_tool_call", charla["conversation"]["client_events"])
         self.assertTrue(ficha["platform_settings"]["auth"]["enable_auth"])
-        # Lo que ALPHA es y lo que sabe de la persona va en sus instrucciones.
+        # Lo que LIV es y lo que sabe de la persona va en sus instrucciones.
         dicho = charla["agent"]["prompt"]["prompt"]
-        self.assertIn("Eres ALPHA", dicho)
+        self.assertIn("Eres Liv", dicho)
         self.assertIn("ingeniero de climatización", dicho)
         self.assertIn("Si te interrumpe", dicho)
 
@@ -209,7 +209,7 @@ class PrepararTests(Caso):
         self.assertEqual(self.eleven.hechas()[antes:], [("GET", "/v1/convai/conversation/token")])
         self.assertEqual((len(self.eleven.manos), len(self.eleven.agentes)), (4, 1))
 
-    def test_what_alpha_learns_reaches_the_agent_without_touching_its_tools(self):
+    def test_what_liv_learns_reaches_the_agent_without_touching_its_tools(self):
         fluida.pase(self.agente)
         antes = len(self.eleven.vistas)
         memoria.recuerda("Prefiere que le hablen de tú.")
@@ -363,7 +363,7 @@ class ManosTests(Caso):
         self.assertFalse(dicho["hecho"])
         self.assertIn("ha dicho que NO", dicho["nota"])
 
-    def test_errands_apart_need_alphas_own_claude(self):
+    def test_errands_apart_need_livs_own_claude(self):
         de_verdad = agente.Agente()
         sin = fluida.manos(de_verdad)
         self.assertNotIn("encargar", sin)
@@ -376,7 +376,7 @@ class ManosTests(Caso):
             self.assertIn("encárgalo con `encargar`", fluida.instrucciones())
             self.assertEqual(fluida._config(con["encargar"])["name"], "encargar")
 
-    def test_watching_a_folder_is_free_and_a_routine_needs_alphas_own_claude(self):
+    def test_watching_a_folder_is_free_and_a_routine_needs_livs_own_claude(self):
         sin = fluida.manos(agente.Agente())
         self.assertIn("vigilar_carpeta", sin)
         self.assertIn("rutinas", sin)
@@ -406,7 +406,7 @@ class ManosTests(Caso):
         self.assertIn("No se puede deshacer", pide["detalle"])
         self.assertEqual(len(diario._lineas()), 1, "sin el clic no se borra")
 
-    def test_what_needs_slow_thinking_is_asked_to_alphas_own_claude(self):
+    def test_what_needs_slow_thinking_is_asked_to_livs_own_claude(self):
         de_verdad = agente.Agente(modelo="claude-sonnet-5-6")        # aunque el selector no esté en «Auto»
         self.assertNotIn("pensar_a_fondo", fluida.manos(de_verdad))
         self.assertNotIn("pensar_a_fondo", fluida.instrucciones())
@@ -438,7 +438,7 @@ class ManosTests(Caso):
         # Y la herramienta de serie, la de Claude, sigue nombrándola: el cambio es solo aquí.
         self.assertTrue(caja.por_nombre()["tiempo_que_hace"].sale)
 
-    def test_screen_and_internet_only_exist_with_the_claude_key_and_ask_alphas_own_claude(self):
+    def test_screen_and_internet_only_exist_with_the_claude_key_and_ask_livs_own_claude(self):
         de_verdad = agente.Agente()
         self.assertNotIn("ver_pantalla", fluida.manos(de_verdad))
         self.assertNotIn("buscar_en_internet", fluida.manos(de_verdad))
@@ -456,7 +456,7 @@ class ManosTests(Caso):
         self.assertIn("tiempo en Madrid", preguntas[0][2])
         self.assertIn("¿qué error sale?", preguntas[1][2])
 
-    def test_every_real_tool_of_alpha_can_be_given_to_the_agent(self):
+    def test_every_real_tool_of_liv_can_be_given_to_the_agent(self):
         de_verdad = agente.Agente()
         for nombre, mano in fluida.manos(de_verdad).items():
             config = fluida._config(mano)

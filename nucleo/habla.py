@@ -15,11 +15,18 @@ FIN_DE_FRASE = re.compile(r"(?<=[.!?…])[\"»)]?\s+|\n+")
 CORTA = 12                 # una frase mas corta que esto se junta con la siguiente
 LARGA = 280                # y una mas larga se parte: la voz admite 600 letras
 SOBRA = re.compile(r"https?://\S+|[*_#`>|\[\]]")
+NOMBRE = re.compile(r"\bLIV\b")
+
+
+def nombra(texto: str) -> str:
+    """El nombre, como se dice. Escrito en mayusculas, una voz puede deletrearlo o leerlo como
+    el numero romano (cincuenta y cuatro): a la voz le llega siempre «Liv»."""
+    return NOMBRE.sub("Liv", str(texto))
 
 
 def limpia(texto: str) -> str:
-    """Lo que se puede decir en voz alta: sin direcciones web ni marcas."""
-    return " ".join(SOBRA.sub(" ", str(texto)).split())
+    """Lo que se puede decir en voz alta: sin direcciones web ni marcas, y con el nombre como se dice."""
+    return " ".join(SOBRA.sub(" ", nombra(texto)).split())
 
 
 def parte(frase: str) -> list[str]:
@@ -47,7 +54,7 @@ class Hablador:
         self.cola: queue.Queue = queue.Queue()
         self.callada = threading.Event()
         self.muda = False
-        self.hilo = threading.Thread(target=self._habla, daemon=True, name="alpha-habla")
+        self.hilo = threading.Thread(target=self._habla, daemon=True, name="liv-habla")
         self.hilo.start()
 
     def alimenta(self, trozo: str) -> None:

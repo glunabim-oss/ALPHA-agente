@@ -1,20 +1,20 @@
 'use strict';
-/* Las tarjetas de ALPHA, repartidas en los paneles de cada tema (la agenda, los archivos,
+/* Las tarjetas de LIV, repartidas en los paneles de cada tema (la agenda, los archivos,
    tu PC), y la ficha de lo que ella esta haciendo. Tambien el reloj, el saludo, la onda de
    su voz y las frases a un clic. Que panel se ve lo decide escenas.js.
 
    No habla con el servidor: el puente le trae los datos y le presta las manos.
-     AlphaTablero.arranca({abre, tecla, ventanas, di, tiempoBusca, tiempoPon, tiempoQuita,
+     LivTablero.arranca({abre, tecla, ventanas, di, tiempoBusca, tiempoPon, tiempoQuita,
                            encargoPara, encargoVer, rutinaQuita, cita})                   una vez, al abrir
-     AlphaTablero.pinta(datos)        lo que mide el servidor, cada dos segundos
-     AlphaTablero.sentidos(filas)     con que piensa, oye y habla
-     AlphaTablero.orden(texto), .paso(p), .fin(ev), .tiempos(partes)   la orden en curso, paso a paso
-     AlphaTablero.mes({claude, voz})  el gasto del mes
-     AlphaTablero.micro(0..1)         cuanto entra por el microfono
-     AlphaTablero.visible()           si el panel de tu PC esta a la vista (si no, no se mide)
+     LivTablero.pinta(datos)        lo que mide el servidor, cada dos segundos
+     LivTablero.sentidos(filas)     con que piensa, oye y habla
+     LivTablero.orden(texto), .paso(p), .fin(ev), .tiempos(partes)   la orden en curso, paso a paso
+     LivTablero.mes({claude, voz})  el gasto del mes
+     LivTablero.micro(0..1)         cuanto entra por el microfono
+     LivTablero.visible()           si el panel de tu PC esta a la vista (si no, no se mide)
 
    Lo que no llega no se pinta: una fila sin dato se esconde. */
-const AlphaTablero = (() => {
+const LivTablero = (() => {
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
 const crea = (tag, clase, texto) => {
@@ -283,14 +283,14 @@ function rutinas(lista){
     const li = crea('li', 'rutina'), b = boton('quita', 'Quitar «' + r.titulo + '»');
     b.textContent = '×';
     b.onclick = () => manos.rutinaQuita(r.n);
-    li.title = (r.tipo === 'hora' ? 'Rutina ' : 'Vigilancia ') + r.n + ' · solo con ALPHA abierta';
+    li.title = (r.tipo === 'hora' ? 'Rutina ' : 'Vigilancia ') + r.n + ' · solo con LIV abierta';
     li.append(crea('span', 'p', r.tipo === 'hora' ? '↻' : '◉'), crea('span', 'que', r.titulo), crea('em', '', r.cuando), b);
     return li;
   }), ...(sobran > 0 ? [vacio('y ' + sobran + ' más · pregúntame «¿qué rutinas tengo?»')] : []));
 }
 
 /* ---------- encargos aparte ----------
-   Lo que ALPHA esta haciendo en segundo plano mientras se habla con ella. El panel
+   Lo que LIV esta haciendo en segundo plano mientras se habla con ella. El panel
    solo existe si hay alguno: en marcha (con por donde va y un boton para pararlo)
    o terminado (con lo que saco, a un clic). */
 const COMO = {marcha:'en marcha', hecho:'hecho', medias:'a medias', parado:'parado', tope:'tope de gasto', fallo:'falló'};
@@ -551,7 +551,7 @@ function onda(ahora){
   requestAnimationFrame(onda);
   if(ahora - onda_antes < 33 || document.hidden) return;
   onda_antes = ahora;
-  const nivel = typeof AlphaCara === 'object' ? AlphaCara.nivel() : 0, t = ahora/1000;
+  const nivel = typeof LivCara === 'object' ? LivCara.nivel() : 0, t = ahora/1000;
   if(nivel < .012){
     if(!plana){ for(const b of barras) b.style.height = '3px'; plana = true; }
     return;

@@ -1,14 +1,14 @@
 @echo off
 setlocal enabledelayedexpansion
-title ALPHA - Instalar la voz natural
+title LIV - Instalar la voz natural
 cd /d "%~dp0"
 echo.
-echo   Esto instala la voz natural de ALPHA.
+echo   Esto instala la voz natural de LIV.
 echo.
 echo   Son unos 9 GB en total y tarda un buen rato: el motor de voz,
 echo   PyTorch para tu grafica (unos 3 GB) y el modelo (otros 3 GB).
 echo   Necesitas ese espacio libre en el disco del sistema.
-echo   Sin esto ALPHA habla con la voz de Windows, que suena a robot.
+echo   Sin esto LIV habla con la voz de Windows, que suena a robot.
 echo.
 echo   La voz corre en tu PC. No sale nada a internet al hablar.
 echo.
@@ -18,21 +18,22 @@ echo   AVISO: este PC no tiene tarjeta grafica NVIDIA. La voz natural
 echo   funcionaria con el procesador y tarda unos 15 segundos por frase:
 echo   no sirve para conversar. Mejor quedate con la voz de Windows.
 echo.
-if defined ALPHA_SIN_PREGUNTAS goto con_grafica
+if defined LIV_SIN_PREGUNTAS goto con_grafica
 choice /C SN /M "Instalarla de todas formas"
 if errorlevel 2 exit /b 0
 :con_grafica
-if not defined ALPHA_SIN_PREGUNTAS pause
+if not defined LIV_SIN_PREGUNTAS pause
 echo.
 
-set "VENV=%LOCALAPPDATA%\GELA\ALPHA\voz"
-set "LISTO=%LOCALAPPDATA%\GELA\ALPHA\voz-natural"
+call "%~dp0instalar\casa.cmd"
+set "VENV=%LIV_CASA%\voz"
+set "LISTO=%LIV_CASA%\voz-natural"
 set "PY=%VENV%\Scripts\python.exe"
-set "APUNTE=%TEMP%\alpha-torch.txt"
-set "SALIDA=%TEMP%\alpha-voz-prueba.txt"
+set "APUNTE=%TEMP%\liv-torch.txt"
+set "SALIDA=%TEMP%\liv-voz-prueba.txt"
 if not exist "%PY%" (
   echo   Falta el motor de voz. Ejecuta antes ACTIVAR_AUDIO.cmd.
-  if not defined ALPHA_SIN_PREGUNTAS pause
+  if not defined LIV_SIN_PREGUNTAS pause
   exit /b 1
 )
 
@@ -87,7 +88,7 @@ if errorlevel 1 (
 echo.
 echo   [4/4] Comprobando donde ha hablado...
 set "DONDE=el procesador"
-findstr /c:"ALPHA_SPEAK_OK cuda" "%SALIDA%" >nul && set "DONDE=la grafica"
+findstr /c:"LIV_SPEAK_OK cuda" "%SALIDA%" >nul && set "DONDE=la grafica"
 del "%SALIDA%" >nul 2>&1
 if not exist "%LISTO%" mkdir "%LISTO%"
 echo listo> "%LISTO%\listo"
@@ -103,11 +104,11 @@ if "%DONDE%"=="el procesador" (
 )
 echo   ------------------------------------------------------------
 echo.
-if not defined ALPHA_SIN_PREGUNTAS pause
+if not defined LIV_SIN_PREGUNTAS pause
 exit /b 0
 
 :malo
 echo.
 echo   Algo ha fallado. Copia lo de arriba y pegaselo a Claude.
-if not defined ALPHA_SIN_PREGUNTAS pause
+if not defined LIV_SIN_PREGUNTAS pause
 exit /b 1

@@ -2,7 +2,7 @@
 
 No son citas (eso es la agenda, con su hora) ni avisos (eso salta a una hora): una tarea
 es algo por hacer, con una fecha limite si la tiene y el proyecto al que pertenece si lo
-dice. Se guardan en este PC, en un archivo suyo; a Claude van solo cuando ALPHA las mira.
+dice. Se guardan en este PC, en un archivo suyo; a Claude van solo cuando LIV las mira.
 
 La ventana las ensena en el panel de la agenda, y alli se marcan como hechas con un clic,
 sin pasar por Claude.
@@ -154,7 +154,7 @@ def _halla(todo: dict, numero=None, busca=None) -> dict:
                 + ". Di cuál por su número.", "TAREA_VARIAS", 409)
 
 
-# ───── Lo que hace ALPHA ─────────────────────────────────────────────────
+# ───── Lo que hace LIV ─────────────────────────────────────────────────
 def pon(texto, para=None, proyecto=None, ahora: dt.datetime | None = None) -> str:
     """Apuntar una tarea."""
     ahora = ahora or dt.datetime.now()

@@ -1,6 +1,6 @@
-"""La voz que habla: un proceso que vive, y que nunca deja a ALPHA muda.
+"""La voz que habla: un proceso que vive, y que nunca deja a LIV muda.
 
-Lo que se vigila: que un fallo del motor de voz NO sea un fallo de ALPHA. Si
+Lo que se vigila: que un fallo del motor de voz NO sea un fallo de LIV. Si
 la voz natural no esta, no arranca, se cae o tarda, say() devuelve None y la
 ventana usa la del navegador. Mudo nunca.
 """
@@ -41,7 +41,7 @@ def _settle():
 class FakeProcess:
     """Un motor de voz de mentira, con su entrada y su salida."""
 
-    def __init__(self, boot=("ALPHA_SPEAK_READY cuda\n",), answers=(), dies=False):
+    def __init__(self, boot=("LIV_SPEAK_READY cuda\n",), answers=(), dies=False):
         self.boot = list(boot)
         self.answers = list(answers)
         self.dies = dies
@@ -51,7 +51,7 @@ class FakeProcess:
         self.stdout = self
         self.stderr = self
 
-    # Lo que ALPHA le escribe
+    # Lo que LIV le escribe
     def write(self, text):
         if self.dies:
             raise OSError("roto")
@@ -136,7 +136,7 @@ class SpeakTests(unittest.TestCase):
         self.assertTrue(voice.speak_state()["alive"])
 
     def test_a_dead_engine_is_reported_not_hidden(self):
-        self._engine(FakeProcess(boot=["ALPHA_WHY no hay torch\n"]))
+        self._engine(FakeProcess(boot=["LIV_WHY no hay torch\n"]))
         self.assertIsNone(voice.say("hola"))
         self.assertIn("torch", voice.speak_state()["why"])
 
@@ -145,7 +145,7 @@ class SpeakTests(unittest.TestCase):
         self.assertIsNone(voice.say("   "))
         self.assertEqual(fake.written, [])
 
-    def test_closing_alpha_buries_the_process(self):
+    def test_closing_liv_buries_the_process(self):
         fake = self._engine(FakeProcess(answers=[
             json.dumps({"ok": True, "wav": "a.wav"}) + "\n"]))
         voice.say("hola")
@@ -172,7 +172,7 @@ class BootTests(unittest.TestCase):
         voice.TALK.update(process=None, where="", why="", spoke=False, tired=False, drain=None)
 
     def test_a_silent_engine_does_not_spin_for_ninety_seconds(self):
-        # Un motor que sigue vivo pero deja de hablar tenia a ALPHA leyendo
+        # Un motor que sigue vivo pero deja de hablar tenia a LIV leyendo
         # lineas vacias hasta agotar la espera, con el procesador al maximo.
         import time as clock
         fake = FakeProcess(boot=[])
@@ -183,7 +183,7 @@ class BootTests(unittest.TestCase):
         self.assertTrue(fake.killed)
 
     def test_it_says_where_it_is_running(self):
-        subprocess.Popen = lambda *a, **k: FakeProcess(boot=["ALPHA_SPEAK_READY cpu\n"])
+        subprocess.Popen = lambda *a, **k: FakeProcess(boot=["LIV_SPEAK_READY cpu\n"])
         self.assertTrue(voice.start_speaking())
         self.assertEqual(voice.speak_state()["where"], "cpu")
 
@@ -196,7 +196,7 @@ class BootTests(unittest.TestCase):
 
 
 class ArranqueConRelojTests(unittest.TestCase):
-    """Un motor que se cuelga callado al arrancar no deja a ALPHA esperando para siempre.
+    """Un motor que se cuelga callado al arrancar no deja a LIV esperando para siempre.
 
     La lectura de sus avisos no tenia reloj: si el motor se quedaba parado
     cargando en la grafica, quien arrancaba la voz no volvia nunca, y toda
@@ -234,7 +234,7 @@ class ArranqueConRelojTests(unittest.TestCase):
         return Colgado()
 
     def test_a_hung_engine_is_killed_says_where_it_stopped_and_is_not_retried(self):
-        fake = self._colgado(["ALPHA_STEP MODEL\n", "ALPHA_STEP WARM\n"])
+        fake = self._colgado(["LIV_STEP MODEL\n", "LIV_STEP WARM\n"])
         lanzados = []
         subprocess.Popen = lambda *a, **k: lanzados.append(1) or fake
         began = time.monotonic()
@@ -249,20 +249,20 @@ class ArranqueConRelojTests(unittest.TestCase):
         self.assertEqual(len(lanzados), 1, "volvio a arrancar un motor que se cuelga")
 
     def test_an_engine_that_closes_by_itself_is_not_a_hung_one(self):
-        subprocess.Popen = lambda *a, **k: FakeProcess(boot=["ALPHA_STEP MODEL\n"])
+        subprocess.Popen = lambda *a, **k: FakeProcess(boot=["LIV_STEP MODEL\n"])
         self.assertFalse(voice.start_speaking())
         self.assertIn("se ha cerrado al arrancar", voice.speak_state()["why"])
         self.assertFalse(voice.TALK["tired"], "un cierre se puede reintentar")
 
     def test_the_reason_the_engine_gives_is_kept(self):
         motivo = "La grafica solo tiene 812 MB libres de 8192 y la voz necesita unos 3700."
-        subprocess.Popen = lambda *a, **k: FakeProcess(boot=["ALPHA_STEP MODEL RuntimeError\n", "ALPHA_WHY " + motivo + "\n"])
+        subprocess.Popen = lambda *a, **k: FakeProcess(boot=["LIV_STEP MODEL RuntimeError\n", "LIV_WHY " + motivo + "\n"])
         self.assertFalse(voice.start_speaking())
         self.assertEqual(voice.speak_state()["why"], motivo)
 
     def test_warming_up_makes_the_first_phrase_a_warm_one(self):
         subprocess.Popen = lambda *a, **k: FakeProcess(
-            boot=["ALPHA_STEP WARM\n", "ALPHA_WARM 2.4\n", "ALPHA_VRAM 5120 12288\n", "ALPHA_SPEAK_READY cuda\n"])
+            boot=["LIV_STEP WARM\n", "LIV_WARM 2.4\n", "LIV_VRAM 5120 12288\n", "LIV_SPEAK_READY cuda\n"])
         self.assertTrue(voice.start_speaking())
         self.assertTrue(voice.TALK["spoke"], "tras calentar, la primera frase ya no paga el arranque")
         self.assertEqual(voice.TALK["warm"], 2.4)
@@ -272,7 +272,7 @@ class ArranqueConRelojTests(unittest.TestCase):
 
     def test_a_card_left_almost_full_is_said(self):
         subprocess.Popen = lambda *a, **k: FakeProcess(
-            boot=["ALPHA_WARM 9.0\n", "ALPHA_VRAM 120 8192\n", "ALPHA_SPEAK_READY cuda\n"])
+            boot=["LIV_WARM 9.0\n", "LIV_VRAM 120 8192\n", "LIV_SPEAK_READY cuda\n"])
         self.assertTrue(voice.start_speaking())
         self.assertTrue(voice.speak_state()["tight"])
 
@@ -315,7 +315,7 @@ class DescansoTests(unittest.TestCase):
     """Tras un rato sin hablar, la voz suelta la grafica; al hablarle, vuelve.
 
     Son mas de 3 GB de tarjeta. Ocupados mientras se conversa, bien; ocupados
-    toda la tarde porque ALPHA esta abierta, no.
+    toda la tarde porque LIV esta abierta, no.
     """
 
     def setUp(self):
@@ -398,10 +398,10 @@ class DescansoTests(unittest.TestCase):
             self.assertTrue(self._espera(lambda: "arranca otro" in orden))
 
     def test_closing_while_the_engine_is_still_loading_kills_it_and_is_not_a_failure(self):
-        """Cerrar ALPHA con la voz a medio cargar dejaba el motor vivo, ocupando la tarjeta."""
+        """Cerrar LIV con la voz a medio cargar dejaba el motor vivo, ocupando la tarjeta."""
         class Cargando(FakeProcess):
             def __init__(self):
-                super().__init__(boot=["ALPHA_STEP MODEL\n"])
+                super().__init__(boot=["LIV_STEP MODEL\n"])
                 self.muerto = threading.Event()
 
             def readline(self):
@@ -437,7 +437,7 @@ class DescansoTests(unittest.TestCase):
 
 
 class DrainTests(unittest.TestCase):
-    """Vaciar stderr. Sin esto el motor se bloquea escribiendo y ALPHA enmudece."""
+    """Vaciar stderr. Sin esto el motor se bloquea escribiendo y LIV enmudece."""
 
     def setUp(self):
         voice.TALK.update(process=None, where="", why="", spoke=False, tired=False, drain=None)
@@ -463,7 +463,7 @@ class DrainTests(unittest.TestCase):
 
     def test_stderr_is_read_once_it_is_up(self):
         chatty = FakeProcess()
-        noisy = ["ALPHA_WHY una frase rara\n"]
+        noisy = ["LIV_WHY una frase rara\n"]
         chatty.__class__.__iter__ = lambda self: iter(noisy)
         subprocess.Popen = lambda *a, **k: chatty
         self.assertTrue(voice.start_speaking())
@@ -563,7 +563,7 @@ class PhraseClockTests(unittest.TestCase):
 
 
 class WarmTests(unittest.TestCase):
-    """La voz se calienta al abrir ALPHA.
+    """La voz se calienta al abrir LIV.
 
     Cargar el modelo son decenas de segundos y se pagaban en la PRIMERA frase.
     Esa frase salía por la voz de Windows, y como la ventana se rendía tras un
@@ -578,7 +578,7 @@ class WarmTests(unittest.TestCase):
                 began = time.monotonic()
                 self.assertTrue(voice.warm_voice())
                 self.assertLess(time.monotonic() - began, 0.5,
-                                "calentar la voz bloqueó el arranque de ALPHA")
+                                "calentar la voz bloqueó el arranque de LIV")
         lento.set()
 
     def test_without_the_voice_installed_it_does_nothing(self):
@@ -726,7 +726,7 @@ class NoEsperaDosVecesTests(unittest.TestCase):
         self.assertEqual(arranques, [1], "volvió a esperar al motor colgado en cada frase")
         self.assertTrue(voice.TALK["why"], "se calló el motivo")
 
-    def test_closing_alpha_gives_the_voice_another_chance(self):
+    def test_closing_liv_gives_the_voice_another_chance(self):
         voice.TALK.update(tired=True, spoke=True)
         voice.stop_speaking()
         self.assertFalse(voice.TALK["tired"] or voice.TALK["spoke"])
@@ -745,7 +745,7 @@ class NoEsperaDosVecesTests(unittest.TestCase):
 
 
 class AlAbrirTests(unittest.TestCase):
-    """La voz se carga al abrir ALPHA. Quien pide una frase con la carga a medias
+    """La voz se carga al abrir LIV. Quien pide una frase con la carga a medias
     tiene que ESPERARLA, no arrancar otro motor.
 
     En el PC pasaba justo eso: dos motores de 3,5 GB cargando a la vez en la

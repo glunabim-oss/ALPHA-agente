@@ -5,7 +5,7 @@
    - en línea (`dicta`): el reconocimiento de voz del propio navegador. No carga
      el PC ni necesita instalar nada; lo que se dice pasa por el servicio de voz
      del navegador (el de Microsoft en Edge, el de Google en Chrome). */
-const AlphaOido=(()=>{
+const LivOido=(()=>{
   const RITMO=16000;
   const NIVEL=0.018;      // volumen que ya cuenta como voz
   const CALLA=1100;       // silencio que cierra una frase, en ms
@@ -60,13 +60,13 @@ const AlphaOido=(()=>{
     NotAllowedError:'Permite el micrófono en Windows (Privacidad → Micrófono) y en la ventana.',
     NotFoundError:'No encuentro ningún micrófono conectado.',
     NotReadableError:'No puedo abrir el micrófono: puede que lo esté usando otro programa.',
-    OverconstrainedError:'El micrófono no admite la captura que pide ALPHA.'};
+    OverconstrainedError:'El micrófono no admite la captura que pide LIV.'};
 
   let flujo=null, medidor=null;
   async function abre(){
     if(flujo)return;
     if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder||!window.AudioContext)
-      throw Error('Esta ventana no deja usar el micrófono. Abre ALPHA con Edge.');
+      throw Error('Esta ventana no deja usar el micrófono. Abre LIV con Edge.');
     try{
       flujo=await navigator.mediaDevices.getUserMedia(
         {audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
@@ -140,7 +140,7 @@ const AlphaOido=(()=>{
         clearInterval(vigila);nivel(0);
         hace();
       };
-      // Si se deja de querer oír (cuelgas, o ALPHA empieza a hablar), se corta.
+      // Si se deja de querer oír (cuelgas, o LIV empieza a hablar), se corta.
       const vigila=setInterval(()=>{
         if(!sigue()){try{r.abort()}catch(e){}acaba(()=>resuelve(''));return}
         // El navegador no da el volumen: la cara late mientras hay voz, y se apaga sola.

@@ -234,7 +234,7 @@ def grafica():
             if not shutil.which("nvidia-smi"):
                 VIVO.sin_grafica = True
             else:
-                VIVO.hilo = threading.Thread(target=_mide_grafica, daemon=True, name="alpha-grafica")
+                VIVO.hilo = threading.Thread(target=_mide_grafica, daemon=True, name="liv-grafica")
                 VIVO.hilo.start()
         return VIVO.grafica
 
@@ -303,7 +303,7 @@ def _titulos() -> list[str]:
 
 
 def _propia(titulo: str) -> bool:
-    return titulo == "ALPHA" or titulo.startswith("ALPHA - ") or titulo == "Program Manager"
+    return titulo == "LIV" or titulo.startswith("LIV - ") or titulo == "Program Manager"
 
 
 def ver_ventanas(ver=None) -> bool:
@@ -385,7 +385,7 @@ def anota(clase: str, nombre: str, donde: str) -> None:
 
 
 def anota_archivo(ruta, que: str) -> None:
-    """Apuntar un archivo que ALPHA acaba de leer o de escribir. Tampoco falla nunca."""
+    """Apuntar un archivo que LIV acaba de leer o de escribir. Tampoco falla nunca."""
     try:
         with DISCO:
             todo = _guardado()

@@ -1,6 +1,6 @@
 """Qué PC es este y qué le va bien.
 
-ALPHA mira el procesador, la memoria y las tarjetas gráficas del PC donde se
+LIV mira el procesador, la memoria y las tarjetas gráficas del PC donde se
 abre, y de ahí saca un plan: con qué oído escuchar, si usar la gráfica y si
 merece la pena la voz natural. Nadie tiene que saber qué tarjeta lleva.
 
@@ -231,11 +231,11 @@ def main() -> int:
     pendiente = falta(quiere, instalado())
     if "--cmd" in sys.argv:
         # Para los .cmd: solo letras ASCII y sin nombres de nada, que ahí rompen.
-        print(f'set "ALPHA_PLAN_OIDO={quiere["oido"]}"')
-        print(f'set "ALPHA_PLAN_DONDE={quiere["donde"]}"')
+        print(f'set "LIV_PLAN_OIDO={quiere["oido"]}"')
+        print(f'set "LIV_PLAN_DONDE={quiere["donde"]}"')
         for clave in ("oido", "mediano", "cuda", "voz"):
-            print(f'set "ALPHA_FALTA_{clave.upper()}={1 if clave in pendiente else 0}"')
-        print(f'set "ALPHA_FALTA_ALGO={1 if pendiente else 0}"')
+            print(f'set "LIV_FALTA_{clave.upper()}={1 if clave in pendiente else 0}"')
+        print(f'set "LIV_FALTA_ALGO={1 if pendiente else 0}"')
         return 0
     print()
     print("  Este PC:   " + texto(equipo))

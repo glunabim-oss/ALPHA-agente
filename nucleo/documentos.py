@@ -3,7 +3,7 @@
 Leer es sacar el texto: barato. Mirar es mandar la pagina o la imagen tal como
 se ve: mas caro, pero llega a las tablas, los planos y lo escaneado. Word, Excel
 y PowerPoint son un zip con XML dentro y se leen sin instalar nada; el PDF
-necesita un lector (pypdf) que ALPHA instala en su carpeta al abrir.
+necesita un lector (pypdf) que LIV instala en su carpeta al abrir.
 """
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ def pdf_listo() -> bool:
 
 
 def instala() -> None:
-    """Instalar el lector de PDF en la carpeta de ALPHA. Necesita internet."""
+    """Instalar el lector de PDF en la carpeta de LIV. Necesita internet."""
     lugar.PAQUETES.mkdir(parents=True, exist_ok=True)
     try:
         hecho = subprocess.run(
@@ -114,10 +114,10 @@ def instala() -> None:
 def _lector(ruta: Path):
     """El PDF abierto y cuantas paginas tiene."""
     if not pdf_listo():
-        raise Fallo("Falta el lector de PDF. Cierra ALPHA y vuelve a abrir INICIAR_ALPHA.cmd "
+        raise Fallo("Falta el lector de PDF. Cierra LIV y vuelve a abrir INICIAR_LIV.cmd "
                     "con internet: lo instala solo.", "SIN_LECTOR_PDF", 409)
     import pypdf
-    logging.getLogger("pypdf").setLevel(logging.ERROR)        # sus avisos no son para la consola de ALPHA
+    logging.getLogger("pypdf").setLevel(logging.ERROR)        # sus avisos no son para la consola de LIV
     try:
         lector = pypdf.PdfReader(str(ruta))
         if lector.is_encrypted:

@@ -1,11 +1,11 @@
 """Probar de una pasada todo lo que solo se puede probar en tu PC.
 
-ALPHA se escribe en Linux y vive en Windows, y la API de Claude solo se puede
+LIV se escribe en Linux y vive en Windows, y la API de Claude solo se puede
 llamar con tu clave. Lo que falla en esos dos sitios no lo ve ninguna prueba
 automatica. Esto lo prueba todo seguido y NO se para en el primer fallo: un
 fallo tapado por el anterior es lo que convierte veinte minutos en un dia.
 
-Las llamadas a Claude van por el mismo camino que usa ALPHA al conversar: si
+Las llamadas a Claude van por el mismo camino que usa LIV al conversar: si
 aqui pasan, la peticion de verdad esta bien hecha.
 """
 from __future__ import annotations
@@ -49,7 +49,7 @@ def _turno(pregunta, **kw):
 
 
 def sistema():
-    return True, f"{platform.platform()} · Python {sys.version.split()[0]} · ALPHA {VERSION}"
+    return True, f"{platform.platform()} · Python {sys.version.split()[0]} · LIV {VERSION}"
 
 
 SIN_TARJETA = "este PC no tiene tarjeta NVIDIA: el oido usa el procesador y la voz es la de Windows"
@@ -74,7 +74,7 @@ def tarjeta():
     antes = f"cerrados {cerrados} motores viejos · " if cerrados else ""
     hay = limpia.grafica()
     if hay is None:
-        # No es un fallo: ALPHA funciona sin ella, con el procesador y la voz de Windows.
+        # No es un fallo: LIV funciona sin ella, con el procesador y la voz de Windows.
         return True, antes + SIN_TARJETA
     texto = antes + f"{hay['libre']} MB libres de {hay['total']} (en uso {hay['usada']})"
     # La voz pide unos 3,5 GB y el oido mediano 1,5.
@@ -85,7 +85,7 @@ def tarjeta():
 
 def paquete():
     if not nube.paquete_listo():
-        return False, "No esta instalado. Abre INICIAR_ALPHA.cmd con internet: lo instala solo."
+        return False, "No esta instalado. Abre INICIAR_LIV.cmd con internet: lo instala solo."
     return True, "anthropic " + nube._sdk().__version__
 
 
@@ -111,18 +111,18 @@ def lector():
     """Que el lector de PDF esta y saca el texto de un PDF de verdad."""
     from . import documentos
     if not documentos.pdf_listo():
-        return False, "No esta instalado. Abre INICIAR_ALPHA.cmd con internet: lo instala solo."
+        return False, "No esta instalado. Abre INICIAR_LIV.cmd con internet: lo instala solo."
     lugar.CAPTURAS.mkdir(parents=True, exist_ok=True)
     ruta = lugar.CAPTURAS / "prueba-lector.pdf"
     try:
-        ruta.write_bytes(_pdf_minimo("ALPHA lee este PDF"))
+        ruta.write_bytes(_pdf_minimo("LIV lee este PDF"))
         leido = documentos.lee(ruta)
     finally:
         try:
             ruta.unlink()
         except OSError:
             pass
-    if "ALPHA lee este PDF" not in leido:
+    if "LIV lee este PDF" not in leido:
         return False, "Esta instalado pero no ha sacado el texto de un PDF de prueba."
     import pypdf
     return True, "pypdf " + pypdf.__version__
@@ -130,7 +130,7 @@ def lector():
 
 def clave():
     if not nube.hay_clave():
-        return False, "No hay clave. Abre ALPHA y pegala en la pantalla."
+        return False, "No hay clave. Abre LIV y pegala en la pantalla."
     return True, "guardada"
 
 
@@ -279,7 +279,7 @@ def voz_va():
     if not voice.speak_ready() and limpia.grafica() is None:
         return True, "no se prueba: sin la voz natural, habla la ventana con la voz de Windows"
     try:
-        hecho = voice.say("Hola. Soy ALPHA y ya puedo hablar.")
+        hecho = voice.say("Hola. Soy LIV y ya puedo hablar.")
         if not hecho:
             return False, voice.speak_state()["why"] or "No ha salido audio."
         peso = Path(hecho["wav"]).stat().st_size
@@ -345,12 +345,12 @@ def todo(solo=None) -> list[Paso]:
 
 
 def texto(pasos) -> str:
-    lineas = ["COMPROBACION DE ALPHA  ·  " + time.strftime("%d/%m/%Y %H:%M"), ""]
+    lineas = ["COMPROBACION DE LIV  ·  " + time.strftime("%d/%m/%Y %H:%M"), ""]
     mal = [p for p in pasos if not p.bien]
     for p in pasos:
         lineas.append(("  BIEN  " if p.bien else "  MAL   ") + p.nombre.ljust(26) + p.detalle[:170])
     lineas += ["", f"{len(pasos) - len(mal)} de {len(pasos)} bien.",
-               f"Gasto de ALPHA este mes, segun su cuenta: {nube.gasto()['usd']:.4f} $"]
+               f"Gasto de LIV este mes, segun su cuenta: {nube.gasto()['usd']:.4f} $"]
     if mal:
         lineas += ["", "Lo que no funciona:"] + [f"  - {p.nombre}: {p.detalle[:400]}" for p in mal]
     despues = limpia.grafica()

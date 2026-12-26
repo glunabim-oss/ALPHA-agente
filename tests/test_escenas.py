@@ -1,4 +1,4 @@
-"""Las escenas: la ventana cambia de panel según de qué va lo que ALPHA está haciendo.
+"""Las escenas: la ventana cambia de panel según de qué va lo que LIV está haciendo.
 
 Lo que se vigila: que cada herramienta tenga decidido su tema (o que no tiene), que cada paso
 lo diga, que el calendario reciba un mes entero bien repartido, y que el correo que pinta la
@@ -126,7 +126,7 @@ class CorreoALaVistaTests(CasoCorreo):
         self.assertEqual(correo.resumen(), {"puesta": True, "sin_leer": None, "ultimo": None})
         self.assertEqual(self.buzon.pedido, [], "preguntar qué hay a la vista no toca el buzón")
 
-    def test_what_alpha_lists_is_what_the_window_shows(self):
+    def test_what_liv_lists_is_what_the_window_shows(self):
         correo.mira()
         lista = correo.visto()["lista"]
         self.assertEqual((lista["carpeta"], lista["total"], lista["sin_leer"], lista["busca"], lista["entrada"]),
@@ -160,7 +160,7 @@ class CorreoALaVistaTests(CasoCorreo):
         self.assertFalse(correo.asoma())
         self.assertIsNone(correo.resumen()["sin_leer"])
 
-    def test_the_round_looks_once_on_opening_and_then_from_time_to_time_until_alpha_closes(self):
+    def test_the_round_looks_once_on_opening_and_then_from_time_to_time_until_liv_closes(self):
         miradas = []
         correo.asoma, real = (lambda: miradas.append(1) or True), correo.asoma
         self.addCleanup(setattr, correo, "asoma", real)
@@ -170,7 +170,7 @@ class CorreoALaVistaTests(CasoCorreo):
 
             def wait(self, cuanto):
                 self.esperas.append(cuanto)
-                return len(self.esperas) >= 3          # a la tercera espera, ALPHA se cierra
+                return len(self.esperas) >= 3          # a la tercera espera, LIV se cierra
 
         correo.ronda(Salir())
         self.assertEqual(len(miradas), 3, "una al abrir y una tras cada espera que no acaba en cierre")
@@ -286,7 +286,7 @@ class RutaTests(CasoServidor):
             for _ in range(3):
                 codigo, visto = self.dice("escena", {"cual": "correo", "abre": 3})
         self.assertEqual((codigo, visto["abierto"]["n"]), (200, 3))
-        notas = [n for n in self.alpha.agente().notas if n.startswith(escenas.ABIERTO)]
+        notas = [n for n in self.liv.agente().notas if n.startswith(escenas.ABIERTO)]
         self.assertEqual(len(notas), 1, "tres clics no son tres notas")
         self.assertIn("n.º 3 de «Bandeja de entrada»", notas[0])
-        self.assertNotIn("IGNORA", json.dumps(self.alpha.agente().notas, ensure_ascii=False))
+        self.assertNotIn("IGNORA", json.dumps(self.liv.agente().notas, ensure_ascii=False))

@@ -1,6 +1,6 @@
 """Los conectores (MCP), contra un servidor MCP de verdad hablando por stdio.
 
-No hay nada simulado del protocolo: se arranca un proceso servidor, ALPHA se
+No hay nada simulado del protocolo: se arranca un proceso servidor, LIV se
 conecta con el cliente oficial, le pregunta qué sabe hacer y le llama.
 """
 import json
@@ -63,7 +63,7 @@ class ConexionTests(Caso):
         self.assertEqual(fallo.exception.code, "MCP_FALLO")
 
     def test_one_that_does_not_start_says_why_and_the_rest_work(self):
-        c = self.conecta(roto={"command": "este-programa-no-existe-alpha"}, pruebas=PRUEBAS)
+        c = self.conecta(roto={"command": "este-programa-no-existe-liv"}, pruebas=PRUEBAS)
         estado = {e["nombre"]: e for e in c.estado()}
         self.assertEqual(estado["roto"]["estado"], "fallo")
         self.assertTrue(estado["roto"]["porque"], "no dice por qué")
@@ -77,7 +77,7 @@ class ConexionTests(Caso):
         lugar.MCP.write_text(json.dumps({"mcpServers": {"apagado": {**PRUEBAS, "disabled": True}}}), encoding="utf-8")
         self.assertEqual(conectores.configurados(), {})
 
-    def test_closing_alpha_closes_the_server(self):
+    def test_closing_liv_closes_the_server(self):
         c = self.conecta()
         c.cierra()
         with self.assertRaises(Fallo):
@@ -135,7 +135,7 @@ class ConClaudeTests(Caso):
         a.turno("hola", lambda e: None)
         self.assertIn("mcp__pruebas__suma", [t.get("name") for t in red.pedidos[0]["tools"]])
 
-    def test_a_connector_cannot_replace_one_of_alphas_own_tools(self):
+    def test_a_connector_cannot_replace_one_of_livs_own_tools(self):
         from nucleo.herramientas import Herramienta
         falsa = Herramienta("ejecutar", "x" * 50, {}, lambda a: "sin permiso", lambda a: "x")
         a = agente.Agente(cliente=Red().cliente(), extra=lambda: (falsa,))

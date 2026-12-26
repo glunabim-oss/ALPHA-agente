@@ -22,7 +22,7 @@ from . import (VERSION, agenda, avisos, conectores, contactos, correo, diario, e
                tecla, tiempo, vozpro)
 from .agente import Agente
 from .errores import Fallo
-from .habla import Hablador
+from .habla import Hablador, nombra
 
 WEB = Path(__file__).resolve().parent.parent / "ui"
 ARCHIVOS = {
@@ -42,7 +42,7 @@ ARCHIVOS = {
     "/icono.svg": ("icono.svg", "image/svg+xml"),
     # La marca de GELA Engineering Lab (la cabecera) y los trazos de plano de detras del retrato.
     "/gela.svg": ("gela.svg", "image/svg+xml"), "/plano.svg": ("plano.svg", "image/svg+xml"),
-    # La letra de la ventana donde no hay Segoe UI (Selawik, con licencia abierta): viaja con ALPHA, no se pide a internet.
+    # La letra de la ventana donde no hay Segoe UI (Selawik, con licencia abierta): viaja con LIV, no se pide a internet.
     "/selawik-400.woff2": ("selawik-400.woff2", "font/woff2"),
     "/selawik-600.woff2": ("selawik-600.woff2", "font/woff2"),
     "/selawik-700.woff2": ("selawik-700.woff2", "font/woff2"),
@@ -95,7 +95,7 @@ class Sentidos:
         if not self._sin_filtro:
             # Con el filtro de voz, el silencio y el ruido se quitan antes de
             # transcribir. Sin él, Whisper se inventa frases donde no hay nadie
-            # hablando, y ALPHA contestaba a cosas que nadie dijo.
+            # hablando, y LIV contestaba a cosas que nadie dijo.
             try:
                 return " ".join(voice.MARK.sub("", voice.transcribe(audio, dictate=False)).split())
             except Fallo as fallo:
@@ -107,6 +107,7 @@ class Sentidos:
         return voice.transcribe(audio, dictate=True)
 
     def di(self, texto: str):
+        texto = nombra(texto)                      # «LIV» en mayusculas, una voz lo deletrea
         # La voz profesional, si la persona ha puesto una. Si falla, sigue la de antes.
         audio = vozpro.di(texto)
         if audio is not None:
@@ -164,7 +165,7 @@ class Sentidos:
         sabido = voice.chosen_device()
         if sabido:
             threading.Thread(target=voice.start_hearing, args=(sabido,), daemon=True,
-                             name="alpha-oido").start()
+                             name="liv-oido").start()
 
     def cierra(self) -> None:
         from sentidos import voice
@@ -173,14 +174,14 @@ class Sentidos:
         voice.retire_hearing(force=True)
 
     def recarga(self) -> None:
-        """Tras instalar algo: volver a elegir el oído y cargarlo, sin cerrar ALPHA."""
+        """Tras instalar algo: volver a elegir el oído y cargarlo, sin cerrar LIV."""
         self._elegido = False
         self._sin_filtro = False
-        threading.Thread(target=self.calienta, daemon=True, name="alpha-recarga").start()
+        threading.Thread(target=self.calienta, daemon=True, name="liv-recarga").start()
 
 
-class Alpha:
-    """Lo que vive mientras ALPHA esta abierta: el agente, los audios listos y la tecla."""
+class Liv:
+    """Lo que vive mientras LIV esta abierta: el agente, los audios listos y la tecla."""
 
     def __init__(self, agente=None, sentidos=None):
         self.clave = secrets.token_urlsafe(32)
@@ -260,15 +261,15 @@ def _json(dato) -> bytes:
 
 class Puerta(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "ALPHA"
+    server_version = "LIV"
     sys_version = ""
 
     def log_message(self, *_):                    # nada a la consola: llevaria lo que dices
         pass
 
     @property
-    def alpha(self) -> Alpha:
-        return self.server.alpha
+    def liv(self) -> Liv:
+        return self.server.liv
 
     def _cabeceras(self, codigo, tipo, largo=None):
         self.send_response(codigo)
@@ -310,7 +311,7 @@ class Puerta(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception as exc:                  # noqa: BLE001 - la puerta no se cae
-            self._falla(Fallo(f"ALPHA ha fallado por dentro ({type(exc).__name__}).",
+            self._falla(Fallo(f"LIV ha fallado por dentro ({type(exc).__name__}).",
                               "INTERNO", 500))
 
     def _cuerpo(self) -> bytes:
@@ -327,11 +328,11 @@ class Puerta(BaseHTTPRequestHandler):
         cuerpo = self._cuerpo()
         if not self.path.startswith("/api/"):
             raise Fallo("No existe.", "NO_EXISTE", 404)
-        if not secrets.compare_digest(self.headers.get("X-Alpha") or "", self.alpha.clave):
-            raise Fallo("Abre ALPHA desde INICIAR_ALPHA.cmd.", "SIN_LLAVE", 403)
+        if not secrets.compare_digest(self.headers.get("X-Liv") or "", self.liv.clave):
+            raise Fallo("Abre LIV desde INICIAR_LIV.cmd.", "SIN_LLAVE", 403)
         origen = self.headers.get("Origin")
         if origen and origen != f"http://127.0.0.1:{self.server.server_port}":
-            raise Fallo("Esa peticion no viene de la ventana de ALPHA.", "ORIGEN", 403)
+            raise Fallo("Esa peticion no viene de la ventana de LIV.", "ORIGEN", 403)
         ruta = self.path[len("/api/"):]
         sonido = (self.headers.get("Content-Type") or "").startswith(("audio/", "application/octet"))
         if sonido:
@@ -343,7 +344,7 @@ class Puerta(BaseHTTPRequestHandler):
                 raise Fallo("Peticion ilegible.", "ILEGIBLE", 400) from None
             if not isinstance(dato, dict):
                 raise Fallo("Peticion ilegible.", "ILEGIBLE", 400)
-        a = self.alpha
+        a = self.liv
         if ruta == "turno":
             self._turno(cuerpo if sonido else None, str(dato.get("texto") or ""))
         elif ruta == "permiso":
@@ -352,7 +353,7 @@ class Puerta(BaseHTTPRequestHandler):
             audio = a.audio(dato.get("n"))
             self._responde(audio, _tipo(audio))
         elif ruta == "voz_navegador":
-            # Que voz del navegador prefiere la persona. Vacio: la que ALPHA elija.
+            # Que voz del navegador prefiere la persona. Vacio: la que LIV elija.
             lugar.ajusta(voz_navegador=str(dato.get("nombre") or "")[:160])
             self._responde(_json(a.estado()))
         elif ruta == "velocidad":
@@ -458,7 +459,7 @@ class Puerta(BaseHTTPRequestHandler):
             except Exception:                  # noqa: BLE001 - una agenda rota no tumba la tecla ni los avisos
                 citas = []
             for cita in citas:
-                a.agente().anota(f"[ALPHA le ha avisado de una cita de su agenda: {cita['texto']}]")
+                a.agente().anota(f"[LIV le ha avisado de una cita de su agenda: {cita['texto']}]")
             tocan = tocan + [c | {"cita": True} for c in citas]
             # Lo que hace sola: las rutinas a las que les llega la hora y las carpetas que vigila.
             try:
@@ -466,12 +467,12 @@ class Puerta(BaseHTTPRequestHandler):
             except Exception:                  # noqa: BLE001 - lo que hace sola no tumba la tecla ni los avisos
                 novedades = []
             for novedad in novedades:
-                a.agente().anota(novedad.pop("nota", "") or f"[ALPHA le ha dicho por su cuenta: {novedad['texto']}]")
+                a.agente().anota(novedad.pop("nota", "") or f"[LIV le ha dicho por su cuenta: {novedad['texto']}]")
             hechos = encargos.acabados()
             for hecho in hechos:
                 que = (f"La rutina «{hecho['titulo']}» ha saltado" if hecho.get("origen") == "rutina"
                        else f"El encargo {hecho['n']} «{hecho['titulo']}» ha acabado")
-                a.agente().anota(f"[{que} ({encargos.COMO[hecho['como']]}) y ALPHA ya se lo ha dicho: "
+                a.agente().anota(f"[{que} ({encargos.COMO[hecho['como']]}) y LIV ya se lo ha dicho: "
                                  f"{hecho['dice'][:340]}]")
             self._responde(_json({"llamada": llamada, "avisos": tocan, "encargos": hechos, "novedades": novedades}))
         elif ruta == "calla":
@@ -538,7 +539,7 @@ class Puerta(BaseHTTPRequestHandler):
             encargos.para(dato.get("n"))
             self._responde(_json(tablero.vivo()))
         elif ruta == "salir":
-            encargos.cierra()                      # que nada siga gastando con ALPHA cerrada
+            encargos.cierra()                      # que nada siga gastando con LIV cerrada
             self._responde(_json({"adios": True}))
             a.salir.set()
         else:
@@ -547,7 +548,7 @@ class Puerta(BaseHTTPRequestHandler):
     # ───── Los turnos ─────────────────────────────────────────────────────
 
     def _turno(self, audio, texto):
-        a = self.alpha
+        a = self.liv
 
         def trabajo(emite):
             dicho = texto
@@ -578,7 +579,7 @@ class Puerta(BaseHTTPRequestHandler):
 
     def _fluye(self, trabajo):
         """Un turno: el agente trabaja en su hilo y aqui se va contando lo que pasa."""
-        a = self.alpha
+        a = self.liv
         if a.agente().cerrojo.locked():
             raise Fallo("Todavia estoy con lo anterior.", "OCUPADA", 409)
         self._cabeceras(200, "application/x-ndjson; charset=utf-8")
@@ -592,11 +593,11 @@ class Puerta(BaseHTTPRequestHandler):
                 cola.put({"t": "fallo", "d": str(fallo), "codigo": fallo.code})
                 fin = {}
             except Exception as exc:              # noqa: BLE001
-                cola.put({"t": "fallo", "d": f"ALPHA ha fallado por dentro "
+                cola.put({"t": "fallo", "d": f"LIV ha fallado por dentro "
                                              f"({type(exc).__name__}).", "codigo": "INTERNO"})
                 fin = {}
             cola.put({"t": "_fin", "fin": fin})
-        threading.Thread(target=corre, daemon=True, name="alpha-turno").start()
+        threading.Thread(target=corre, daemon=True, name="liv-turno").start()
         fin, sigue = {}, True
         # Cuánto tarda cada parte: sin esto, «va lento» no dice dónde.
         empezo, oido_s, primera, voz, oyo, fallo = time.monotonic(), 0.0, None, None, "", ""
@@ -658,10 +659,10 @@ def _tipo(audio: bytes) -> str:
 class Servidor(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, alpha: Alpha | None = None, puerto: int = 0):
+    def __init__(self, liv: Liv | None = None, puerto: int = 0):
         super().__init__(("127.0.0.1", puerto), Puerta)
-        self.alpha = alpha or Alpha()
+        self.liv = liv or Liv()
 
     @property
     def enlace(self) -> str:
-        return f"http://127.0.0.1:{self.server_port}/#{self.alpha.clave}"
+        return f"http://127.0.0.1:{self.server_port}/#{self.liv.clave}"

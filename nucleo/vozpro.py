@@ -1,7 +1,7 @@
 """La voz profesional: una voz de estudio, por internet y de pago (ElevenLabs).
 
 Es opcional y la pone la persona con su propia clave. Con ella, cada frase que
-ALPHA dice viaja a ElevenLabs y vuelve en audio; lo que la persona dice no va
+LIV dice viaja a ElevenLabs y vuelve en audio; lo que la persona dice no va
 alli. Si falla, habla la voz que ya habia (la del navegador o la del PC) y se
 dice por que: muda no se queda.
 
@@ -119,7 +119,7 @@ def _pide(metodo: str, ruta: str, clave: str, cuerpo: dict | None = None, plazo:
     """Una peticion. Devuelve los bytes de la respuesta, o lanza un Fallo que se puede ensenar."""
     plazo = plazo or PLAZO
     datos = json.dumps(cuerpo, ensure_ascii=False).encode("utf-8") if cuerpo is not None else None
-    cabeceras = {"xi-api-key": clave, "Accept": "*/*", "User-Agent": "ALPHA"}
+    cabeceras = {"xi-api-key": clave, "Accept": "*/*", "User-Agent": "LIV"}
     if datos is not None:
         cabeceras["Content-Type"] = "application/json"
     peticion = urllib.request.Request(BASE + ruta, data=datos, headers=cabeceras, method=metodo)
@@ -149,7 +149,7 @@ def _espanola(voz: dict) -> bool:
 
 
 def _vale(voz: dict) -> int:
-    """Cuanto encaja una voz con ALPHA: en espanol, de mujer, y antes las de la persona."""
+    """Cuanto encaja una voz con LIV: en espanol, de mujer, y antes las de la persona."""
     etiquetas = voz.get("labels") or {}
     puntos = 0
     if _espanola(voz):

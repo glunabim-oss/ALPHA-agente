@@ -1,7 +1,7 @@
 """Lo que se mira en un Windows recién estrenado, sin gráfica y sin nada instalado.
 
 No es una prueba de unittest: la lanza el CI en un Windows de GitHub después de
-INICIAR_ALPHA.cmd, con el Python que ALPHA se trajo sola y el oído que se instaló sola.
+INICIAR_LIV.cmd, con el Python que LIV se trajo sola y el oído que se instaló sola.
 Oye de verdad: transcribe con el procesador la voz que viene en el ZIP.
 """
 import sys
@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from nucleo import lugar, maquina, nube
-from nucleo.servidor import Alpha
+from nucleo.servidor import Liv
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -24,9 +24,9 @@ def main() -> int:
             mal.append(que)
 
     propio = lugar.AGENTE.parent / "python312"
-    mira("Corre con el Python que ALPHA se trajo", Path(sys.executable).parent == propio, sys.executable)
+    mira("Corre con el Python que LIV se trajo", Path(sys.executable).parent == propio, sys.executable)
     mira("Es Python 3.12 de 64 bits", sys.version_info[:2] == (3, 12) and sys.maxsize > 2 ** 32, sys.version.split()[0])
-    mira("El paquete de Claude está en la carpeta de ALPHA", nube.paquete_listo())
+    mira("El paquete de Claude está en la carpeta de LIV", nube.paquete_listo())
     equipo = maquina.mira()
     quiere = maquina.plan(equipo)
     mira("Reconoce el procesador y la memoria", bool(equipo["cpu"]) and equipo["nucleos"] > 0 and equipo["ram_gb"] > 1,
@@ -34,15 +34,15 @@ def main() -> int:
     mira("Ve que no hay tarjeta NVIDIA y planea en consecuencia",
          (quiere["oido"], quiere["donde"], quiere["voz_natural"]) == ("small", "cpu", False),
          quiere["frase"] + " (" + quiere["porque"] + ")")
-    mira("ALPHA se instaló sola todo lo que este PC puede usar",
+    mira("LIV se instaló sola todo lo que este PC puede usar",
          maquina.estado()["falta"] == [], maquina.estado()["falta"])
-    estado = Alpha().estado()
+    estado = Liv().estado()
     mira("La ventana recibe qué equipo es", estado["equipo"]["texto"] == maquina.texto(equipo))
     mira("El oído consta como instalado", estado["oido"]["listo"], estado["oido"])
     mira("Sin gráfica bajó solo el oído pequeño", voice.ears_here() == ["small"], voice.ears_here())
 
-    voz = (RAIZ / "sentidos" / "voz-alpha.wav").read_bytes()          # 9 s de habla, a 24 kHz
-    sentidos = Alpha().sentidos
+    voz = (RAIZ / "sentidos" / "voz-liv.wav").read_bytes()          # 9 s de habla, a 24 kHz
+    sentidos = Liv().sentidos
     for vuelta in ("en frío, cargando el modelo", "ya cargado"):
         empezo = time.monotonic()
         try:

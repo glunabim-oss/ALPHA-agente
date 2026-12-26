@@ -1,8 +1,8 @@
-"""La voz de ALPHA. Un proceso que vive mientras ALPHA viva.
+"""La voz de LIV. Un proceso que vive mientras LIV viva.
 
 Whisper arranca y muere en cada frase a proposito: libera la tarjeta y un
 fallo no se lleva nada. Aqui no se puede hacer igual. Cargar este modelo
-tarda unos segundos, y ALPHA habla muchas veces por minuto: arrancar un
+tarda unos segundos, y LIV habla muchas veces por minuto: arrancar un
 proceso por frase significaria esperar esos segundos CADA VEZ.
 
 Asi que este vive. Lee una linea de JSON por la entrada, escribe el WAV y
@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-VOICE = HERE / "voz-alpha.wav"      # De quien es la voz. Sintetica, de nadie real.
+VOICE = HERE / "voz-liv.wav"      # De quien es la voz. Sintetica, de nadie real.
 MOST = 600                          # Caracteres por frase.
 # Lo que se escogio escuchando, no a ojo: referencia expresiva y emocion alta.
 # Con una referencia plana la voz sale plana, por mucho que subas esto.
@@ -72,7 +72,7 @@ def own_channel():
 
 
 def mark(stage, detail=""):
-    print("ALPHA_STEP", stage, *([detail] if detail else []),
+    print("LIV_STEP", stage, *([detail] if detail else []),
           file=sys.stderr, flush=True)
 
 
@@ -91,7 +91,7 @@ def main():
         sys.path.insert(0, str(HERE))
         from audio import open_cuda_libraries
         found = open_cuda_libraries()
-        print("ALPHA_CUDA_DIRS", found, file=sys.stderr, flush=True)
+        print("LIV_CUDA_DIRS", found, file=sys.stderr, flush=True)
         import torch
         import torchaudio
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
@@ -104,7 +104,7 @@ def main():
             # Mejor decirlo que cargar: sin sitio, cada frase tardaria minutos.
             raise RuntimeError(f"La grafica solo tiene {room[0]} MB libres de {room[1]} y la voz "
                                f"necesita unos {NEEDS}. Cierra lo que la este usando (un juego, "
-                               "otro programa de IA) y vuelve a abrir ALPHA.")
+                               "otro programa de IA) y vuelve a abrir LIV.")
         engine = ChatterboxMultilingualTTS.from_pretrained(device=where)
         stage = "VOICE"
         mark(stage)
@@ -119,25 +119,25 @@ def main():
             mark(stage)
             began = time.monotonic()
             speak(engine, "Hola.")
-            print("ALPHA_WARM", round(time.monotonic() - began, 1), file=sys.stderr, flush=True)
+            print("LIV_WARM", round(time.monotonic() - began, 1), file=sys.stderr, flush=True)
             room = card_room(torch)
         if room:
-            print("ALPHA_VRAM", room[0], room[1], file=sys.stderr, flush=True)
-        print("ALPHA_SPEAK_READY", where, file=sys.stderr, flush=True)
+            print("LIV_VRAM", room[0], room[1], file=sys.stderr, flush=True)
+        print("LIV_SPEAK_READY", where, file=sys.stderr, flush=True)
     except BaseException as exc:                  # noqa: BLE001
         mark(stage, type(exc).__name__)
-        print("ALPHA_WHY", " ".join(str(exc).split())[:400], file=sys.stderr, flush=True)
+        print("LIV_WHY", " ".join(str(exc).split())[:400], file=sys.stderr, flush=True)
         return 1
 
     if "--probar" in sys.argv:
         # El instalador lo usa para bajar el modelo y ver que habla de verdad.
         wav = speak(engine, "Hola. Ya puedo hablar.")
         seconds = round(wav.shape[-1] / engine.sr, 2)
-        print("ALPHA_SPEAK_OK", where, seconds, file=sys.stderr, flush=True)
+        print("LIV_SPEAK_OK", where, seconds, file=sys.stderr, flush=True)
         answer({"ok": True, "where": where, "seconds": seconds})
         return 0
 
-    folder = Path(tempfile.mkdtemp(prefix="alpha-voz-"))
+    folder = Path(tempfile.mkdtemp(prefix="liv-voz-"))
     count = 0
     for line in sys.stdin:
         line = line.strip()

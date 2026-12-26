@@ -1,4 +1,4 @@
-"""Las manos de ALPHA en Windows: abrir cosas, las teclas, la pantalla, una orden.
+"""Las manos de LIV en Windows: abrir cosas, las teclas, la pantalla, una orden.
 
 Todo esto son llamadas a Windows sin dependencias. Fuera de Windows no hace
 nada y lo dice: no se finge.
@@ -81,7 +81,7 @@ def elige(dicho: str, cosas: list[tuple[str, str]]):
     """Cual es la que dijo: (elegida, parecidas). Si hay duda, ninguna.
 
     Abrir el programa equivocado es peor que preguntar: con empate se devuelven
-    las candidatas para que ALPHA pregunte cual.
+    las candidatas para que LIV pregunte cual.
     """
     quiero = plano(dicho)
     if not quiero:
@@ -199,7 +199,7 @@ def bloquear() -> str:
 CAPTURA = (
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
     "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
-    "$p=$env:ALPHA_CAPTURA;"
+    "$p=$env:LIV_CAPTURA;"
     "$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
     "$i=New-Object System.Drawing.Bitmap $b.Width,$b.Height;"
     "$g=[System.Drawing.Graphics]::FromImage($i);"
@@ -228,7 +228,7 @@ def captura() -> bytes:
     try:
         hecho = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", CAPTURA],
-            env={**os.environ, "ALPHA_CAPTURA": str(ruta)},
+            env={**os.environ, "LIV_CAPTURA": str(ruta)},
             capture_output=True, timeout=30, creationflags=SIN_VENTANA)
         datos = ruta.read_bytes() if ruta.is_file() else b""
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -251,8 +251,8 @@ def captura() -> bytes:
 ENCOGE = (
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
     "Add-Type -AssemblyName System.Drawing;"
-    "$o=[System.Drawing.Image]::FromFile($env:ALPHA_FOTO);"
-    "$f=[Math]::Min(1.0,[double]$env:ALPHA_LADO/[Math]::Max($o.Width,$o.Height));"
+    "$o=[System.Drawing.Image]::FromFile($env:LIV_FOTO);"
+    "$f=[Math]::Min(1.0,[double]$env:LIV_LADO/[Math]::Max($o.Width,$o.Height));"
     "$w=[Math]::Max(1,[int]($o.Width*$f));$h=[Math]::Max(1,[int]($o.Height*$f));"
     "$b=New-Object System.Drawing.Bitmap $w,$h;"
     "$g=[System.Drawing.Graphics]::FromImage($b);"
@@ -263,7 +263,7 @@ ENCOGE = (
     "$p=New-Object System.Drawing.Imaging.EncoderParameters 1;"
     "$p.Param[0]=New-Object System.Drawing.Imaging.EncoderParameter("
     "[System.Drawing.Imaging.Encoder]::Quality,[long]88);"
-    "$b.Save($env:ALPHA_SALE,$c,$p);"
+    "$b.Save($env:LIV_SALE,$c,$p);"
     "$g.Dispose();$b.Dispose();$o.Dispose()"
 )
 JPEG = b"\xff\xd8\xff"
@@ -279,7 +279,7 @@ def encoge(ruta, lado: int = 2576) -> bytes:
     try:
         hecho = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", ENCOGE],
-            env={**os.environ, "ALPHA_FOTO": str(ruta), "ALPHA_SALE": str(sale), "ALPHA_LADO": str(int(lado))},
+            env={**os.environ, "LIV_FOTO": str(ruta), "LIV_SALE": str(sale), "LIV_LADO": str(int(lado))},
             capture_output=True, timeout=60, creationflags=SIN_VENTANA)
         datos = sale.read_bytes() if sale.is_file() else b""
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -331,10 +331,10 @@ def _legible_lineas(crudo) -> str:
     return crudo.decode("latin-1").strip()
 
 
-# ───── La ventana de ALPHA ────────────────────────────────────────────────
+# ───── La ventana de LIV ────────────────────────────────────────────────
 
-def al_frente(titulo: str = "ALPHA") -> bool:
-    """Traer la ventana de ALPHA delante. Lo usa la tecla de llamada."""
+def al_frente(titulo: str = "LIV") -> bool:
+    """Traer la ventana de LIV delante. Lo usa la tecla de llamada."""
     try:
         user32 = ctypes.windll.user32
         firma = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)

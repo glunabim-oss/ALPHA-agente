@@ -1,7 +1,7 @@
 """El correo: mirar el buzon, leer un mensaje, guardar un adjunto y escribir.
 
 Con tu cuenta y desde tu PC, por las dos puertas de cualquier programa de correo:
-IMAP para leer y SMTP para enviar. Entre tu servidor de correo y ALPHA no hay nadie.
+IMAP para leer y SMTP para enviar. Entre tu servidor de correo y LIV no hay nadie.
 
 Cuatro reglas:
 
@@ -206,7 +206,7 @@ def resumen() -> dict:
             "ultimo": {k: nuevo[k] for k in ("n", "quien", "asunto", "cuando")} if nuevo else None}
 
 
-ASOMA = 600.0               # segundos entre dos miradas a la bandeja de entrada mientras ALPHA esta abierta
+ASOMA = 600.0               # segundos entre dos miradas a la bandeja de entrada mientras LIV esta abierta
 
 
 def asoma() -> bool:
@@ -223,7 +223,7 @@ def asoma() -> bool:
 
 
 def ronda(salir, cada=ASOMA) -> None:
-    """Asomarse al abrir ALPHA y luego cada diez minutos, hasta que se cierre."""
+    """Asomarse al abrir LIV y luego cada diez minutos, hasta que se cierre."""
     asoma()
     while not salir.wait(cada):
         asoma()
@@ -246,7 +246,7 @@ def _proveedor(dominio: str):
     marca = dominio.split(".")[0]
     if marca in MICROSOFT:
         raise Fallo("Las cuentas @outlook, @hotmail y @live ya no dejan entrar con contraseña a programas como "
-                    "ALPHA: Microsoft exige su propio inicio de sesión, que ALPHA todavía no tiene. De momento el "
+                    "LIV: Microsoft exige su propio inicio de sesión, que LIV todavía no tiene. De momento el "
                     "correo funciona con Gmail, Yahoo, iCloud, Hostinger y los correos de empresa con IMAP. Si lo "
                     "tuyo es un correo de otro sitio que lees con el programa Outlook, pon esa dirección: sí vale.",
                     "CORREO_MICROSOFT", 422)
@@ -1087,7 +1087,7 @@ def _de_internet(ruta: Path) -> None:
 
 
 def guarda_adjunto(numero, adjunto="", carpeta="", al_tocar=None) -> str:
-    """Dejar un adjunto en Documentos\\ALPHA\\Adjuntos. Nunca pisa otro, y lo que ejecuta cosas no se guarda."""
+    """Dejar un adjunto en Documentos\\LIV\\Adjuntos. Nunca pisa otro, y lo que ejecuta cosas no se guarda."""
     crudo, _datos, entero, _sitio = _correo(numero, carpeta)
     adjuntos = _adjuntos(_mensaje(crudo))
     if not adjuntos:
@@ -1116,7 +1116,7 @@ def guarda_adjunto(numero, adjunto="", carpeta="", al_tocar=None) -> str:
     if len(datos) > ADJUNTO:
         raise Fallo(f"«{nombre}» pesa {_peso(len(datos))}: es demasiado para guardarlo desde aquí.",
                     "ADJUNTO_GRANDE", 413)
-    base = (pc.carpeta("documentos") or archivos.casa()) / "ALPHA" / "Adjuntos"
+    base = (pc.carpeta("documentos") or archivos.casa()) / "LIV" / "Adjuntos"
     try:
         base.mkdir(parents=True, exist_ok=True)
         destino, n = base / nombre, 1

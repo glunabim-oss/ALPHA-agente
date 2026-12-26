@@ -15,7 +15,7 @@ class ModoTests(unittest.TestCase):
         parche = mock.patch.dict(os.environ)
         parche.start()
         self.addCleanup(parche.stop)
-        os.environ.pop("ALPHA_MODO", None)
+        os.environ.pop("LIV_MODO", None)
 
     def test_nobody_chooses_for_the_person(self):
         # Sin elegir no es ni lo uno ni lo otro: la pantalla pregunta.
@@ -31,7 +31,7 @@ class ModoTests(unittest.TestCase):
 
     def test_the_environment_can_force_it(self):
         lugar.ajusta(modo="linea")
-        os.environ["ALPHA_MODO"] = "local"
+        os.environ["LIV_MODO"] = "local"
         self.assertEqual(lugar.modo(), "local")
 
     def test_online_nothing_of_this_pc_is_loaded_or_asked_to_speak(self):
@@ -102,7 +102,7 @@ class RutaTests(CasoServidor):
     def test_choosing_online_saves_it_and_lets_go_of_the_engines(self):
         self.abre()
         cerrados = []
-        self.alpha.sentidos.cierra = lambda: cerrados.append(1)
+        self.liv.sentidos.cierra = lambda: cerrados.append(1)
         with mock.patch.object(instala, "automatica", lambda *a, **k: self.fail("instaló algo en línea")):
             codigo, _, crudo = self.pide("/api/modo", {"modo": "linea"})
         self.assertEqual((codigo, json.loads(crudo)["modo"]), (200, "linea"))
@@ -119,7 +119,7 @@ class RutaTests(CasoServidor):
     def test_choosing_this_pc_with_everything_installed_loads_the_engines(self):
         self.abre()
         cargas = []
-        self.alpha.sentidos.recarga = lambda: cargas.append(1)
+        self.liv.sentidos.recarga = lambda: cargas.append(1)
         with mock.patch.object(instala, "automatica", lambda *a, **k: False):
             self.pide("/api/modo", {"modo": "local"})
         self.assertEqual(cargas, [1])
@@ -128,8 +128,8 @@ class RutaTests(CasoServidor):
         self.abre()
         self.pide("/api/modo", {"modo": "linea"})
         hecho = []
-        self.alpha.sentidos.recarga = lambda: hecho.append("recarga")
-        self.alpha.sentidos.cierra = lambda: hecho.append("cierra")
+        self.liv.sentidos.recarga = lambda: hecho.append("recarga")
+        self.liv.sentidos.cierra = lambda: hecho.append("cierra")
         self.assertFalse(json.loads(self.pide("/api/estado")[2])["voz_pc"])
         dicho = json.loads(self.pide("/api/voz_pc", {"usar": True})[2])
         self.assertTrue(dicho["voz_pc"])
@@ -144,7 +144,7 @@ class RutaTests(CasoServidor):
         with mock.patch.object(instala, "automatica", lambda *a, **k: False):
             self.pide("/api/modo", {"modo": "local"})
         hecho = []
-        self.alpha.sentidos.cierra = lambda: hecho.append("cierra")
+        self.liv.sentidos.cierra = lambda: hecho.append("cierra")
         self.pide("/api/voz_pc", {"usar": False})
         self.assertEqual(hecho, [], "en este PC el oído y la voz siguen haciendo falta")
 
@@ -173,7 +173,7 @@ class RutaTests(CasoServidor):
         dicho = json.loads(self.pide("/api/voz_navegador", {"nombre": nombre})[2])
         self.assertEqual(dicho["voz_navegador"], nombre)
         self.assertEqual(lugar.ajustes()["voz_navegador"], nombre)
-        self.pide("/api/voz_navegador", {"nombre": ""})          # vacío: vuelve a elegir ALPHA
+        self.pide("/api/voz_navegador", {"nombre": ""})          # vacío: vuelve a elegir LIV
         self.assertEqual(json.loads(self.pide("/api/estado")[2])["voz_navegador"], "")
 
     def test_a_mode_that_does_not_exist_is_refused(self):

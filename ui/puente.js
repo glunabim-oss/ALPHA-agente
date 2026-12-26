@@ -6,12 +6,12 @@
    línea a línea, y se enseña y se dice según llega.
 
    Tres reglas:
-   · Lo que ALPHA hace se ve, y lo que sale de tu PC se marca.
+   · Lo que LIV hace se ve, y lo que sale de tu PC se marca.
    · Un fallo se dice con su motivo. Quedarse muda es peor que fallar.
    · Lo que no se deshace no se hace sin que tú pulses. */
 const $=id=>document.getElementById(id);
-const llave=location.hash.slice(1)||sessionStorage.getItem('alpha-llave')||'';
-sessionStorage.setItem('alpha-llave',llave);
+const llave=location.hash.slice(1)||sessionStorage.getItem('liv-llave')||'';
+sessionStorage.setItem('liv-llave',llave);
 history.replaceState(null,'','/');
 
 const PULSO=1500, SILENCIOS=6;
@@ -26,9 +26,9 @@ async function pide(ruta,cuerpo={},audio=false){
   let r;
   try{
     r=await fetch('/api/'+ruta,{method:'POST',
-      headers:{'X-Alpha':llave,'Content-Type':audio?'audio/wav':'application/json'},
+      headers:{'X-Liv':llave,'Content-Type':audio?'audio/wav':'application/json'},
       body:audio?cuerpo:JSON.stringify(cuerpo)});
-  }catch(e){throw Error('ALPHA no contesta. Si la cerraste, vuelve a abrir INICIAR_ALPHA.cmd.')}
+  }catch(e){throw Error('LIV no contesta. Si la cerraste, vuelve a abrir INICIAR_LIV.cmd.')}
   if(!r.ok){
     let d={};
     try{d=await r.json()}catch(e){}
@@ -72,11 +72,11 @@ function rotulo(nombre){
   return nombre==='respondiendo'?'respondiendo · Esc la calla':nombre;
 }
 const LARGA=320, MUCHA=600;
-const oyeNivel=v=>{AlphaCara.voz(v);AlphaTablero.micro(v)};
+const oyeNivel=v=>{LivCara.voz(v);LivTablero.micro(v)};
 function pon(nombre){
   etapa=nombre;
-  AlphaCara.estado(CARA[nombre]||'espera');
-  if(nombre!=='escuchando'&&nombre!=='respondiendo')AlphaCara.voz(nombre==='reposo'?0:.14);
+  LivCara.estado(CARA[nombre]||'espera');
+  if(nombre!=='escuchando'&&nombre!=='respondiendo')LivCara.voz(nombre==='reposo'?0:.14);
   $('estado').textContent=rotulo(nombre);
   $('estado').classList.toggle('vivo',nombre!=='reposo');
   $('mic').classList.toggle('oyendo',viva);
@@ -93,7 +93,7 @@ function di(texto,clase='dice'){
   hilo.append(p);
   while(hilo.childElementCount>80)hilo.firstElementChild.remove();
   hilo.scrollTop=hilo.scrollHeight;
-  if(clase==='pides')AlphaTablero.orden(texto);
+  if(clase==='pides')LivTablero.orden(texto);
   return p;
 }
 function aviso(msg='',fijo=false,botones=[]){
@@ -109,7 +109,7 @@ function aviso(msg='',fijo=false,botones=[]){
   if(msg&&!fijo)avisoReloj=setTimeout(()=>aviso(),12000);
 }
 const fallo=e=>aviso((e&&e.message)||String(e),true);
-const ensena=filas=>{AlphaCara.lecturas(filas);AlphaTablero.sentidos(filas)};
+const ensena=filas=>{LivCara.lecturas(filas);LivTablero.sentidos(filas)};
 function lecturas(){
   if(!estado)return;
   let nombre=(estado.modelos.find(m=>m.id===estado.modelo)||{}).nombre||estado.modelo;
@@ -177,9 +177,9 @@ function tiempos(ev){
   partes.push('total '+seg(t.total));
   if(ev.usd)partes.push(ev.usd.toFixed(3).replace('.',',')+' $');
   di(partes.join(' · '),'hace').classList.add('tiempos');
-  AlphaTablero.tiempos(partes);
+  LivTablero.tiempos(partes);
 }
-// Lo que hace a ALPHA lenta o sorda sin que nada falle: se dice, una vez.
+// Lo que hace a LIV lenta o sorda sin que nada falle: se dice, una vez.
 let avisado='';
 function lentitud(){
   let msg='';
@@ -200,9 +200,9 @@ function lentitud(){
       msg='La gráfica se ha quedado casi llena con mi voz cargada'+(estado.voz.sitio?' ('+estado.voz.sitio[0]+' MB libres de '+estado.voz.sitio[1]+')':'')
         +': irá a tirones. Cierra lo que la esté usando, o usa la voz del navegador (botón «voz»).';
     else if(vozMiaPuesta()&&estado.voz.viva&&estado.voz.donde==='cpu')
-      msg='Mi voz de este PC está funcionando con el procesador y no con la gráfica: cada frase tarda mucho. Usa la del navegador (botón «voz»), o cierra ALPHA y ejecuta PREPARAR_VOZ.cmd.';
+      msg='Mi voz de este PC está funcionando con el procesador y no con la gráfica: cada frase tarda mucho. Usa la del navegador (botón «voz»), o cierra LIV y ejecuta PREPARAR_VOZ.cmd.';
     else if(vozMiaPuesta()&&cargaVoz()&&!esperando){esperaVoz();return}   // ha vuelto a cargar tras el reposo
-    else if(cae)msg='El conector «'+cae.nombre+'» no ha arrancado ('+cae.porque+'). El error del programa está en la ventana negra de ALPHA. El resto funciona.';
+    else if(cae)msg='El conector «'+cae.nombre+'» no ha arrancado ('+cae.porque+'). El error del programa está en la ventana negra de LIV. El resto funciona.';
     if(msg&&msg!==avisado){avisado=msg;aviso(msg,true)}
     return;
   }
@@ -227,14 +227,14 @@ function lentitud(){
     return;
   }
   if(roto)
-    msg='El conector «'+roto.nombre+'» no ha arrancado ('+roto.porque+'). El error del programa está en la ventana negra de ALPHA. El resto funciona.';
+    msg='El conector «'+roto.nombre+'» no ha arrancado ('+roto.porque+'). El error del programa está en la ventana negra de LIV. El resto funciona.';
   else if(eq.falta.length&&estado.oido.listo)
-    msg='Este PC puede con más: '+eq.plan.frase+'. Falta instalar '+lista(eq.falta)+'. Cierra ALPHA y ejecuta PREPARAR_VOZ.cmd: reconoce el equipo e instala solo eso.';
+    msg='Este PC puede con más: '+eq.plan.frase+'. Falta instalar '+lista(eq.falta)+'. Cierra LIV y ejecuta PREPARAR_VOZ.cmd: reconoce el equipo e instala solo eso.';
   else if(estado.voz.instalada&&estado.voz.donde==='cpu')
-    msg=puede?'La voz natural está funcionando con el procesador y no con la gráfica: cada frase tarda mucho. Cierra ALPHA y ejecuta ACTIVAR_VOZ_NATURAL.cmd.'
+    msg=puede?'La voz natural está funcionando con el procesador y no con la gráfica: cada frase tarda mucho. Cierra LIV y ejecuta ACTIVAR_VOZ_NATURAL.cmd.'
       :'La voz natural está funcionando con el procesador, porque este PC no tiene una tarjeta NVIDIA: cada frase tarda mucho.';
   else if(estado.oido.listo&&estado.oido.donde==='cpu'&&puede)
-    msg='El oído no está usando la gráfica de este PC y tarda en entenderte. Cierra ALPHA y ejecuta ACTIVAR_GRAFICA.cmd; si sigue igual, actualiza el controlador de NVIDIA.';
+    msg='El oído no está usando la gráfica de este PC y tarda en entenderte. Cierra LIV y ejecuta ACTIVAR_GRAFICA.cmd; si sigue igual, actualiza el controlador de NVIDIA.';
   if(msg&&msg!==avisado){avisado=msg;aviso(msg,true)}
 }
 const lista=cosas=>cosas.length>1?cosas.slice(0,-1).join(', ')+' y '+cosas.at(-1):cosas[0];
@@ -254,22 +254,22 @@ function pintaEstado(){
   pideLlave();
   if(estado.clave&&!estado.modo)pideModo();
   // Lo que impide funcionar se dice al abrir, no al primer intento.
-  if(!estado.paquete)aviso('Falta el paquete de Claude. Cierra ALPHA y abre INICIAR_ALPHA.cmd con internet: lo instala solo.',true);
+  if(!estado.paquete)aviso('Falta el paquete de Claude. Cierra LIV y abre INICIAR_LIV.cmd con internet: lo instala solo.',true);
   else if(esFluida()){
     if(!estado.fluida.clave)aviso('Para la conversación fluida falta tu clave de ElevenLabs. Pulsa «voz» y ponla en «voz profesional».',true);
   }
   else if(estado.modo!=='local'){
-    if(estado.modo==='linea'&&!AlphaOido.dictable)
+    if(estado.modo==='linea'&&!LivOido.dictable)
       aviso('Este navegador no trae reconocimiento de voz en línea: puedes escribirme, o elegir «en este PC» con el botón «voz».',true);
   }
   else if(instalando())sigueInstalacion();
   else if(estado.instalando&&estado.instalando.error)aviso(estado.instalando.error+REINTENTA,true);
-  else if(!estado.oido.listo)aviso('Para hablarme falta instalar el oído: de momento puedes escribirme. Cierra ALPHA y ejecuta PREPARAR_VOZ.cmd: reconoce este PC e instala lo que le va bien.');
+  else if(!estado.oido.listo)aviso('Para hablarme falta instalar el oído: de momento puedes escribirme. Cierra LIV y ejecuta PREPARAR_VOZ.cmd: reconoce este PC e instala lo que le va bien.');
   lecturas();
   consumoVoz();
 }
 // Lo gastado en Claude este mes: la cifra, en su lectura de abajo (y en el panel de tu PC).
-const gasto=usd=>{$('gasto').textContent=(usd||0).toFixed(2).replace('.',',');AlphaTablero.mes({claude:usd||0})};
+const gasto=usd=>{$('gasto').textContent=(usd||0).toFixed(2).replace('.',',');LivTablero.mes({claude:usd||0})};
 
 // ───── Lo gastado en ElevenLabs ─────────────────────
 // La cuenta la lleva ElevenLabs y va en créditos, no en dinero: de la misma bolsa
@@ -303,24 +303,24 @@ function pintaConsumo(c){
   caja.hidden=false;
 }
 async function consumoVoz(fresco){
-  if(!(estado&&estado.voz_pro&&estado.voz_pro.clave)){$('indVoz').hidden=true;consumoVisto=null;consumoFallo='';AlphaTablero.mes({voz:null});return null}
+  if(!(estado&&estado.voz_pro&&estado.voz_pro.clave)){$('indVoz').hidden=true;consumoVisto=null;consumoFallo='';LivTablero.mes({voz:null});return null}
   try{
     const c=await dame('voz_consumo',fresco?{fresco:true}:{});
     consumoVisto=c;consumoFallo='';
     pintaConsumo(c);
-    AlphaTablero.mes({voz:c});
+    LivTablero.mes({voz:c});
   }catch(e){
     consumoVisto=null;consumoFallo=(e&&e.message)||String(e);
     pintaConsumo(null);
-    AlphaTablero.mes({voz:null});
+    LivTablero.mes({voz:null});
   }
   return consumoVisto;
 }
 
-// ───── Lo que ALPHA se instala sola ─────────────────────
+// ───── Lo que LIV se instala sola ─────────────────────
 // Al abrirse en un PC nuevo instala el oído sin que nadie abra nada. Aquí se ve
 // que lo está haciendo, por dónde va, y cuándo acaba: entonces ya se le puede hablar.
-const REINTENTA=' Para reintentarlo, cierra ALPHA y vuelve a abrirla. Mientras, puedes escribirme.';
+const REINTENTA=' Para reintentarlo, cierra LIV y vuelve a abrirla. Mientras, puedes escribirme.';
 const instalando=()=>!!(estado&&estado.instalando&&estado.instalando.activa);
 let siguiendo=false;
 async function sigueInstalacion(cada=2000){
@@ -399,7 +399,7 @@ function pideLlave(motivo=''){
 
 // ───── El correo ───────────────────────────────────────────────────
 // La cuenta se pone aquí, nunca hablando: la contraseña no pasa por Claude ni por
-// el micrófono. Va de esta ventana a ALPHA, que entra de verdad antes de guardarla.
+// el micrófono. Va de esta ventana a LIV, que entra de verdad antes de guardarla.
 const CORREOS_SABIDOS=/@(gmail\.com|googlemail\.com|yahoo\.[a-z.]+|ymail\.com|rocketmail\.com|icloud\.com|me\.com|mac\.com)$/i;
 function pideCorreo(){
   const vieja=$('buzon');
@@ -414,7 +414,7 @@ function pideCorreo(){
   deja.type='button';deja.textContent='cerrar';deja.onclick=cierra;
   if(puesto){
     fuerte.textContent='Correo puesto: '+estado.correo.direccion+'.';
-    texto.append(fuerte,' ALPHA puede mirarlo, leerlo y prepararte respuestas. Enviar un correo espera siempre tu clic, '
+    texto.append(fuerte,' LIV puede mirarlo, leerlo y prepararte respuestas. Enviar un correo espera siempre tu clic, '
       +'con el correo entero en la pantalla. Leer un correo es mandárselo a Claude.');
     const quita=document.createElement('button');
     quita.type='button';quita.textContent='quitar la cuenta';
@@ -430,8 +430,8 @@ function pideCorreo(){
     return;
   }
   fuerte.textContent='Pon tu correo.';
-  texto.append(fuerte,' ALPHA lo leerá y te preparará respuestas; ningún correo sale sin tu clic. Da igual con qué '
-    +'programa lo leas (Outlook, el móvil, la web): ALPHA habla con el servidor de tu correo. Con un correo de tu '
+  texto.append(fuerte,' LIV lo leerá y te preparará respuestas; ningún correo sale sin tu clic. Da igual con qué '
+    +'programa lo leas (Outlook, el móvil, la web): LIV habla con el servidor de tu correo. Con un correo de tu '
     +'dominio o de tu empresa (Hostinger y parecidos) vale la contraseña de ese buzón. Con Gmail, Yahoo e iCloud no vale '
     +'la de siempre: hace falta una «contraseña de aplicación» (en Gmail, myaccount.google.com/apppasswords, con la '
     +'verificación en dos pasos activada). Se guarda cifrada en este PC y solo viaja a tu servidor de correo. '
@@ -446,7 +446,7 @@ function pideCorreo(){
   const nombre=campo('text','tu nombre, para firmar','Tu nombre');
   const entra=campo('text','servidor de entrada (IMAP), p. ej. imap.tuempresa.com','Servidor de entrada');
   const sale=campo('text','servidor de salida (SMTP), p. ej. smtp.tuempresa.com','Servidor de salida');
-  // Los dos servidores solo hacen falta si el correo no es de los que ALPHA ya conoce. Quien tiene su
+  // Los dos servidores solo hacen falta si el correo no es de los que LIV ya conoce. Quien tiene su
   // dominio en Hostinger no tiene por qué saberse los nombres: un botón los pone.
   const hostinger=document.createElement('button');
   hostinger.type='button';hostinger.textContent='mi correo es de Hostinger';
@@ -463,7 +463,7 @@ function pideCorreo(){
     e.preventDefault();
     boton.disabled=true;boton.textContent='entrando…';
     try{
-      // ALPHA entra a leer y a enviar antes de guardar. Si no entra, el motivo sale aquí y no se guarda nada.
+      // LIV entra a leer y a enviar antes de guardar. Si no entra, el motivo sale aquí y no se guarda nada.
       estado=await dame('correo_pon',{direccion:direccion.value,clave:clave.value,nombre:nombre.value,
         imap:entra.hidden?'':entra.value,smtp:sale.hidden?'':sale.value});
       clave.value='';
@@ -585,7 +585,7 @@ function vozGratis(caja){
   }
   texto.append(fuerte,naturales
     ?' Edge trae '+(naturales===1?'una voz natural':naturales+' voces naturales')+' en español: en línea, gratis y sin límite. Elige la que más te guste y pulsa «oír».'
-    :' Aquí solo está la voz de Windows, la que suena a robot. Las naturales gratis vienen con Microsoft Edge: si ALPHA se abre con Edge y no salen, comprueba que hay internet.');
+    :' Aquí solo está la voz de Windows, la que suena a robot. Las naturales gratis vienen con Microsoft Edge: si LIV se abre con Edge y no salen, comprueba que hay internet.');
   const lista=document.createElement('select');
   for(const v of hay){
     const o=document.createElement('option');
@@ -612,7 +612,7 @@ function vozGratis(caja){
   };
   caja.append(texto,lista,oye);
 }
-// La voz de ALPHA, generada en este PC: gratis y con carácter, pero pide una
+// La voz de LIV, generada en este PC: gratis y con carácter, pero pide una
 // gráfica. Escuchando en línea se puede usar igual: así la gráfica solo carga
 // con la voz, y el oído no compite con ella.
 function vozMia(caja){
@@ -741,7 +741,7 @@ function vozPro(caja){
   caja.append(lista,prueba,quita,cuenta);
 }
 
-// ───── La voz de ALPHA ─────────────────────
+// ───── La voz de LIV ─────────────────────
 function despierta(){
   try{
     if(!salida&&window.AudioContext)salida=new AudioContext();
@@ -787,12 +787,12 @@ function suena(blob){
     sonando=sonido;
     pon('respondiendo');
     const mide=nivelDe(sonido);
-    const late=setInterval(()=>AlphaCara.voz(mide?mide():ritmo()),mide?33:90);
+    const late=setInterval(()=>LivCara.voz(mide?mide():ritmo()),mide?33:90);
     let hecho=false;
     const fin=()=>{
       if(hecho)return;
       hecho=true;
-      clearInterval(late);AlphaCara.voz(0);
+      clearInterval(late);LivCara.voz(0);
       URL.revokeObjectURL(url);
       if(sonando===sonido)sonando=null;
       resuelve();
@@ -843,7 +843,7 @@ function vozDicha(){
   const v=mejorVoz();
   return v&&v.name?etiqueta(v):'';
 }
-// Cuánto vale una voz para ALPHA. Las «Natural» de Edge suenan como una persona
+// Cuánto vale una voz para LIV. Las «Natural» de Edge suenan como una persona
 // y corren en línea, sin cargar el PC: van primero. Luego, que sea de mujer y de
 // un español neutro. La voz de siempre de Windows (Helena, Sabina) es la robótica.
 const MUJERES=/dalia|paloma|elvira|salome|ximena|catalina|elena|camila|karla|lorena|marta|sabina|helena|laura|monica|paulina/i;
@@ -888,19 +888,20 @@ function suenaCon(voz,texto){
   return new Promise(resuelve=>{
     let u;
     // Si el navegador no acepta esa voz, no ha sonado: se dice, no se cuelga.
-    try{u=new SpeechSynthesisUtterance(texto.slice(0,3000));u.voice=voz;u.lang=voz.lang;u.rate=velocidad()}
+    // «LIV» en mayúsculas, una voz de Windows lo deletrea o lo lee como el número romano: se le da «Liv».
+    try{u=new SpeechSynthesisUtterance(texto.replace(/\bLIV\b/g,'Liv').slice(0,3000));u.voice=voz;u.lang=voz.lang;u.rate=velocidad()}
     catch(e){resuelve(false);return}
     pon('respondiendo');
-    const late=setInterval(()=>AlphaCara.voz(ritmo()),90);
+    const late=setInterval(()=>LivCara.voz(ritmo()),90);
     let hecho=false, empezo=false;
     function fin(bien){
       if(hecho)return;
       hecho=true;
-      clearTimeout(arranque);clearTimeout(rescate);clearInterval(late);AlphaCara.voz(0);
+      clearTimeout(arranque);clearTimeout(rescate);clearInterval(late);LivCara.voz(0);
       resuelve(bien);
     }
     // Una voz que no ha empezado a sonar en seis segundos no va a sonar: antes
-    // se esperaba hasta minuto y medio por cada frase, con ALPHA parada.
+    // se esperaba hasta minuto y medio por cada frase, con LIV parada.
     const arranque=setTimeout(()=>{if(!empezo){try{speechSynthesis.cancel()}catch(e){}fin(false)}},ARRANCA);
     const rescate=setTimeout(()=>fin(true),Math.min(60000,4000+110*texto.length));
     u.onstart=()=>{empezo=true};
@@ -911,7 +912,7 @@ function suenaCon(voz,texto){
     try{speechSynthesis.speak(u)}catch(e){fin(false)}
   });
 }
-const ARRANCA=window.ALPHA_ARRANCA||6000;
+const ARRANCA=window.LIV_ARRANCA||6000;
 function calla(){
   callada=true;
   if(window.speechSynthesis)speechSynthesis.cancel();
@@ -938,12 +939,12 @@ function pasa(ev){
       const linea=di(ev.ve+(ev.ok?'':' · '+(ev.dice||'falló')),'hace');
       if(!ev.ok)linea.classList.add('falla');
       if(ev.sale)linea.classList.add('sale');
-      AlphaTablero.paso(ev);
-      AlphaEscenas.paso(ev);                             // si el paso es de un tema, se enseña su panel
+      LivTablero.paso(ev);
+      LivEscenas.paso(ev);                             // si el paso es de un tema, se enseña su panel
       parrafo=null;
       break;
     }
-    case 'permiso': AlphaTablero.paso({ve:ev.ve,espera:true}); AlphaEscenas.paso(ev); permiso(ev); parrafo=null; break;
+    case 'permiso': LivTablero.paso({ve:ev.ve,espera:true}); LivEscenas.paso(ev); permiso(ev); parrafo=null; break;
     case 'nota': di(ev.d,'hace').classList.add('falla'); parrafo=null; break;
     case 'voz': encola(async()=>(await pide('voz',{n:ev.n})).blob()); break;
     case 'muda': if(ev.d)pista=pista.then(()=>callada?null:vozSistema(ev.d)); break;  // esa frase, con la voz de Windows
@@ -952,14 +953,14 @@ function pasa(ev){
       // Claude no acepta la clave guardada: se pide otra aquí mismo.
       if(ev.codigo==='CLAVE_MALA')pideLlave('Claude no acepta la clave guardada.');
       break;
-    case 'fin': if(typeof ev.mes==='number')gasto(ev.mes); tiempos(ev); AlphaTablero.fin(ev); if(proActiva())consumoVoz(); break;
+    case 'fin': if(typeof ev.mes==='number')gasto(ev.mes); tiempos(ev); LivTablero.fin(ev); if(proActiva())consumoVoz(); break;
   }
 }
 function permiso(ev,alDecidir){
   const caja=document.createElement('div');
   caja.className='permiso';
   const que=document.createElement('p');
-  que.textContent='ALPHA pide permiso · '+ev.ve;
+  que.textContent='LIV pide permiso · '+ev.ve;
   const si=document.createElement('button'), no=document.createElement('button');
   si.type=no.type='button';
   si.textContent='hazlo';no.textContent='déjalo';
@@ -974,7 +975,7 @@ function permiso(ev,alDecidir){
     if(!alDecidir&&ocupada){aviso('Espera a que termine lo que estoy haciendo.');return}
     si.disabled=no.disabled=true;
     caja.remove();
-    AlphaTablero.paso({decide:quiere});
+    LivTablero.paso({decide:quiere});
     if(alDecidir)await alDecidir(quiere);else await turno('permiso',{n:ev.n,si:quiere});
   };
   si.onclick=()=>decide(true);
@@ -1008,7 +1009,7 @@ async function turno(ruta,cuerpo,audio=false){
 // En línea se oye con el reconocimiento de voz del navegador: no carga el PC.
 // Si ese servicio no responde y este PC tiene su propio oído, se sigue con él.
 let sinDictado=false;
-const enLinea=()=>estado.modo==='linea'&&AlphaOido.dictable&&!sinDictado;
+const enLinea=()=>estado.modo==='linea'&&LivOido.dictable&&!sinDictado;
 const IDIOMA=/^es/i.test(navigator.language||'')?navigator.language:'es-ES';
 async function conversaEnLinea(){
   viva=true;
@@ -1019,7 +1020,7 @@ async function conversaEnLinea(){
       pon('escuchando');
       let texto;
       try{
-        texto=await AlphaOido.dicta(()=>viva&&!ocupada,oyeNivel,
+        texto=await LivOido.dicta(()=>viva&&!ocupada,oyeNivel,
           medio=>{$('dicho').placeholder=medio||'habla, o escribe'},IDIOMA);
       }catch(e){
         $('dicho').placeholder='habla, o escribe';
@@ -1046,7 +1047,7 @@ async function conversaEnLinea(){
     }
   }catch(e){fallo(e)}
   viva=false;
-  AlphaOido.suelta_dictado();
+  LivOido.suelta_dictado();
   pon('reposo');
 }
 async function conversa(){
@@ -1060,7 +1061,7 @@ async function conversa(){
     aviso('El reconocimiento de voz en línea no está disponible en esta ventana. Puedes escribirme, o elegir «en este PC» con el botón «voz».',true);
     return;
   }
-  try{await AlphaOido.abre()}
+  try{await LivOido.abre()}
   catch(e){fallo(e);return}
   viva=true;
   let vacios=0;
@@ -1069,7 +1070,7 @@ async function conversa(){
       // Mientras contesta no escucha: si no, se oiría a sí misma.
       if(ocupada){await new Promise(r=>setTimeout(r,120));continue}
       pon('escuchando');
-      const clip=await AlphaOido.escucha(()=>viva&&!ocupada,oyeNivel);
+      const clip=await LivOido.escucha(()=>viva&&!ocupada,oyeNivel);
       if(!viva)break;
       if(!clip){
         // Dos minutos sin oír nada: cuelga sola, para no dejar el micrófono abierto.
@@ -1081,7 +1082,7 @@ async function conversa(){
     }
   }catch(e){fallo(e)}
   viva=false;
-  AlphaOido.suelta();
+  LivOido.suelta();
   pon('reposo');
 }
 // ───── La conversación fluida (ElevenLabs Agents) ─────────────────────
@@ -1093,7 +1094,7 @@ let dicen=false;                 // lo que la librería dice de quién habla aho
 // La conexión directa (WebRTC) es la rápida. Hay redes que no la dejan pasar: ahí se sigue
 // por la otra vía (WebSocket), y ya no se vuelve a intentar la directa mientras dure la ventana.
 let sinDirecta=false;
-const NOTA='[Nota de ALPHA';
+const NOTA='[Nota de LIV';
 // ───── Cortarla a media frase ─────────────────────
 // Con altavoces el micrófono oye también su voz, y a ElevenLabs le cuesta oírte encima.
 // Por eso, en cuanto se nota tu voz mientras suena la suya, se le baja: se te oye limpio y
@@ -1162,8 +1163,8 @@ function oyeLaConversacion(){
   else if(!habla&&etapa==='respondiendo')pon('escuchando');
   // La boca y el aro, con el sonido de verdad: el suyo al hablar (nada mientras se apaga), el
   // tuyo al escuchar. Sin medida de su sonido, la boca lleva un compás.
-  AlphaCara.voz(habla?(m.mide?(viva?Math.min(1,sale*2.6):0):ritmo()):Math.min(1,entra*2.6));
-  AlphaTablero.micro(Math.min(1,entra*2.6));
+  LivCara.voz(habla?(m.mide?(viva?Math.min(1,sale*2.6):0):ritmo()):Math.min(1,entra*2.6));
+  LivTablero.micro(Math.min(1,entra*2.6));
   if(m.baja){
     if(m.baja!=='mano'&&ahora-m.desde>BAJA_DURA){
       // Le bajé la voz y nadie la cortó: era ruido, o su propio eco.
@@ -1201,13 +1202,13 @@ function cargaAgentes(){
     const guion=document.createElement('script');
     guion.src='/elevenlabs.js';
     guion.onload=()=>window.ElevenLabsAgents?si(window.ElevenLabsAgents):no(Error('La librería de ElevenLabs no se ha cargado bien.'));
-    guion.onerror=()=>no(Error('No se ha podido cargar la librería de ElevenLabs. Cierra ALPHA y vuelve a abrirla.'));
+    guion.onerror=()=>no(Error('No se ha podido cargar la librería de ElevenLabs. Cierra LIV y vuelve a abrirla.'));
     document.head.append(guion);
   });
 }
 function hechoFluido(r){
-  AlphaTablero.paso(r);
-  AlphaEscenas.paso(r);
+  LivTablero.paso(r);
+  LivEscenas.paso(r);
   const linea=di(r.ve+(r.ok?'':' · '+(r.dice||'falló')),'hace');
   if(!r.ok)linea.classList.add('falla');
   if(r.sale)linea.classList.add('sale');
@@ -1220,8 +1221,8 @@ function manoFluida(nombre){
     catch(e){di(nombre+' · '+e.message,'hace').classList.add('falla');return 'Ha fallado: '+e.message}
     if(r.permiso){
       // No se hace: espera tu clic con la orden a la vista. Al decidir, se le cuenta al agente.
-      AlphaTablero.paso({ve:r.ve,espera:true});
-      AlphaEscenas.paso(r);
+      LivTablero.paso({ve:r.ve,espera:true});
+      LivEscenas.paso(r);
       permiso({ve:r.ve,detalle:r.detalle},async quiere=>{
         let d;
         try{d=await dame('fluida_decide',{n:r.permiso,si:quiere})}catch(e){fallo(e);return}
@@ -1239,7 +1240,7 @@ function falloFluido(e){
   if(nombre==='NotAllowedError'||nombre==='SecurityError')
     aviso('No tengo permiso para usar el micrófono. Dáselo a esta ventana en el candado de la barra de direcciones.',true);
   else if(nombre==='NotFoundError')aviso('No encuentro ningún micrófono en este PC.',true);
-  // Lo que dice ALPHA ya viene explicado; lo que dice la librería llega en inglés: se dice de dónde viene.
+  // Lo que dice LIV ya viene explicado; lo que dice la librería llega en inglés: se dice de dónde viene.
   else aviso(e&&e.codigo?dicho:'No he podido abrir la conversación con ElevenLabs: '+dicho+'. Pulsa el micrófono para reintentarlo.',true);
   // La clave no vale o le falta permiso para Agents: se enseña dónde ponerla.
   if(e&&/^(CLAVE_VOZ|FLUIDA_SIN_CLAVE)/.test(e.codigo||''))pideModo();
@@ -1355,7 +1356,7 @@ async function conversaFluida(){
     let abierta, via='directa';
     try{abierta=await con(dado);if(dado.firmada)via='otra'}
     catch(e){
-      // Sin micrófono no hay vía que valga, y lo que dice ALPHA ya viene explicado: eso no se reintenta.
+      // Sin micrófono no hay vía que valga, y lo que dice LIV ya viene explicado: eso no se reintenta.
       if(dado.firmada||(e&&e.codigo)||/^(NotAllowedError|NotFoundError|SecurityError)$/.test((e&&e.name)||''))throw e;
       sinDirecta=true;
       $('estado').textContent='conectando por otra vía';
@@ -1402,14 +1403,14 @@ function cuelga(){
     return;
   }
   viva=false;
-  AlphaOido.suelta_dictado();
+  LivOido.suelta_dictado();
   if(etapa==='respondiendo')calla();
 }
 $('mic').onclick=()=>{viva?cuelga():conversa()};
 // Tocar la cara mientras habla la hace callar.
 $('nucleo').onclick=()=>{callaYa()};
 // Esc la calla; si no había nada que callar, vuelve con ella desde el panel que se esté viendo.
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!callaYa())AlphaEscenas.vuelve()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!callaYa())LivEscenas.vuelve()});
 
 // ───── Conversar escribiendo ─────────────────────
 $('barra').onsubmit=async e=>{
@@ -1437,26 +1438,26 @@ $('modelo').onchange=async()=>{
 };
 $('nueva').onclick=async()=>{
   try{await dame('nueva');$('hablado').replaceChildren();document.body.classList.remove('hablando');
-      document.body.classList.remove('lee');document.body.classList.remove('mucha');AlphaTablero.orden('');
-      AlphaEscenas.pon('ella');pideLlave()}
+      document.body.classList.remove('lee');document.body.classList.remove('mucha');LivTablero.orden('');
+      LivEscenas.pon('ella');pideLlave()}
   catch(e){fallo(e)}
 };
 // Los formularios necesitan sitio: se abren con ella, no al lado de un panel.
-$('clave').onclick=()=>{if(estado){AlphaEscenas.pon('ella');pideLlave('Cambiar la clave de Claude.')}};
-$('correo').onclick=()=>{if(estado){AlphaEscenas.pon('ella');pideCorreo()}};
-$('voz').onclick=()=>{if(estado){AlphaEscenas.pon('ella');pideModo()}};
+$('clave').onclick=()=>{if(estado){LivEscenas.pon('ella');pideLlave('Cambiar la clave de Claude.')}};
+$('correo').onclick=()=>{if(estado){LivEscenas.pon('ella');pideCorreo()}};
+$('voz').onclick=()=>{if(estado){LivEscenas.pon('ella');pideModo()}};
 $('salir').onclick=async()=>{
   if(cerrada)return;
   cuelga();calla();
   try{await dame('salir')}catch(e){}
   cerrada=true;
   $('hablado').replaceChildren();
-  di('ALPHA se ha cerrado. Ya puedes cerrar esta ventana.','dice');
+  di('LIV se ha cerrado. Ya puedes cerrar esta ventana.','dice');
   pon('reposo');
 };
 
 // ───── La tecla, los avisos y los encargos que acaban ─────────────────────
-// Lo que ALPHA dice sin que le pregunten. Con la voz natural si está; si no está o
+// Lo que LIV dice sin que le pregunten. Con la voz natural si está; si no está o
 // falla, con la de Windows: un aviso mudo no avisa.
 function anuncia(dicho){
   callada=false;
@@ -1479,7 +1480,7 @@ async function late(){
     di(a.cita?'agenda':'aviso'+(a.tarde?' · era para '+a.tarde:''),'hace');
     di(a.texto,'dice');
     // Una cita de la agenda, en plena conversación fluida, la dice quien está hablando.
-    if(a.cita&&sesion){try{sesion.sendUserMessage('[Nota de ALPHA, no de la persona: tiene una cita de su agenda. '+a.texto+' Díselo en una frase.]')}catch(err){}}
+    if(a.cita&&sesion){try{sesion.sendUserMessage('[Nota de LIV, no de la persona: tiene una cita de su agenda. '+a.texto+' Díselo en una frase.]')}catch(err){}}
     else if(!ocupada)anuncia(a.cita?a.texto:'Aviso. '+a.texto);
     if(a.cita)vigila();
   }
@@ -1487,7 +1488,7 @@ async function late(){
   for(const x of d.novedades||[]){
     di((x.clase==='vigila'?'vigilancia · ':'rutina · ')+x.titulo,'hace');
     di(x.texto,'dice');
-    if(sesion){try{sesion.sendUserMessage('[Nota de ALPHA, no de la persona: '+x.texto+' Díselo en una frase.]')}catch(err){}}
+    if(sesion){try{sesion.sendUserMessage('[Nota de LIV, no de la persona: '+x.texto+' Díselo en una frase.]')}catch(err){}}
     else if(!ocupada)anuncia(x.texto);
     vigila();
   }
@@ -1498,8 +1499,8 @@ async function late(){
     // Una rutina que sale bien no se anuncia: se dice lo que tenía que decir.
     const dicho=suya?(e.como==='hecho'?e.dice:'No he podido terminar la rutina '+e.titulo+'. '+e.dice)
       :(ACABO[e.como]||ACABO.hecho)+e.titulo+'. '+e.dice;
-    // En plena conversación fluida lo cuenta quien está hablando; si no, la voz de ALPHA.
-    if(sesion){try{sesion.sendUserMessage('[Nota de ALPHA, no de la persona: '+dicho+' Cuéntaselo en una o dos frases.]')}catch(err){}}
+    // En plena conversación fluida lo cuenta quien está hablando; si no, la voz de LIV.
+    if(sesion){try{sesion.sendUserMessage('[Nota de LIV, no de la persona: '+dicho+' Cuéntaselo en una o dos frases.]')}catch(err){}}
     else if(!ocupada)anuncia(dicho);
     vigila();
   }
@@ -1510,35 +1511,35 @@ async function late(){
 // Lo que pintan los paneles. Con el de tu PC a la vista se mide cada dos segundos; sin él,
 // el PC no se mide y lo demás (tus citas, tus avisos, el tiempo) se mira de tarde en tarde.
 // Con la ventana minimizada no se pide nada.
-const PANELES=2000, CALMA=window.ALPHA_CALMA||20000;
+const PANELES=2000, CALMA=window.LIV_CALMA||20000;
 let vista=0;
 async function vigila(){
   if(cerrada||!llave||document.hidden)return;
   vista=Date.now();
   let d;
-  try{d=await dame('tablero',AlphaTablero.visible()?{}:{ligero:true})}catch(e){return}
-  AlphaTablero.pinta(d);
-  AlphaEscenas.pinta(d);
+  try{d=await dame('tablero',LivTablero.visible()?{}:{ligero:true})}catch(e){return}
+  LivTablero.pinta(d);
+  LivEscenas.pinta(d);
 }
-function ronda(){return AlphaTablero.visible()||Date.now()-vista>=CALMA?vigila():null}
+function ronda(){return LivTablero.visible()||Date.now()-vista>=CALMA?vigila():null}
 const MANOS={
   // Un clic en un acceso o en un archivo: lo abre este PC, de su propia lista.
   abre:async(que,n,nombre)=>{try{await dame('tablero_abre',{que,n,nombre})}catch(e){fallo(e)}vigila()},
   tecla:async accion=>{try{await dame('sonido',{accion})}catch(e){fallo(e)}},
-  ventanas:async ver=>{try{AlphaTablero.pinta(await dame('tablero_ventanas',{ver}))}catch(e){fallo(e)}},
+  ventanas:async ver=>{try{LivTablero.pinta(await dame('tablero_ventanas',{ver}))}catch(e){fallo(e)}},
   // Una frase a un clic entra como si la hubieras escrito.
   di:frase=>{$('dicho').value=frase;$('barra').onsubmit({preventDefault(){}})},
   // El tiempo: lo unico de los paneles que sale del PC, y solo cuando escribes tu ciudad.
   tiempoBusca:ciudad=>dame('tiempo_busca',{ciudad}),
-  tiempoPon:async sitio=>{try{AlphaTablero.pinta(await dame('tiempo_pon',sitio))}catch(e){fallo(e)}},
-  tiempoQuita:async()=>{try{AlphaTablero.pinta(await dame('tiempo_quita'))}catch(e){fallo(e)}},
+  tiempoPon:async sitio=>{try{LivTablero.pinta(await dame('tiempo_pon',sitio))}catch(e){fallo(e)}},
+  tiempoQuita:async()=>{try{LivTablero.pinta(await dame('tiempo_quita'))}catch(e){fallo(e)}},
   // Los encargos aparte: parar uno en marcha, o leer lo que sacó uno terminado.
-  encargoPara:async n=>{try{AlphaTablero.pinta(await dame('encargo_para',{n}))}catch(e){fallo(e)}},
+  encargoPara:async n=>{try{LivTablero.pinta(await dame('encargo_para',{n}))}catch(e){fallo(e)}},
   encargoVer:e=>{di('encargo · '+e.titulo,'hace');di(e.dice,'dice')},
   // Quitar una rutina o una vigilancia de carpeta.
-  rutinaQuita:async n=>{try{AlphaTablero.pinta(await dame('rutina_quita',{n}))}catch(e){fallo(e)}},
+  rutinaQuita:async n=>{try{LivTablero.pinta(await dame('rutina_quita',{n}))}catch(e){fallo(e)}},
   // Las tareas: añadir una, marcarla hecha o borrarla con un clic. Se guardan en este PC; no pasa por Claude.
-  tarea:async cuerpo=>{try{const d=await dame('tarea',cuerpo);AlphaTablero.pinta(d);AlphaEscenas.pinta(d)}catch(e){fallo(e)}},
+  tarea:async cuerpo=>{try{const d=await dame('tarea',cuerpo);LivTablero.pinta(d);LivEscenas.pinta(d)}catch(e){fallo(e)}},
   // Los contactos: añadir a alguien, cambiar sus datos o borrarlo. Se guardan en este PC; no pasa por Claude.
   // Lo que falle se devuelve, para que la ficha lo diga junto al dato que no vale.
   contacto:cuerpo=>dame('contacto',cuerpo),
@@ -1547,16 +1548,16 @@ const MANOS={
   // Lo que pide el panel de un tema: el mes de la agenda o el buzón. Va del PC a la ventana, no al modelo.
   escena:cuerpo=>dame('escena',cuerpo),
   // Dejar una frase empezada en la barra, para que la acabes tú.
-  escribe:texto=>{AlphaEscenas.escribir(true);$('dicho').value=texto;$('dicho').focus()},
+  escribe:texto=>{LivEscenas.escribir(true);$('dicho').value=texto;$('dicho').focus()},
   calla:()=>callaYa(),
-  ponCorreo:()=>{if(estado){AlphaEscenas.pon('ella');pideCorreo()}},
+  ponCorreo:()=>{if(estado){LivEscenas.pon('ella');pideCorreo()}},
   refresca:()=>vigila(),
 };
 async function arranca(){
-  AlphaTablero.arranca(MANOS);
-  AlphaEscenas.arranca(MANOS);
+  LivTablero.arranca(MANOS);
+  LivEscenas.arranca(MANOS);
   pon('reposo');
-  if(!llave){aviso('Abre ALPHA con INICIAR_ALPHA.cmd y usa la ventana que aparece.',true);return}
+  if(!llave){aviso('Abre LIV con INICIAR_LIV.cmd y usa la ventana que aparece.',true);return}
   try{estado=await dame('estado')}
   catch(e){fallo(e);return}
   pintaEstado();

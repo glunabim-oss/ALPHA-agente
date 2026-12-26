@@ -1,4 +1,4 @@
-"""Lo que ALPHA puede hacer, declarado: nombre, para que sirve, que pide y si pregunta.
+"""Lo que LIV puede hacer, declarado: nombre, para que sirve, que pide y si pregunta.
 
 Esta lista es lo que lee el modelo para decidir. Dos cosas a proposito:
 
@@ -32,7 +32,7 @@ class Herramienta:
     detalle: Callable[[dict], str] | None = None   # lo que se ensena al pedir permiso
     ajeno: bool = False             # si lo que devuelve lo ha escrito otra persona (un correo)
     # Con algo ajeno leido en la conversacion, lo que diga esta funcion tambien espera tu clic:
-    # es lo que un texto con ordenes escondidas querria que ALPHA hiciera.
+    # es lo que un texto con ordenes escondidas querria que LIV hiciera.
     recela: Callable[[dict], bool] | None = None
 
     def esquema(self) -> dict:
@@ -113,7 +113,7 @@ CITA = {
     "notas": {**TEXTO, "description": "Lo demás que haya que recordar de la cita."},
     "repite": {**TEXTO, "description": "Si se repite: dia, laborables, semana, mes o año."},
     "hasta": {**TEXTO, "description": "Si se repite, el último día, como 2027-06-30."},
-    "avisa": {"type": "integer", "description": "Cuántos minutos antes la avisa ALPHA en voz alta. Si no lo dice, "
+    "avisa": {"type": "integer", "description": "Cuántos minutos antes la avisa LIV en voz alta. Si no lo dice, "
                                                 "10; con 0 no avisa."}}
 
 
@@ -197,7 +197,7 @@ CATALOGO = (
         sale=True),
     Herramienta(
         "escribir_archivo",
-        "Deja un archivo nuevo en Documentos\\ALPHA con el contenido que le des. Nunca pisa uno "
+        "Deja un archivo nuevo en Documentos\\LIV con el contenido que le des. Nunca pisa uno "
         "que ya exista. Para cuando el usuario pida que le apuntes o le redactes algo en un "
         "archivo. La extensión del nombre decide el tipo: .docx es un Word de verdad (para un "
         "informe, un acta, una carta), .xlsx un Excel de verdad (para una tabla con cuentas), y "
@@ -230,7 +230,7 @@ CATALOGO = (
         lambda a: "olvidar · " + _corta(a.get("sobre")), ("sobre",)),
     Herramienta(
         "avisar",
-        "Pone un aviso o un temporizador: ALPHA se lo dirá en voz alta al usuario cuando "
+        "Pone un aviso o un temporizador: LIV se lo dirá en voz alta al usuario cuando "
         "toque. Da `en_minutos`, o bien `a_las` (hora de 24 h, como 17:30) y, si no es hoy, "
         "`dia` (como 2026-12-31).",
         {"texto": {**TEXTO, "description": "Lo que hay que decirle, en una frase."},
@@ -308,12 +308,12 @@ CATALOGO = (
     Herramienta(
         "encargar",
         "Pone en marcha un trabajo largo APARTE, en segundo plano, y vuelve al momento: tú "
-        "sigues atendiendo a la persona y ALPHA le avisa cuando acabe. Úsala para lo que lleva "
+        "sigues atendiendo a la persona y LIV le avisa cuando acabe. Úsala para lo que lleva "
         "muchos pasos: leer y resumir varios archivos, investigar algo a fondo en internet, "
         "redactar un documento. No la uses para lo que se hace en una o dos acciones. Quien hace "
         "el encargo no ha oído esta conversación: escribe en `encargo` TODO lo que necesita saber "
         "(qué hacer, con qué archivos o carpetas, qué resultado quieres y en qué forma). Puede "
-        "buscar y leer archivos, mirar y leer el correo, mirar la agenda, buscar en internet y dejar archivos nuevos en Documentos\\ALPHA; "
+        "buscar y leer archivos, mirar y leer el correo, mirar la agenda, buscar en internet y dejar archivos nuevos en Documentos\\LIV; "
         "no puede abrir programas, ejecutar órdenes, ver la pantalla ni preguntar.",
         {"encargo": {**TEXTO, "description": "Las instrucciones completas, que se entiendan solas."},
          "titulo": {**TEXTO, "description": "De tres a seis palabras, para enseñarlo en pantalla."}},
@@ -364,7 +364,7 @@ CATALOGO = (
         detalle=lambda a: "Borrar de este PC el diario de conversaciones. No se puede deshacer."),
     Herramienta(
         "rutina",
-        "Pone una rutina: algo que ALPHA hará SOLA a una hora, los días que toque, y contará en "
+        "Pone una rutina: algo que LIV hará SOLA a una hora, los días que toque, y contará en "
         "voz alta al acabar. Para «cada mañana a las 9 dime…», «los lunes a las 8 resúmeme…». "
         "No es un aviso: un aviso solo recuerda un texto (eso es `avisar`); una rutina HACE algo "
         "cada vez, con un encargo aparte, y cada vez gasta créditos. No se pone al llamarla: la "
@@ -442,7 +442,7 @@ CATALOGO = (
         ("numero",), sale=True, ajeno=True),
     Herramienta(
         "guardar_adjunto",
-        "Guarda en Documentos\\ALPHA\\Adjuntos un archivo que trae un correo, para leerlo después con "
+        "Guarda en Documentos\\LIV\\Adjuntos un archivo que trae un correo, para leerlo después con "
         "leer_archivo o mirar_archivo. `adjunto` es su número en la lista que da leer_correo, o "
         "parte de su nombre; si el correo trae uno solo, no hace falta. Los programas y lo que "
         "puede ejecutar cosas no se guardan.",
@@ -489,7 +489,7 @@ CATALOGO = (
         "Apunta una cita en la agenda de la persona: una reunión, una visita, una entrega, un "
         "cumpleaños. Calcula el día con la fecha de hoy que llevas en el mensaje. Al contestar, "
         "repite el día de la semana y la hora que te devuelve, para que ella vea que es lo que "
-        "quería. ALPHA la avisa sola en voz alta antes de la hora. Para algo que no es una cita "
+        "quería. LIV la avisa sola en voz alta antes de la hora. Para algo que no es una cita "
         "(«recuérdame llamar en media hora») usa avisar.",
         CITA, _cita(agenda.pon), lambda a: "apuntar cita · " + _corta(a.get("titulo")),
         ("titulo", "dia"), recela=lambda a: True),
@@ -511,7 +511,7 @@ CATALOGO = (
     Herramienta(
         "cita_a_calendario",
         "Abre una cita de la agenda en el programa de calendario de su PC (Outlook u otro) para "
-        "que la guarde allí. ALPHA no escribe en ese calendario: le abre la cita y ella pulsa "
+        "que la guarde allí. LIV no escribe en ese calendario: le abre la cita y ella pulsa "
         "guardar. Úsala cuando pida «ponla en mi Outlook» o «pásala a mi calendario».",
         {"numero": {"type": "integer", "description": "El n.º de la cita."}},
         lambda a: agenda.al_calendario(a.get("numero"), tablero.anota_archivo),
@@ -591,7 +591,7 @@ CATALOGO = (
         "teléfono de Luis?», «¿quién es el de Hidrotec?»). Con `busca`, solo los que encajan. Para "
         "escribir a alguien que está en los contactos no hace falta mirarlo antes: en `para` o `cc` "
         "de enviar_correo y guardar_borrador, y en `para` de enviar_cita, pon su nombre tal cual "
-        "y su dirección la pone ALPHA; si no está o hay varios con ese nombre, te lo dirá. "
+        "y su dirección la pone LIV; si no está o hay varios con ese nombre, te lo dirá. "
         "Devuelve el n.º de cada uno.",
         {"busca": {**TEXTO, "description": "Opcional. Un nombre, una empresa o unas palabras."}},
         lambda a: contactos.mira(a.get("busca")),
@@ -646,7 +646,7 @@ INTERNET = {"type": "web_search_20260318", "name": "web_search", "max_uses": 3,
             "allowed_callers": ["direct"]}
 
 
-# De que va cada herramienta. Con eso la ventana ensena el panel de ese tema mientras ALPHA
+# De que va cada herramienta. Con eso la ventana ensena el panel de ese tema mientras LIV
 # trabaja en el: el calendario si mira la agenda, el buzon si lee el correo. Lo que no tiene
 # panel propio (recordar, pensar, sus habilidades) va en SIN_TEMA, para que una herramienta
 # nueva no se quede sin decidir.

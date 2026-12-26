@@ -3,7 +3,7 @@
 Lo que se vigila: que una rutina salta una vez al día, a su hora y solo los días
 que toca; que no salta a deshora ni al ponerla; que lo que gasta tiene tope; que
 ponerla pide permiso y lo imposible se rechaza antes de pedirlo; y que una carpeta
-vigilada avisa de lo nuevo —también de lo que llegó con ALPHA cerrada— una sola
+vigilada avisa de lo nuevo —también de lo que llegó con LIV cerrada— una sola
 vez, cuando el archivo ya está entero, y sin gastar.
 """
 import json
@@ -44,7 +44,7 @@ class Caso(unittest.TestCase):
 class PonerTests(Caso):
     def test_a_routine_is_put_with_its_hour_and_days_and_shown(self):
         dicho = rutinas.pon(**PARTE, dias="laborables", ahora=JUEVES(8))
-        self.assertEqual(dicho, "Rutina 1 puesta: «Parte de la mañana», de lunes a viernes a las 9:00. Solo salta con ALPHA abierta.")
+        self.assertEqual(dicho, "Rutina 1 puesta: «Parte de la mañana», de lunes a viernes a las 9:00. Solo salta con LIV abierta.")
         self.assertEqual(rutinas.vistas(), [{"n": 1, "tipo": "hora", "titulo": "Parte de la mañana",
                                              "cuando": "de lunes a viernes · 9:00"}])
         guardado = json.loads(lugar.RUTINAS.read_text(encoding="utf-8"))["rutinas"][0]
@@ -74,7 +74,7 @@ class PonerTests(Caso):
         mano = herramientas.por_nombre()["rutina"]
         self.assertTrue(mano.permiso)
         detalle = mano.detalle({**PARTE, "dias": "laborables"})
-        self.assertIn("Rutina «Parte de la mañana»: de lunes a viernes a las 9:00, con ALPHA abierta.", detalle)
+        self.assertIn("Rutina «Parte de la mañana»: de lunes a viernes a las 9:00, con LIV abierta.", detalle)
         self.assertIn(PARTE["que"], detalle)
         self.assertIn("como mucho 1.00 $ por vez, y 2.00 $ al día entre todas las rutinas", detalle)
         self.assertEqual(rutinas.vistas(), [], "enseñarlo no la pone")
@@ -261,7 +261,7 @@ class VigilarTests(Caso):
         encargos.conecta(None)                                      # ni clave ni modelo: vigilar no los necesita
         dicho = rutinas.vigila("Descargas")
         self.assertEqual(dicho, "Vigilancia 1 puesta: aviso cuando llegue un archivo nuevo a «Descargas». "
-                                "Solo vigilo con ALPHA abierta; lo que llegue estando cerrada lo digo al abrir.")
+                                "Solo vigilo con LIV abierta; lo que llegue estando cerrada lo digo al abrir.")
         self.assertEqual(self.mira(), [], "lo que ya estaba no es nuevo")
         (self.carpeta / "informe.pdf").write_bytes(b"123")
         self.assertEqual(self.mira(), [], "recién llegado: puede estar a medio copiar")
@@ -300,9 +300,9 @@ class VigilarTests(Caso):
         self.mira()
         self.assertEqual(self.mira()[0]["texto"], "Ha llegado un archivo a Descargas: OFERTA.PDF.")
 
-    def test_what_arrived_while_alpha_was_closed_is_said_on_opening(self):
+    def test_what_arrived_while_liv_was_closed_is_said_on_opening(self):
         rutinas.vigila("Descargas")
-        rutinas._CACHE[0] = None                                    # se cierra ALPHA…
+        rutinas._CACHE[0] = None                                    # se cierra LIV…
         rutinas._ESPERA.clear()
         (self.carpeta / "llego-de-noche.pdf").write_bytes(b"x")     # …llega algo…
         self.mira()                                                 # …y se abre

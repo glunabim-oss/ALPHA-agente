@@ -9,7 +9,20 @@ import time
 
 from .contracts import Problem
 
-ROOT = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local/share"))) / "GELA" / "ALPHA"
+
+
+def liv_home(base=None):
+    """La carpeta de LIV: GELA\\LIV, o la de antes (GELA\\ALPHA) si es la que hay en este PC.
+
+    La misma cuenta que nucleo.lugar.casa: quien ya tenia el oido y la voz instalados con
+    el nombre anterior los conserva, sin mover ni volver a bajar nada.
+    """
+    base = Path(base or os.environ.get("LOCALAPPDATA") or Path.home() / ".local/share") / "GELA"
+    new, old = base / "LIV", base / "ALPHA"
+    return old if old.is_dir() and not new.is_dir() else new
+
+
+ROOT = liv_home()
 PYVOICE = ROOT / "voz" / "Scripts" / "python.exe"
 WORKER = Path(__file__).with_name("audio.py")
 TALKER = Path(__file__).with_name("speak.py")
@@ -36,7 +49,7 @@ DEVICE = ROOT / "whisper-small" / "motor"
 NOT_THE_ENGINE = (2,)
 
 
-# Por que se replegó. Sin esto el repliegue es silencioso: ALPHA funciona,
+# Por que se replegó. Sin esto el repliegue es silencioso: LIV funciona,
 # pero nadie puede saber que le falto a la grafica.
 WHY = ROOT / "whisper-small" / "motor-motivo"
 
@@ -66,7 +79,7 @@ def legs(stderr: bytes, total_ms: int) -> dict:
     """
     clock = {}
     for line in stderr.decode("utf-8", "replace").splitlines():
-        if line.startswith("ALPHA_MS"):
+        if line.startswith("LIV_MS"):
             parts = line.split()
             if len(parts) == 3 and parts[2].isdigit():
                 clock.setdefault(parts[1], int(parts[2]))
@@ -95,11 +108,11 @@ def explain(result):
     said = picked = None
     found = "?"
     for line in result.stderr.decode("utf-8", "replace").splitlines():
-        if line.startswith("ALPHA_WHY"):
-            said = line[len("ALPHA_WHY"):].strip()
-        elif line.startswith("ALPHA_CUDA_DIRS"):
+        if line.startswith("LIV_WHY"):
+            said = line[len("LIV_WHY"):].strip()
+        elif line.startswith("LIV_CUDA_DIRS"):
             found = line.split()[-1]
-        elif line.strip() and not line.startswith("ALPHA_STEP"):
+        elif line.strip() and not line.startswith("LIV_STEP"):
             picked = line.strip()
     return f"[{problem.code}] {said or picked or problem.args[0]} " \
            f"(carpetas de CUDA encontradas: {found})"
@@ -136,7 +149,7 @@ def audio_ready():
 
 def worker_failure(result):
     # Nunca copiar stderr libre, que puede incluir rutas, nombres o contenido.
-    markers = re.findall(rb"(?m)^ALPHA_STEP ([A-Z]+)(?: ([a-zA-Z]+))?\r?$", result.stderr)
+    markers = re.findall(rb"(?m)^LIV_STEP ([A-Z]+)(?: ([a-zA-Z]+))?\r?$", result.stderr)
     stage, kind = (s.decode("ascii") for s in markers[-1]) if markers else ("START", "")
     if stage not in FAILURES:
         stage = "START"
@@ -160,7 +173,7 @@ def transcribe(data: bytes, *, dictate: bool = False) -> str:
 def probe_voice() -> dict:
     """Ejercita la ruta local de inferencia sin abrir el micrófono."""
     said = _run(b"", "--probar")
-    if not said.startswith("ALPHA_PROBE_OK"):
+    if not said.startswith("LIV_PROBE_OK"):
         raise Problem("El motor no confirmó la comprobación.", "VOICE_OUTPUT", 502)
     return {"ready": True, "device": said.split()[-1] if " " in said else "cpu",
             "why": fallback_reason(), "remembered": chosen_device()}
@@ -173,8 +186,8 @@ def _attempt(data: bytes, mode: str, device: str):
     try:
         return subprocess.run(command, input=data, capture_output=True,
                               timeout=180 if mode else 1800,
-                              env={**os.environ, "ALPHA_WHISPER_DEVICE": device,
-                                   "ALPHA_OIDO": EAR_SIZE["size"]},
+                              env={**os.environ, "LIV_WHISPER_DEVICE": device,
+                                   "LIV_OIDO": EAR_SIZE["size"]},
                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
         raise Problem("Se agotó el tiempo. Prueba un audio más corto.", "VOICE_TIMEOUT", 504) from None
@@ -226,7 +239,7 @@ class Ear:
     def settle(self, size: str) -> str:
         """Al arrancar: usa el guardado si esta, y si no vuelve al pequeno.
 
-        Un guardado que ya no este dejaria a ALPHA sin dictado nada mas abrir,
+        Un guardado que ya no este dejaria a LIV sin dictado nada mas abrir,
         y sin forma de arreglarlo desde dentro.
         """
         if size and ear_downloaded(size):
@@ -246,8 +259,7 @@ EAR_SIZE = {"size": "small"}
 def ear_folder(size):
     """Donde vive un oido. Fuera de la funcion que lo carga porque hay que
     poder preguntar si esta ANTES de intentar cargarlo."""
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home())
-    return Path(base) / "GELA" / "ALPHA" / ("whisper-" + size)
+    return liv_home(os.environ.get("LOCALAPPDATA") or str(Path.home())) / ("whisper-" + size)
 
 
 def ear_downloaded(size):
@@ -266,7 +278,7 @@ def ear_size(size=None):
     """Lee o cambia el oido. Cambiarlo retira el que haya: el nuevo se carga
     en la siguiente frase, que es cuando se nota y cuando toca pagarlo.
 
-    Uno que no este bajado se rechaza aqui. Dejarlo pasar dejaba a ALPHA sin
+    Uno que no este bajado se rechaza aqui. Dejarlo pasar dejaba a LIV sin
     dictado hasta que alguien volviese a Equipo: el fallo salia mucho despues,
     al transcribir, y hablaba de ACTIVAR_AUDIO.cmd en vez de decir que el oido
     elegido no estaba.
@@ -298,7 +310,7 @@ def _ear_pull(size):
     try:
         done = subprocess.run(
             [str(PYVOICE), "-I", str(WORKER), "--preparar"],
-            env={**os.environ, "ALPHA_OIDO": size, "TQDM_DISABLE": "1"},
+            env={**os.environ, "LIV_OIDO": size, "TQDM_DISABLE": "1"},
             capture_output=True, timeout=3600,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         why = "" if done.returncode == 0 else " ".join(
@@ -355,7 +367,7 @@ def retire_hearing(force=False):
     return True
 
 
-# Al abrir ALPHA el oido se carga en segundo plano. Sin este cerrojo, la primera
+# Al abrir LIV el oido se carga en segundo plano. Sin este cerrojo, la primera
 # frase llegaba con la carga a medias, no lo veia listo y cargaba OTRO a la vez:
 # dos modelos en la tarjeta y trece segundos para entender una frase.
 HEAR_START = threading.Lock()
@@ -376,14 +388,14 @@ def _start_hearing(device: str):
             [str(PYVOICE), "-I", str(WORKER), "--vivo"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             bufsize=0,
-            env={**os.environ, "ALPHA_WHISPER_DEVICE": device, "TQDM_DISABLE": "1",
-                 "ALPHA_OIDO": EAR_SIZE["size"]},
+            env={**os.environ, "LIV_WHISPER_DEVICE": device, "TQDM_DISABLE": "1",
+                 "LIV_OIDO": EAR_SIZE["size"]},
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except OSError as exc:
         HEAR["why"] = f"No arranca el oído ({type(exc).__name__})."
         return False
     # readline() espera sin limite: un hijo que se cuelga antes de decir nada
-    # dejaria a ALPHA colgada con el. El limite lo pone un reloj que lo mata, y
+    # dejaria a LIV colgada con el. El limite lo pone un reloj que lo mata, y
     # entonces la tuberia se cierra y readline() vuelve.
     alarm = threading.Timer(HEAR_WAIT, process.kill)
     alarm.daemon = True
@@ -396,13 +408,13 @@ def _start_hearing(device: str):
             line = process.stderr.readline().decode("utf-8", "replace")
             if not line:
                 break
-            if line.startswith("ALPHA_HEAR_READY"):
+            if line.startswith("LIV_HEAR_READY"):
                 HEAR.update(process=process, where=line.split()[-1], why="",
                             used=time.monotonic())
                 _drain_hearing(process)
                 return True
-            if line.startswith("ALPHA_WHY"):
-                HEAR["why"] = line[len("ALPHA_WHY"):].strip()[:200]
+            if line.startswith("LIV_WHY"):
+                HEAR["why"] = line[len("LIV_WHY"):].strip()[:200]
     finally:
         alarm.cancel()
     process.kill()
@@ -417,11 +429,11 @@ def _drain_hearing(process):
         try:
             for raw in process.stderr:
                 line = raw.decode("utf-8", "replace")
-                if line.startswith("ALPHA_WHY"):
-                    HEAR["why"] = line[len("ALPHA_WHY"):].strip()[:200]
+                if line.startswith("LIV_WHY"):
+                    HEAR["why"] = line[len("LIV_WHY"):].strip()[:200]
         except (OSError, ValueError):
             pass
-    thread = threading.Thread(target=read, daemon=True, name="alpha-oido-stderr")
+    thread = threading.Thread(target=read, daemon=True, name="liv-oido-stderr")
     thread.start()
     HEAR["drain"] = thread
     return thread
@@ -519,12 +531,12 @@ def _run(data: bytes, mode: str) -> str:
 # ───────── La voz que habla ─────────
 #
 # A diferencia de Whisper, este proceso VIVE. Cargar el modelo tarda segundos
-# y ALPHA habla muchas veces por minuto: arrancarlo en cada frase seria pagar
+# y LIV habla muchas veces por minuto: arrancarlo en cada frase seria pagar
 # esa carga entera cada vez. Asi que se arranca una vez y se vigila.
 
 TALK = {"process": None, "where": "", "why": "", "spoke": False, "tired": False,
         "room": None, "warm": None, "rested": False,
-        # El motor que aun esta arrancando. Sin apuntarlo aqui, cerrar ALPHA con la
+        # El motor que aun esta arrancando. Sin apuntarlo aqui, cerrar LIV con la
         # voz a medio cargar lo dejaba vivo: 3 GB de tarjeta ocupados por nadie.
         "starting": None, "stopped": False}
 # Tras este rato sin decir nada, la voz suelta la grafica: son mas de 3 GB que
@@ -541,7 +553,7 @@ PHRASE_WARM = 40
 PHRASE_COLD_GPU = 60
 WAIT = 150         # Lo que se le da para cargar el modelo y decir una frase de calentamiento.
 # Lo que se le da por frase. Estuvo en 60 y era poco: en MOONBIM, con Ollama y
-# el modelo de vista ocupando la grafica, una frase tardo mas de eso y ALPHA
+# el modelo de vista ocupando la grafica, una frase tardo mas de eso y LIV
 # mato el motor a mitad. Una frase en el procesador son decenas de segundos, y
 # con la tarjeta llena la voz cae al procesador sin avisar. Tres minutos no es
 # una espera que nadie aguante mirando: es el plazo a partir del cual se da por
@@ -550,7 +562,7 @@ PHRASE = 180
 
 
 def speak_ready():
-    """Si la voz natural esta instalada. Sin ella ALPHA usa la del navegador."""
+    """Si la voz natural esta instalada. Sin ella LIV usa la del navegador."""
     return PYVOICE.is_file() and SPEAK_READY.is_file()
 
 
@@ -631,21 +643,21 @@ def _wait_until_ready(process):
                 # Se acabo lo que tenia que decir y no dijo que estuviera listo:
                 # se cerro solo, o lo cerro el reloj.
                 break
-            if line.startswith("ALPHA_SPEAK_READY"):
+            if line.startswith("LIV_SPEAK_READY"):
                 TALK.update(process=process, where=line.split()[-1], why="")
                 _drain(process)
                 return True
-            if line.startswith("ALPHA_STEP"):
+            if line.startswith("LIV_STEP"):
                 stage = " ".join(line.split()[1:2])
-            elif line.startswith("ALPHA_WARM"):
+            elif line.startswith("LIV_WARM"):
                 # Ya dijo una frase al cargar: la primera de verdad no paga el arranque.
                 TALK.update(warm=_number(line), spoke=True)
-            elif line.startswith("ALPHA_VRAM"):
+            elif line.startswith("LIV_VRAM"):
                 parts = line.split()
                 if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
                     TALK["room"] = (int(parts[1]), int(parts[2]))
-            elif line.startswith("ALPHA_WHY"):
-                TALK["why"] = line[len("ALPHA_WHY"):].strip()[:200]
+            elif line.startswith("LIV_WHY"):
+                TALK["why"] = line[len("LIV_WHY"):].strip()[:200]
         else:
             late.set()                            # habla sin parar y no llega a estar listo
     finally:
@@ -653,7 +665,7 @@ def _wait_until_ready(process):
     late = late.is_set()
     process.kill()
     if TALK.get("stopped"):
-        # Lo hemos parado nosotros (se cerro ALPHA, o se quito esta voz): no es un fallo.
+        # Lo hemos parado nosotros (se cerro LIV, o se quito esta voz): no es un fallo.
         TALK.update(stopped=False, why="")
         return False
     if not TALK["why"]:
@@ -661,7 +673,7 @@ def _wait_until_ready(process):
             where = {"MODEL": "cargando el modelo", "VOICE": "preparando la voz",
                      "WARM": "diciendo la primera frase en la grafica"}.get(stage, "arrancando")
             TALK["why"] = (f"El motor de voz lleva mas de {WAIT} segundos {where} y no ha terminado. "
-                           "Cierra lo que este usando la grafica y vuelve a abrir ALPHA.")
+                           "Cierra lo que este usando la grafica y vuelve a abrir LIV.")
         else:
             TALK["why"] = "El motor de voz se ha cerrado al arrancar."
     if late:
@@ -715,7 +727,7 @@ def _rest():
 
 
 def warm_voice():
-    """Arranca la voz al abrir ALPHA, sin que nadie espere.
+    """Arranca la voz al abrir LIV, sin que nadie espere.
 
     Cargar el modelo son decenas de segundos y hasta ahora se pagaban en la
     PRIMERA frase. Esa frase caia en la voz de Windows, y como la ventana se
@@ -732,7 +744,7 @@ def _drain(process):
     """Vaciar stderr sin parar, para que el motor nunca se bloquee escribiendo.
 
     Apagar la barra de progreso ya quita casi todo, pero el motor tambien suelta
-    avisos propios. Si alguno vuelve a llenar la tuberia, ALPHA se queda mudo sin
+    avisos propios. Si alguno vuelve a llenar la tuberia, LIV se queda mudo sin
     decir por que. Asi que se lee siempre, y de paso se guarda el ultimo motivo.
     """
     def read():
@@ -741,11 +753,11 @@ def _drain(process):
         # que el motor haya muerto ya se ve al hablarle.
         try:
             for line in process.stderr:
-                if line.startswith("ALPHA_WHY"):
-                    TALK["why"] = line[len("ALPHA_WHY"):].strip()[:200]
+                if line.startswith("LIV_WHY"):
+                    TALK["why"] = line[len("LIV_WHY"):].strip()[:200]
         except (OSError, ValueError):
             pass
-    thread = threading.Thread(target=read, daemon=True, name="alpha-voz-stderr")
+    thread = threading.Thread(target=read, daemon=True, name="liv-voz-stderr")
     thread.start()
     TALK["drain"] = thread
     return thread
@@ -754,8 +766,8 @@ def _drain(process):
 def _read_why(process):
     rest = (process.stderr.read() or "")
     for line in rest.splitlines():
-        if line.startswith("ALPHA_WHY"):
-            return line[len("ALPHA_WHY"):].strip()[:200]
+        if line.startswith("LIV_WHY"):
+            return line[len("LIV_WHY"):].strip()[:200]
     return "El motor de voz se ha cerrado al arrancar."
 
 
@@ -780,7 +792,7 @@ def say(text, wait=True):
     with TALK_TURN:
         if TALK.get("tired"):
             # Ya se colgo una vez en esta sesion: no se espera otra vez por cada
-            # frase. Habla la ventana hasta que se cierre y abra ALPHA.
+            # frase. Habla la ventana hasta que se cierre y abra LIV.
             TALK["why"] = TALK["why"] or "El motor de voz se colgo antes y no se ha vuelto a intentar."
             return None
         return _say(text)
@@ -851,7 +863,7 @@ def _say(text):
 
 
 def stop_speaking(now=False, rested=False):
-    """Al cerrar ALPHA. Un proceso que vive hay que enterrarlo.
+    """Al cerrar LIV. Un proceso que vive hay que enterrarlo.
 
     Tambien el que aun esta arrancando. Con now=True no se le pide por las
     buenas: se cierra ya. Devuelve cuando el proceso se ha ido.

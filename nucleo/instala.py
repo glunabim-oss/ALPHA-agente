@@ -1,6 +1,6 @@
-"""Instalar el oído y la voz desde la propia ALPHA, sin abrir ningún archivo.
+"""Instalar el oído y la voz desde la propia LIV, sin abrir ningún archivo.
 
-Al abrirse, ALPHA mira qué le falta a este PC para poder oír y lo instala sola,
+Al abrirse, LIV mira qué le falta a este PC para poder oír y lo instala sola,
 en segundo plano, mientras ya se le puede escribir. Lanza el mismo instalador
 que se puede abrir a mano (PREPARAR_VOZ.cmd), así que hay un solo camino, y es
 el que se prueba en cada subida en un Windows vacío.
@@ -55,7 +55,7 @@ def empieza(con_voz: bool = False, antes=None, despues=None, dice=print) -> bool
     finally:
         CERROJO.release()
     threading.Thread(target=_trabaja, args=(toca, con_voz, antes, despues, dice),
-                     daemon=True, name="alpha-instala").start()
+                     daemon=True, name="liv-instala").start()
     return True
 
 
@@ -66,7 +66,7 @@ def _limpia(linea: str) -> str:
 
 
 def _trabaja(toca, con_voz, antes, despues, dice) -> None:
-    dice(f"Instalando {ESTADO['que']} para este PC. Tarda unos minutos; ALPHA ya se puede usar escribiendo.")
+    dice(f"Instalando {ESTADO['que']} para este PC. Tarda unos minutos; LIV ya se puede usar escribiendo.")
     fallo = ""
     try:
         if antes:
@@ -93,10 +93,10 @@ def _trabaja(toca, con_voz, antes, despues, dice) -> None:
 
 def _lanza(con_voz: bool) -> str:
     """Corre el instalador y va guardando lo último que dice. Devuelve por qué falló, o ''."""
-    entorno = {**os.environ, "ALPHA_SIN_PREGUNTAS": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
-    entorno.pop("ALPHA_SIN_VOZ_NATURAL", None)
+    entorno = {**os.environ, "LIV_SIN_PREGUNTAS": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    entorno.pop("LIV_SIN_VOZ_NATURAL", None)
     if not con_voz:
-        entorno["ALPHA_SIN_VOZ_NATURAL"] = "1"
+        entorno["LIV_SIN_VOZ_NATURAL"] = "1"
     registro = lugar.AGENTE / "instalacion.txt"
     registro.parent.mkdir(parents=True, exist_ok=True)
     cola = _COLA
@@ -133,7 +133,7 @@ def _lanza(con_voz: bool) -> str:
 
 
 def automatica(antes=None, despues=None, dice=print) -> bool:
-    """Lo que ALPHA hace sola al abrirse: instalar lo que le falta para oír. Solo en Windows."""
+    """Lo que LIV hace sola al abrirse: instalar lo que le falta para oír. Solo en Windows."""
     if not pc.WINDOWS:
         return False
     return empieza(False, antes, despues, dice)

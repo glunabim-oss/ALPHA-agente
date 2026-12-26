@@ -4,7 +4,7 @@
 // Lo que se vigila es la boca: que se abre del todo con una voz floja, que cierra en
 // las pausas, que articula varias veces por segundo, que no depende de los hercios
 // de la pantalla, y que no se mueve cuando la que suena no es ella. Y se prueba con la
-// voz de ALPHA medida de verdad (tests/datos/voz-medidas.json), no solo con ondas de libro.
+// voz de LIV medida de verdad (tests/datos/voz-medidas.json), no solo con ondas de libro.
 // Hubo una versión en que una voz normal no pasaba de la boca entreabierta, que apenas
 // se distingue de la cerrada: «ya no mueve los labios». Ninguna prueba miraba la cara.
 const test=require('node:test');
@@ -45,8 +45,8 @@ function abre({tonos,atuendo,punto,puntos,faltan,conLista}={}){
   vm.createContext(caja);
   // Un azar que se repite: la prueba mide lo mismo cada vez.
   caja.azar=()=>{reloj.azar=(reloj.azar*1103515245+12345)%2147483648;return reloj.azar/2147483648};
-  vm.runInContext('Math.random=azar;'+codigo+';this.AlphaCara=AlphaCara;',caja);
-  const cara=caja.AlphaCara;
+  vm.runInContext('Math.random=azar;'+codigo+';this.LivCara=LivCara;',caja);
+  const cara=caja.LivCara;
   // Pasa `ms` de tiempo a tantos cuadros por segundo; `nivel(t)` es lo que suena en cada cuadro.
   const corre=(ms,hz,nivel)=>{
     const serie=[], paso=1000/hz;
@@ -88,13 +88,13 @@ test('Con una voz floja y sin sílabas (la voz del navegador, o el nivel suaviza
   }
 });
 
-// La voz de muestra de ALPHA, tal como la mide la ventana al sonar un archivo: una lectura cada 33 ms.
+// La voz de muestra de LIV, tal como la mide la ventana al sonar un archivo: una lectura cada 33 ms.
 const MEDIDAS=JSON.parse(fs.readFileSync(path.join(__dirname,'datos/voz-medidas.json'),'utf8'));
 const leida=MEDIDAS.archivo.serie, cada=MEDIDAS.archivo.cada;
 const nivelReal=(gana=1)=>t=>Math.min(1,(leida[Math.floor(t/cada)]||0)*gana);
 const suena=t=>{const i=Math.floor(t/cada);return Math.max(leida[i-1]||0,leida[i]||0,leida[i+1]||0)>.06};
 
-test('Con la voz de ALPHA de verdad, la boca articula mientras suena y está cerrada en cada silencio, suene fuerte o floja',async()=>{
+test('Con la voz de LIV de verdad, la boca articula mientras suena y está cerrada en cada silencio, suene fuerte o floja',async()=>{
   for(const [gana,hz] of [[1,60],[1,30],[.12,60]]){
     const {cara,corre}=await lista();
     cara.estado('habla');

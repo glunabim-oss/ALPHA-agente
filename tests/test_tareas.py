@@ -312,7 +312,7 @@ class HerramientasTests(Base):
     def mano(self, nombre):
         return herramientas.por_nombre()[nombre]
 
-    def test_alpha_writes_looks_ticks_and_deletes(self):
+    def test_liv_writes_looks_ticks_and_deletes(self):
         self.assertIn("n.º 1", self.mano("apuntar_tarea").hace({"texto": "Pedir presupuesto de la enfriadora", "para": "mañana"}))
         self.assertIn("n.º 2", self.mano("apuntar_tarea").hace({"texto": "Revisar conductos", "proyecto": "Planta 2"}))
         self.assertIn("2 tareas pendientes", self.mano("tareas").hace({}))

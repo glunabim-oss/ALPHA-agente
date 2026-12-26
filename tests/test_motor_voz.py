@@ -61,7 +61,7 @@ PEGAS = {
 
 class MotorDeVozTests(unittest.TestCase):
     def setUp(self):
-        self.carpeta = tempfile.TemporaryDirectory(prefix="alpha-pega-")
+        self.carpeta = tempfile.TemporaryDirectory(prefix="liv-pega-")
         self.addCleanup(self.carpeta.cleanup)
         raiz = Path(self.carpeta.name)
         for nombre, codigo in PEGAS.items():
@@ -85,14 +85,14 @@ class MotorDeVozTests(unittest.TestCase):
     def test_the_reference_voice_is_prepared_once_not_in_every_phrase(self):
         hecho, apuntes, respuestas = self._corre(["Son las cinco.", "¿Algo más?"])
         self.assertEqual(hecho.returncode, 0, hecho.stderr)
-        self.assertEqual([a for a in apuntes if "prepara" in a], [{"prepara": "voz-alpha.wav", "emocion": 0.8}])
+        self.assertEqual([a for a in apuntes if "prepara" in a], [{"prepara": "voz-liv.wav", "emocion": 0.8}])
         frases = [a for a in apuntes if "frase" in a]
         self.assertEqual([f["frase"] for f in frases], ["Son las cinco.", "¿Algo más?"])
         # Antes se pasaba el archivo en cada frase, y el motor lo volvia a leer y analizar.
         self.assertEqual({f["referencia"] for f in frases}, {None})
         self.assertEqual({(f["idioma"], f["emocion"], f["suelta"]) for f in frases}, {("es", 0.8, 0.3)})
         # La voz se prepara antes de la primera frase, no despues.
-        self.assertLess(apuntes.index({"prepara": "voz-alpha.wav", "emocion": 0.8}), apuntes.index(frases[0]))
+        self.assertLess(apuntes.index({"prepara": "voz-liv.wav", "emocion": 0.8}), apuntes.index(frases[0]))
 
     def test_each_answer_carries_its_number_and_how_long_it_took(self):
         hecho, _, respuestas = self._corre(["Una.", "Dos."])
@@ -103,23 +103,23 @@ class MotorDeVozTests(unittest.TestCase):
             self.assertEqual(r["seconds"], 1.5)
             self.assertGreaterEqual(r["took"], 0)
             self.assertTrue(Path(r["wav"]).name.endswith(".wav"))
-        self.assertIn("ALPHA_SPEAK_READY cpu", hecho.stderr)
+        self.assertIn("LIV_SPEAK_READY cpu", hecho.stderr)
 
     def test_on_the_processor_it_does_not_warm_up(self):
         """En el procesador una frase son muchos segundos: calentar seria esperar para nada."""
         hecho, apuntes, _ = self._corre([])
         self.assertEqual([a for a in apuntes if "frase" in a], [])
-        self.assertNotIn("ALPHA_WARM", hecho.stderr)
-        self.assertNotIn("ALPHA_VRAM", hecho.stderr)
+        self.assertNotIn("LIV_WARM", hecho.stderr)
+        self.assertNotIn("LIV_VRAM", hecho.stderr)
 
     def test_on_the_card_it_says_a_phrase_before_saying_it_is_ready(self):
         hecho, apuntes, respuestas = self._corre(["Hola, Alberto."], cuda=True)
         self.assertEqual(hecho.returncode, 0, hecho.stderr)
         self.assertEqual([a["frase"] for a in apuntes if "frase" in a], ["Hola.", "Hola, Alberto."])
-        avisos = [linea.split()[0] for linea in hecho.stderr.splitlines() if linea.startswith("ALPHA_")]
-        self.assertLess(avisos.index("ALPHA_WARM"), avisos.index("ALPHA_SPEAK_READY"))
-        self.assertIn("ALPHA_VRAM 9000 12288", hecho.stderr)
-        self.assertIn("ALPHA_SPEAK_READY cuda", hecho.stderr)
+        avisos = [linea.split()[0] for linea in hecho.stderr.splitlines() if linea.startswith("LIV_")]
+        self.assertLess(avisos.index("LIV_WARM"), avisos.index("LIV_SPEAK_READY"))
+        self.assertIn("LIV_VRAM 9000 12288", hecho.stderr)
+        self.assertIn("LIV_SPEAK_READY cuda", hecho.stderr)
         # La frase de calentar no se contesta a nadie: nadie la pidio.
         self.assertEqual([r["id"] for r in respuestas], [1])
 
@@ -127,10 +127,10 @@ class MotorDeVozTests(unittest.TestCase):
         hecho, apuntes, _ = self._corre(["Hola."], cuda=True, libres=812)
         self.assertEqual(hecho.returncode, 1)
         self.assertEqual(apuntes, [], "cargó el modelo en una tarjeta donde no cabe")
-        self.assertIn("ALPHA_WHY La grafica solo tiene 812 MB libres de 12288 y la voz necesita unos 3700.",
+        self.assertIn("LIV_WHY La grafica solo tiene 812 MB libres de 12288 y la voz necesita unos 3700.",
                       hecho.stderr)
-        motivo = [linea for linea in hecho.stderr.splitlines() if linea.startswith("ALPHA_WHY")][0]
-        self.assertLessEqual(len(motivo) - len("ALPHA_WHY "), 200, "quien lo lee corta a 200 letras")
+        motivo = [linea for linea in hecho.stderr.splitlines() if linea.startswith("LIV_WHY")][0]
+        self.assertLessEqual(len(motivo) - len("LIV_WHY "), 200, "quien lo lee corta a 200 letras")
         self.assertTrue(motivo.isascii(), "por la tuberia de Windows los acentos se rompen")
 
     def test_the_installer_check_speaks_once_and_stops(self):

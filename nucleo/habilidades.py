@@ -3,7 +3,7 @@
 Una habilidad es una carpeta con un SKILL.md dentro, en el mismo formato que
 las «Agent Skills» de Anthropic: arriba, entre dos lineas `---`, su nombre y
 para que sirve; debajo, las instrucciones. Asi sirven tal cual las que ya hay
-publicadas, y las que escribas tu o escriba ALPHA.
+publicadas, y las que escribas tu o escriba LIV.
 
     habilidades/
       buenos-dias/
@@ -14,7 +14,7 @@ palabras, siempre las mismas). Las instrucciones enteras las pide con la
 herramienta `habilidad` cuando le hacen falta: una habilidad que no se usa no
 cuesta nada.
 
-Hay dos carpetas: la que trae ALPHA y la tuya, en tu PC. Si dos se llaman
+Hay dos carpetas: la que trae LIV y la tuya, en tu PC. Si dos se llaman
 igual, gana la tuya.
 """
 from __future__ import annotations
@@ -143,13 +143,13 @@ def guarda(nombre: str, descripcion: str, instrucciones: str) -> str:
 
 
 def borra(nombre: str) -> str:
-    """Quitar una habilidad tuya. Las que trae ALPHA no se borran."""
+    """Quitar una habilidad tuya. Las que trae LIV no se borran."""
     nombre = str(nombre or "").strip().lower()
     dato = todas().get(nombre)
     if dato is None:
         raise Fallo(f"No hay ninguna habilidad llamada «{nombre}».", "HABILIDAD_NO", 404)
     if not dato["tuya"]:
-        raise Fallo("Esa habilidad viene con ALPHA y no se puede borrar.", "HABILIDAD_FIJA", 400)
+        raise Fallo("Esa habilidad viene con LIV y no se puede borrar.", "HABILIDAD_FIJA", 400)
     import shutil
     shutil.rmtree(dato["carpeta"], ignore_errors=True)
     return f"Borrada la habilidad «{nombre}»."

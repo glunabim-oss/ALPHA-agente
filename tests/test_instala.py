@@ -1,4 +1,4 @@
-"""ALPHA se instala sola el oído: lo que hace falta, en segundo plano, y diciendo cómo va."""
+"""LIV se instala sola el oído: lo que hace falta, en segundo plano, y diciendo cómo va."""
 import sys
 import textwrap
 import time
@@ -47,7 +47,7 @@ class SolaTests(Caso):
         self.instalador("""
             import os, sys, time
             print("Collecting faster-whisper==1.2.1", flush=True)
-            print("sin voz natural:", os.environ.get("ALPHA_SIN_VOZ_NATURAL"), "- sin preguntas:", os.environ.get("ALPHA_SIN_PREGUNTAS"), flush=True)
+            print("sin voz natural:", os.environ.get("LIV_SIN_VOZ_NATURAL"), "- sin preguntas:", os.environ.get("LIV_SIN_PREGUNTAS"), flush=True)
             sys.stdout.write("bajando 10%\\rbajando 55%\\rbajando 100%\\n"); sys.stdout.flush()
             time.sleep(0.4)
             print("Oido listo.", flush=True)
@@ -105,7 +105,7 @@ class SolaTests(Caso):
         self.assertFalse(instala.empieza(False, dice=self.dicho.append), "empezó a bajar la voz natural sola")
         self.instalador("""
             import os
-            print("sin voz natural:", os.environ.get("ALPHA_SIN_VOZ_NATURAL"), flush=True)
+            print("sin voz natural:", os.environ.get("LIV_SIN_VOZ_NATURAL"), flush=True)
         """)
         self.assertTrue(instala.empieza(True, dice=self.dicho.append))      # con el clic de la persona, sí
         self.espera()

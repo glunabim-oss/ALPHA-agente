@@ -1,7 +1,7 @@
 """La voz profesional (ElevenLabs), contra un servidor que hace de ElevenLabs por HTTP de verdad.
 
 Lo que se vigila: que la petición sale como dice su referencia, que una clave
-mala no se guarda, que un fallo no deja a ALPHA muda ni esperando en cada
+mala no se guarda, que un fallo no deja a LIV muda ni esperando en cada
 frase, y que la clave no sale nunca hacia la pantalla.
 """
 import json
@@ -30,7 +30,7 @@ VOCES = [
 MODELOS = [{"model_id": m, "can_do_text_to_speech": True} for m in
            ("eleven_multilingual_v2", "eleven_flash_v2_5", "eleven_v4", "eleven_v4_turbo")] + \
           [{"model_id": "eleven_voice_changer_v2", "can_do_text_to_speech": False}]
-# Con la forma de la referencia oficial (GET /v1/user/subscription), y campos que ALPHA no usa.
+# Con la forma de la referencia oficial (GET /v1/user/subscription), y campos que LIV no usa.
 CUENTA = {"tier": "creator", "character_count": 17231, "character_limit": 100000, "status": "active",
           "next_character_count_reset_unix": 1798761600, "currency": "usd", "billing_period": "monthly_period",
           "max_credit_limit_extension": 0, "can_extend_character_limit": True, "voice_limit": 30,

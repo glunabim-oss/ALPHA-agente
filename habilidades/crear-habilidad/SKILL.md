@@ -1,6 +1,6 @@
 ---
 name: crear-habilidad
-description: Enseñarle a ALPHA una tarea nueva para que la sepa hacer siempre igual. Úsala cuando la persona diga «aprende a…», «a partir de ahora cuando te pida X haz Y», o quiera cambiar o borrar una habilidad.
+description: Enseñarle a LIV una tarea nueva para que la sepa hacer siempre igual. Úsala cuando la persona diga «aprende a…», «a partir de ahora cuando te pida X haz Y», o quiera cambiar o borrar una habilidad.
 ---
 
 # Crear o cambiar una habilidad

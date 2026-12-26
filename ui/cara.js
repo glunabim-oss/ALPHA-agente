@@ -1,18 +1,18 @@
 'use strict';
-/* La presencia de ALPHA: un retrato que vive. Gira la cabeza sobre el cuello con los
+/* La presencia de LIV: un retrato que vive. Gira la cabeza sobre el cuello con los
    hombros quietos, mira antes de volverse, parpadea, respira, mueve la boca con la voz
    y atiende a donde esta el raton.
 
    No sabe nada del motor. Recibe dos cosas de fuera y nada mas:
-     AlphaCara.estado('espera' | 'oye' | 'piensa' | 'habla')
-     AlphaCara.voz(0..1)          cuanto suena la voz en este instante
-   y AlphaCara.lecturas([{t, v}, ...]), que escribe junto al retrato: solo se leen cuando
-   la ventana es estrecha y el panel «Sentidos» no cabe. AlphaCara.nivel() dice cuanto
+     LivCara.estado('espera' | 'oye' | 'piensa' | 'habla')
+     LivCara.voz(0..1)          cuanto suena la voz en este instante
+   y LivCara.lecturas([{t, v}, ...]), que escribe junto al retrato: solo se leen cuando
+   la ventana es estrecha y el panel «Sentidos» no cabe. LivCara.nivel() dice cuanto
    suena, ya suavizado.
 
    La cabeza gira con WebGL. Sin WebGL se queda de frente y lo demas sigue igual.
    El retrato es una cara generada, no la de ninguna persona ni personaje. */
-const AlphaCara = (() => {
+const LivCara = (() => {
 const lienzo = document.getElementById('nucleo'), pincel = lienzo.getContext('2d');
 
 /* ---------- el retrato ----------
@@ -374,9 +374,9 @@ let gl = null, u_ang = null, u_capa = null, relieve_listo = false, atuendo_listo
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   for(const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
                        [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_LIV_WEBGL, true);
   gl.enable(gl.DEPTH_TEST);
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);     // una capa sobre otra, y sobre la ventana
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_LIV);     // una capa sobre otra, y sobre la ventana
   u_ang = gl.getUniformLocation(prog, 'ang'); u_capa = gl.getUniformLocation(prog, 'capa');
   gl.uniform1i(gl.getUniformLocation(prog, 'cara'), 0); gl.uniform1i(gl.getUniformLocation(prog, 'donde'), 1);
   const donde = new Image();

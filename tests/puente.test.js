@@ -1,7 +1,7 @@
 'use strict';
 // node --test tests/puente.test.js
 // La ventana entera contra un servidor fingido. Lo que se vigila: que lo que
-// pasa en un turno se ve, que un fallo se dice y no deja a ALPHA «pensando»
+// pasa en un turno se ve, que un fallo se dice y no deja a LIV «pensando»
 // para siempre, que lo que no se deshace espera un clic con la orden a la
 // vista, que callarla no cuelga el turno, y que muda no se queda nunca.
 const test=require('node:test');
@@ -71,21 +71,21 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
     URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},
     setTimeout,clearTimeout,
     setInterval:(fn,ms)=>{relojes.push([fn,ms]);return relojes.length},clearInterval(){},
-    AlphaCara:{estado:f=>cara.push(['estado',f]),voz:v=>cara.push(['voz',v]),lecturas:f=>cara.push(['lecturas',f])},
+    LivCara:{estado:f=>cara.push(['estado',f]),voz:v=>cara.push(['voz',v]),lecturas:f=>cara.push(['lecturas',f])},
     // Los paneles, fingidos: se apunta todo lo que el puente les manda, y se guardan las manos que les presta.
-    AlphaTablero:new Proxy({},{get:(_,cual)=>cual==='visible'?()=>caja.panelesVistos!==false
+    LivTablero:new Proxy({},{get:(_,cual)=>cual==='visible'?()=>caja.panelesVistos!==false
       :cual==='arranca'?m=>{manos=m}:(...datos)=>{tablero.push([cual,...datos])}}),
     // Las escenas, fingidas igual: qué panel se pide enseñar y con qué. `caja.escena` dice cuál se está viendo.
-    AlphaEscenas:new Proxy({},{get:(_,cual)=>cual==='cual'?()=>caja.escena||'ella'
+    LivEscenas:new Proxy({},{get:(_,cual)=>cual==='cual'?()=>caja.escena||'ella'
       :cual==='vuelve'?()=>{escenas.push(['vuelve']);const habia=(caja.escena||'ella')!=='ella';caja.escena='ella';return habia}
       :cual==='pon'?n=>{escenas.push(['pon',n]);caja.escena=n;return true}:(...datos)=>{escenas.push([cual,...datos])}}),
-    AlphaOido:{abre:async()=>{},suelta(){},escucha:async()=>null,dicta:async()=>'',suelta_dictado(){},dictable:false},
+    LivOido:{abre:async()=>{},suelta(){},escucha:async()=>null,dicta:async()=>'',suelta_dictado(){},dictable:false},
     speechSynthesis:{getVoices:()=>[{lang:'es-ES'}],cancel(){},
       speak:u=>{dichoSistema.push(u.text);setTimeout(()=>u.onend(),1)}},
     SpeechSynthesisUtterance:class{constructor(t){this.text=t}},
     fetch:async(url,opciones)=>{
       const ruta=url.replace('/api/','');
-      assert.equal(opciones.headers['X-Alpha'],llave.slice(1),'sin la llave de la ventana');
+      assert.equal(opciones.headers['X-Liv'],llave.slice(1),'sin la llave de la ventana');
       const cuerpo=typeof opciones.body==='string'?JSON.parse(opciones.body):opciones.body;
       llamadas.push([ruta,cuerpo]);
       assert.ok(ruta in todas,'la ventana llamó a '+ruta+', que esta prueba no esperaba');
@@ -182,7 +182,7 @@ test('Una clave mal copiada no se da por guardada: dice que Claude no la acepta 
 });
 
 test('Si Claude rechaza la clave guardada al hablarle, pide otra ahí mismo',async()=>{
-  const v=await abre({turno:()=>[{t:'fallo',d:'La clave de Claude no vale. Pega otra en la pantalla de ALPHA.',codigo:'CLAVE_MALA'},FIN]});
+  const v=await abre({turno:()=>[{t:'fallo',d:'La clave de Claude no vale. Pega otra en la pantalla de LIV.',codigo:'CLAVE_MALA'},FIN]});
   await v.escribe('hola');
   const caja=v.ids.hablado.children.find(k=>k.className==='llave');
   assert.ok(caja,'no hay dónde pegar otra clave');
@@ -243,7 +243,7 @@ test('El texto de después de una acción va en párrafo aparte',async()=>{
   assert.deepEqual(v.lineas().map(l=>l[1]),['abre excel','Voy.','abrir · excel','Hecho.']);
 });
 
-test('Un fallo del servidor se dice con su código y ALPHA no se queda pensando',async()=>{
+test('Un fallo del servidor se dice con su código y LIV no se queda pensando',async()=>{
   const v=await abre({turno:()=>[{t:'fallo',d:'La clave de Claude no vale.',codigo:'CLAVE_MALA'},FIN]});
   await v.escribe('hola');
   assert.equal(v.ids.aviso.textContent,'La clave de Claude no vale. [CLAVE_MALA]');
@@ -256,7 +256,7 @@ test('Si el servidor no contesta, se dice cómo volver a abrirlo',async()=>{
   const v=await abre();
   v.caja.fetch=async()=>{throw TypeError('Failed to fetch')};
   await v.escribe('hola');
-  assert.match(v.ids.aviso.textContent,/INICIAR_ALPHA\.cmd/);
+  assert.match(v.ids.aviso.textContent,/INICIAR_LIV\.cmd/);
   assert.equal(v.ver().ocupada,false);
 });
 
@@ -381,7 +381,7 @@ test('En plena conversación fluida, la cita la dice quien está hablando',async
   await v.relojes.find(([,ms])=>ms===1500)[0]();
   await new Promise(r=>setTimeout(r,20));
   assert.equal(a.sesion.dichos.length,1);
-  assert.match(a.sesion.dichos[0],/^\[Nota de ALPHA, no de la persona: tiene una cita de su agenda\. En 10 minutos: Reunión de obra\. Díselo en una frase\.\]$/);
+  assert.match(a.sesion.dichos[0],/^\[Nota de LIV, no de la persona: tiene una cita de su agenda\. En 10 minutos: Reunión de obra\. Díselo en una frase\.\]$/);
   assert.equal(v.llamo('di').length,0,'no habla encima con otra voz');
 });
 
@@ -419,16 +419,16 @@ test('En «Auto» el panel dice con qué dos modelos piensa',async()=>{
 
 test('Un encargo que acaba se ve y se dice en voz alta, y si falló lo dice',async()=>{
   const dichos=[];
-  const acabados=[{n:1,titulo:'Resumir informes',como:'hecho',dice:'El resumen está en Documentos, ALPHA.'},
+  const acabados=[{n:1,titulo:'Resumir informes',como:'hecho',dice:'El resumen está en Documentos, LIV.'},
                   {n:2,titulo:'Buscar normativa',como:'fallo',dice:'No hay conexión con Claude.'}];
   const v=await abre({pulso:()=>({llamada:false,avisos:[],encargos:acabados.splice(0)}),
                       di:c=>{dichos.push(c.texto);return wav()}});
   const pintadas=v.llamo('tablero').length;
   await v.relojes.find(([,ms])=>ms===1500)[0]();
   await new Promise(r=>setTimeout(r,30));
-  assert.deepEqual(v.lineas(),[['hace','encargo · Resumir informes'],['dice','El resumen está en Documentos, ALPHA.'],
+  assert.deepEqual(v.lineas(),[['hace','encargo · Resumir informes'],['dice','El resumen está en Documentos, LIV.'],
                                ['hace','encargo · Buscar normativa · falló'],['dice','No hay conexión con Claude.']]);
-  assert.deepEqual(dichos,['He terminado un encargo: Resumir informes. El resumen está en Documentos, ALPHA.',
+  assert.deepEqual(dichos,['He terminado un encargo: Resumir informes. El resumen está en Documentos, LIV.',
                            'No he podido terminar un encargo: Buscar normativa. No hay conexión con Claude.']);
   assert.ok(v.llamo('tablero').length>pintadas,'el panel de encargos se refresca al momento');
   await v.relojes.find(([,ms])=>ms===1500)[0]();
@@ -437,14 +437,14 @@ test('Un encargo que acaba se ve y se dice en voz alta, y si falló lo dice',asy
 });
 
 test('En plena conversación fluida, el encargo que acaba lo cuenta quien está hablando',async()=>{
-  const acabados=[{n:1,titulo:'Resumir informes',como:'hecho',dice:'El resumen está en Documentos, ALPHA.'}];
+  const acabados=[{n:1,titulo:'Resumir informes',como:'hecho',dice:'El resumen está en Documentos, LIV.'}];
   const {v,a}=await hablando({pulso:()=>({llamada:false,avisos:[],encargos:acabados.splice(0)})});
   await v.relojes.find(([,ms])=>ms===1500)[0]();
   await new Promise(r=>setTimeout(r,20));
   assert.equal(a.sesion.dichos.length,1);
-  assert.match(a.sesion.dichos[0],/^\[Nota de ALPHA, no de la persona: He terminado un encargo: Resumir informes\. El resumen está en Documentos, ALPHA\. Cuéntaselo/);
+  assert.match(a.sesion.dichos[0],/^\[Nota de LIV, no de la persona: He terminado un encargo: Resumir informes\. El resumen está en Documentos, LIV\. Cuéntaselo/);
   assert.equal(v.llamo('di').length,0,'no habla encima con otra voz');
-  assert.deepEqual(v.lineas().slice(-2),[['hace','encargo · Resumir informes'],['dice','El resumen está en Documentos, ALPHA.']]);
+  assert.deepEqual(v.lineas().slice(-2),[['hace','encargo · Resumir informes'],['dice','El resumen está en Documentos, LIV.']]);
 });
 
 test('Un archivo que llega a una carpeta vigilada se ve y se dice en voz alta',async()=>{
@@ -525,8 +525,8 @@ test('Desde el panel se para un encargo en marcha y se lee lo que sacó uno term
   await v.manos().encargoPara(1);
   assert.deepEqual(pedidos,[{n:1}]);
   assert.equal(v.panel('pinta').at(-1).encargos[0].como,'parado');
-  v.manos().encargoVer({n:1,titulo:'Resumir informes',dice:'El resumen está en Documentos, ALPHA.'});
-  assert.deepEqual(v.lineas().slice(-2),[['hace','encargo · Resumir informes'],['dice','El resumen está en Documentos, ALPHA.']]);
+  v.manos().encargoVer({n:1,titulo:'Resumir informes',dice:'El resumen está en Documentos, LIV.'});
+  assert.deepEqual(v.lineas().slice(-2),[['hace','encargo · Resumir informes'],['dice','El resumen está en Documentos, LIV.']]);
   await v.manos().encargoPara(9);
   assert.match(v.ids.aviso.textContent,/No hay ningún encargo/);
 });
@@ -550,8 +550,8 @@ test('Un aviso sin voz natural, o con la voz rota, se dice con la de Windows',as
 test('La tecla de llamada abre la conversación',async()=>{
   let abierto=0;
   const v=await abre({pulso:()=>({llamada:true,avisos:[]})});
-  v.caja.AlphaOido.abre=async()=>{abierto++};
-  v.caja.AlphaOido.escucha=()=>new Promise(()=>{});       // se queda escuchando
+  v.caja.LivOido.abre=async()=>{abierto++};
+  v.caja.LivOido.escucha=()=>new Promise(()=>{});       // se queda escuchando
   await v.relojes.find(([,ms])=>ms===1500)[0]();
   await new Promise(r=>setTimeout(r,10));
   assert.equal(abierto,1);
@@ -561,7 +561,7 @@ test('La tecla de llamada abre la conversación',async()=>{
 
 test('Si el micrófono no abre, dice por qué y no se queda escuchando',async()=>{
   const v=await abre();
-  v.caja.AlphaOido.abre=async()=>{throw Error('No encuentro ningún micrófono conectado.')};
+  v.caja.LivOido.abre=async()=>{throw Error('No encuentro ningún micrófono conectado.')};
   await v.ids.mic.onclick();
   await new Promise(r=>setTimeout(r,5));
   assert.equal(v.ids.aviso.textContent,'No encuentro ningún micrófono conectado.');
@@ -573,7 +573,7 @@ test('Lo que oye se manda como audio y lo entendido se enseña',async()=>{
   let veces=0;
   const v=await abre({turno:c=>{assert.ok(c instanceof Blob);
     return [{t:'oido',d:'¿Qué hora es?'},{t:'texto',d:'Las cinco.'},FIN]}});
-  v.caja.AlphaOido.escucha=async()=>{veces++;if(veces===1)return clip;return new Promise(()=>{})};
+  v.caja.LivOido.escucha=async()=>{veces++;if(veces===1)return clip;return new Promise(()=>{})};
   v.ids.mic.onclick();
   await new Promise(r=>setTimeout(r,40));
   assert.deepEqual(v.lineas(),[['pides','¿Qué hora es?'],['dice','Las cinco.']]);
@@ -593,7 +593,7 @@ test('Cerrar lo pide al servidor y deja la pantalla diciéndolo',async()=>{
 test('Cada turno enseña cuánto tardó cada parte',async()=>{
   const v=await abre({turno:()=>[{t:'oido',d:'hola',s:0.8},{t:'texto',d:'Hola.'},
     {t:'fin',usd:0.012,mes:1.6,segundos:5,tiempos:{audio:3.5,oido:0.8,piensa:2.1,escribe:1.2,voz:3,muda:false,total:6.4}}]});
-  v.caja.AlphaOido.escucha=(()=>{let n=0;return async()=>n++?new Promise(()=>{}):new Blob(['x'])})();
+  v.caja.LivOido.escucha=(()=>{let n=0;return async()=>n++?new Promise(()=>{}):new Blob(['x'])})();
   v.ids.mic.onclick();
   await new Promise(r=>setTimeout(r,40));
   assert.deepEqual(v.lineas().at(-1),['hace tiempos','te escuché 3,5 s · entenderte 0,8 s · pensar 2,1 s · escribir 1,2 s · voz 3,0 s · total 6,4 s · 0,012 $']);
@@ -628,7 +628,7 @@ test('Si el PC puede con más de lo instalado, dice qué falta y con qué archiv
   const v=await abre({estado:()=>corta,turno:()=>[FIN]});       // al abrir, sin esperar a que le hables
   await new Promise(r=>setTimeout(r,10));
   assert.match(v.ids.aviso.textContent,/Este PC puede con más: oído mediano y voz natural/);
-  assert.match(v.ids.aviso.textContent,/Falta instalar el oído mediano y la voz natural\. Cierra ALPHA y ejecuta PREPARAR_VOZ\.cmd/);
+  assert.match(v.ids.aviso.textContent,/Falta instalar el oído mediano y la voz natural\. Cierra LIV y ejecuta PREPARAR_VOZ\.cmd/);
 });
 
 test('En un PC nuevo enseña que está instalando el oído, por dónde va, y avisa al acabar',async()=>{
@@ -655,7 +655,7 @@ test('Si la instalación falla dice por qué y cómo reintentarla',async()=>{
     instalando:{activa:false,que:'el oído',linea:'',minutos:0,acabo:'',
       error:'No se ha podido instalar el oído: Could not find a version that satisfies faster-whisper'}};
   const v=await abre({estado:()=>rota});
-  assert.match(v.ids.aviso.textContent,/No se ha podido instalar el oído: Could not find.*cierra ALPHA y vuelve a abrirla/);
+  assert.match(v.ids.aviso.textContent,/No se ha podido instalar el oído: Could not find.*cierra LIV y vuelve a abrirla/);
 });
 
 test('La voz natural se ofrece con un botón, y un clic la instala',async()=>{
@@ -772,12 +772,12 @@ test('Un conector que no arranca se dice, con su motivo, y el resto se cuenta',a
 test('Sin la llave de la ventana no llama a nada y dice cómo abrirla',async()=>{
   const v=await abre({},{llave:''});
   assert.equal(v.llamadas.length,0);
-  assert.match(v.ids.aviso.textContent,/INICIAR_ALPHA\.cmd/);
+  assert.match(v.ids.aviso.textContent,/INICIAR_LIV\.cmd/);
 });
 
 // ───── En línea o en este PC ─────────────────────
 const LINEA={modo:'linea',voz:{instalada:false,viva:false,donde:'',porque:''},oido:{listo:false,porque:'',cual:'',donde:''}};
-const dictable=dicta=>caja=>{Object.assign(caja.AlphaOido,{dictable:true,dicta})};
+const dictable=dicta=>caja=>{Object.assign(caja.LivOido,{dictable:true,dicta})};
 
 test('La primera vez pregunta cómo oír y hablar, y lo elegido se guarda',async()=>{
   const pedidos=[];
@@ -797,7 +797,7 @@ test('La primera vez pregunta cómo oír y hablar, y lo elegido se guarda',async
 
 test('Sin haber elegido, el micrófono pregunta en vez de escuchar',async()=>{
   let abierto=0;
-  const v=await abre({},{estado:{modo:''},prepara:c=>{c.AlphaOido.abre=async()=>{abierto++}}});
+  const v=await abre({},{estado:{modo:''},prepara:c=>{c.LivOido.abre=async()=>{abierto++}}});
   v.ids.hablado.replaceChildren();
   v.ids.mic.onclick();
   await new Promise(r=>setTimeout(r,10));
@@ -819,7 +819,7 @@ test('En línea lo que dices llega ya en texto: no se manda audio ni se usa el o
   let veces=0, micro=0;
   const v=await abre({turno:c=>{assert.deepEqual(c,{texto:'¿Qué hora es?'});return [{t:'texto',d:'Las cinco.'},{t:'muda',d:'Las cinco.'},FIN]}},
     {estado:LINEA,prepara:c=>{
-      c.AlphaOido.abre=async()=>{micro++};
+      c.LivOido.abre=async()=>{micro++};
       dictable(async(sigue,nivel,medias)=>{veces++;if(veces===1){medias('¿Qué hora');return '¿Qué hora es?'}return new Promise(()=>{})})(c);
     }});
   v.ids.mic.onclick();
@@ -846,7 +846,7 @@ test('Si el servicio en línea no responde y este PC tiene oído, sigue con él 
   const mal=Object.assign(Error('El reconocimiento de voz en línea no responde: no hay conexión con el servicio.'),{codigo:'DICTADO'});
   const v=await abre({},{estado:{modo:'linea'},prepara:c=>{
     dictable(async()=>{throw mal})(c);
-    c.AlphaOido.escucha=()=>{locales++;return new Promise(()=>{})};
+    c.LivOido.escucha=()=>{locales++;return new Promise(()=>{})};
   }});
   v.ids.mic.onclick();
   await new Promise(r=>setTimeout(r,40));
@@ -941,7 +941,7 @@ test('Una voz que no arranca no cuelga el turno: se aparta y habla la siguiente'
   const usadas=[];
   const v=await abre({turno:()=>[{t:'texto',d:'Hola.'},{t:'muda',d:'Hola.'},FIN]},
     {estado:LINEA,prepara:c=>{
-      c.ALPHA_ARRANCA=30;
+      c.LIV_ARRANCA=30;
       // Las «Online» no suenan (sin conexión con su servicio): nunca dan señal.
       conVoces(usadas,u=>{if(!/Online/.test(u.voice.name))setTimeout(()=>{u.onstart();u.onend()},1)})(c);
     }});
@@ -1137,7 +1137,7 @@ test('Sin voces naturales en el navegador lo dice, y dónde están las gratis',a
 
 test('Una voz que no suena al oírla se dice, sin dejar la pantalla colgada',async()=>{
   const v=await abre({},{estado:LINEA,prepara:c=>{
-    c.ALPHA_ARRANCA=20;dictable(async()=>'')(c);
+    c.LIV_ARRANCA=20;dictable(async()=>'')(c);
     c.speechSynthesis={getVoices:()=>VOCES,cancel(){},resume(){},speak(){}};      // nunca da señal
   }});
   v.ids.voz.onclick();
@@ -1301,6 +1301,14 @@ test('La voz del navegador habla de partida algo más deprisa que tal cual, y al
   assert.deepEqual(dichas2,[['Hola.',1.4]]);
 });
 
+test('La voz del navegador dice «Liv»: en mayúsculas lo deletrearía o lo leería como el número romano',async()=>{
+  const dichas=[];
+  const turno=()=>[{t:'texto',d:'Soy LIV, a tu lado.'},{t:'muda',d:'Soy LIV, a tu lado.'},FIN];
+  const v=await abre({turno},{estado:LINEA,prepara:c=>{conRitmo(dichas)(c);dictable(async()=>'')(c)}});
+  await v.escribe('quién eres');
+  assert.deepEqual(dichas.map(d=>d[0]),['Soy Liv, a tu lado.']);
+});
+
 test('El audio de la voz del PC y de la profesional suena al mismo ritmo, sin subir el tono',async()=>{
   const v=await abre({turno:()=>[{t:'texto',d:'Son las cinco.'},{t:'voz',n:1},FIN],voz:()=>new Blob(['ID3'],{type:'audio/mpeg'})},
     {estado:{...LINEA,voz_pro:CON_PRO,velocidad:1.3},prepara:dictable(async()=>'')});
@@ -1413,7 +1421,7 @@ test('Fluida: el micrófono pide un pase y abre la conversación con la librerí
   assert.equal(a.opciones.conversationToken,'pase-de-un-uso');
   assert.equal(a.opciones.connectionType,'webrtc');
   assert.equal(a.opciones.agentId,undefined,'un agente privado se abre con pase, no con su identificador');
-  // El audio de la librería se sirve desde ALPHA: la ventana no ejecuta código traído de fuera.
+  // El audio de la librería se sirve desde LIV: la ventana no ejecuta código traído de fuera.
   assert.deepEqual({...a.opciones.workletPaths},{rawAudioProcessor:'/elevenlabs-entra.js',audioConcatProcessor:'/elevenlabs-sale.js'});
   assert.deepEqual(Object.keys(a.opciones.clientTools),['abrir','ejecutar']);
   assert.ok(!JSON.stringify(Object.keys(a.opciones)).includes('apiKey'));
@@ -1472,7 +1480,7 @@ test('Fluida: con su sonido medido, la cara habla mientras suena y te atiende cu
 });
 
 test('Fluida: a la boca le llega su voz mientras suena, y nada mientras la medida solo se apaga',async()=>{
-  // La voz de muestra de ALPHA tal como la da la librería de ElevenLabs, leída cada 50 ms y cada 100 ms
+  // La voz de muestra de LIV tal como la da la librería de ElevenLabs, leída cada 50 ms y cada 100 ms
   // (un equipo que va justo), y la misma voz medida sin suavizar, que dice cuándo suena de verdad.
   const medidas=JSON.parse(fs.readFileSync(path.join(__dirname,'datos/voz-medidas.json'),'utf8'));
   const fina=medidas.archivo.serie;
@@ -1585,10 +1593,10 @@ test('Fluida: lo que el agente pide hacer se hace en el PC y se le cuenta el res
 });
 
 test('Fluida: si la puerta falla, el agente se entera en vez de quedarse esperando',async()=>{
-  const {v,a}=await fluida({fluida_mano:()=>{throw Object.assign(Error('ALPHA ha fallado por dentro.'),{codigo:'INTERNO'})}});
+  const {v,a}=await fluida({fluida_mano:()=>{throw Object.assign(Error('LIV ha fallado por dentro.'),{codigo:'INTERNO'})}});
   v.ids.mic.onclick();
   await espera();
-  assert.match(await a.opciones.clientTools.abrir({que:'x'}),/^Ha fallado: ALPHA ha fallado por dentro/);
+  assert.match(await a.opciones.clientTools.abrir({que:'x'}),/^Ha fallado: LIV ha fallado por dentro/);
 });
 
 test('Fluida: lo que no se deshace espera tu clic con la orden a la vista, y al decidir se le cuenta al agente',async()=>{
@@ -1596,22 +1604,22 @@ test('Fluida: lo que no se deshace espera tu clic con la orden a la vista, y al 
   const {v,a}=await fluida({
     fluida_mano:()=>({ok:true,ve:'ejecutar · borrar temporales',dice:'NO ESTÁ HECHO. Espera a que la apruebe.',permiso:7,detalle:'Remove-Item $env:TEMP\\* -Recurse'}),
     fluida_decide:c=>{decididas.push(c);return {ok:true,ve:'ejecutar · borrar temporales',dice:'Borrados 12 archivos.',hecho:true,
-      nota:'[Nota de ALPHA: la persona ha aprobado: ejecutar · borrar temporales. Resultado: Borrados 12 archivos.]'}}});
+      nota:'[Nota de LIV: la persona ha aprobado: ejecutar · borrar temporales. Resultado: Borrados 12 archivos.]'}}});
   v.ids.mic.onclick();
   await espera();
   assert.match(await a.opciones.clientTools.ejecutar({orden:'Remove-Item $env:TEMP\\* -Recurse'}),/NO ESTÁ HECHO/);
   assert.equal(decididas.length,0,'se decidió sin clic');
   const caja=v.ids.hablado.children.find(k=>k.className==='permiso');
-  assert.match(caja.textContent,/ALPHA pide permiso · ejecutar · borrar temporales/);
+  assert.match(caja.textContent,/LIV pide permiso · ejecutar · borrar temporales/);
   assert.equal(caja.children.find(k=>k.tag==='pre').textContent,'Remove-Item $env:TEMP\\* -Recurse');
   await caja.children.find(k=>k.textContent==='hazlo').onclick();
   assert.deepEqual(decididas,[{n:7,si:true}]);
   assert.equal(a.sesion.dichos.length,1);
-  assert.match(a.sesion.dichos[0],/^\[Nota de ALPHA: la persona ha aprobado/);
+  assert.match(a.sesion.dichos[0],/^\[Nota de LIV: la persona ha aprobado/);
   assert.deepEqual(v.lineas().at(-1),['hace','ejecutar · borrar temporales']);
   // La nota es para el agente: si la conversación la devuelve como mensaje, no se enseña.
   a.opciones.onMessage({message:a.sesion.dichos[0],role:'user'});
-  assert.ok(!v.lineas().some(([,t])=>t.startsWith('[Nota de ALPHA')));
+  assert.ok(!v.lineas().some(([,t])=>t.startsWith('[Nota de LIV')));
 });
 
 test('Fluida: el micrófono otra vez cuelga, y deja de contar minutos',async()=>{
@@ -2053,7 +2061,7 @@ test('Al abrir, los paneles reciben con qué funciona, el gasto y lo que mide el
 });
 
 test('Con el panel de tu PC a la vista se mide cada dos segundos; sin él, el PC no se mide y lo demás se mira de tarde en tarde',async()=>{
-  const v=await abre({},{prepara:c=>{c.ALPHA_CALMA=60}});
+  const v=await abre({},{prepara:c=>{c.LIV_CALMA=60}});
   const [ronda]=v.relojes.find(([,ms])=>ms===2000);
   await ronda();
   assert.equal(v.llamo('tablero').length,2);
@@ -2081,7 +2089,7 @@ test('Con la ventana minimizada no se pide nada',async()=>{
   assert.equal(v.llamo('tablero').length,1,'solo la de al abrir');
 });
 
-// ───── Las escenas: el panel del tema en el que ALPHA trabaja ─────
+// ───── Las escenas: el panel del tema en el que LIV trabaja ─────
 test('Un paso con tema se manda a las escenas, para que enseñen su panel; uno sin tema también, y ellas lo ignoran',async()=>{
   const v=await abre({turno:()=>[{t:'accion',ve:'agenda · hoy',ok:true,sale:false,tema:'agenda'},
                                  {t:'accion',ve:'recordar · Le gusta el café.',ok:true,sale:false},
@@ -2251,7 +2259,7 @@ test('Una respuesta larga le hace sitio al texto, y la siguiente orden la devuel
 
 test('Lo que entra por el micrófono llega a la cara y al panel de sonido',async()=>{
   const v=await abre({oye:()=>[FIN]},{estado:{modo:'local'},prepara:caja=>{
-    caja.AlphaOido.escucha=async(sigue,nivel)=>{nivel(.4);return null};
+    caja.LivOido.escucha=async(sigue,nivel)=>{nivel(.4);return null};
   }});
   await v.ids.mic.onclick();
   await new Promise(r=>setTimeout(r,30));
@@ -2294,7 +2302,7 @@ test('El botón «correo» pide la cuenta: la manda una vez, no deja la contrase
   assert.ok(!JSON.stringify(v.lineas()).includes('abcd efgh'),'la contraseña no sale en lo hablado');
 });
 
-test('Para un correo que ALPHA no conoce pide los dos servidores, y si no entra lo dice y no cierra la caja',async()=>{
+test('Para un correo que LIV no conoce pide los dos servidores, y si no entra lo dice y no cierra la caja',async()=>{
   let llego=null, falla=true;
   const v=await abre({correo_pon:c=>{
     llego=c;

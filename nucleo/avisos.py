@@ -1,6 +1,6 @@
-"""Avisos y temporizadores: lo que ALPHA te dice sin que le preguntes.
+"""Avisos y temporizadores: lo que LIV te dice sin que le preguntes.
 
-Guardados en disco, para que un aviso sobreviva a cerrar ALPHA. Si ALPHA estaba
+Guardados en disco, para que un aviso sobreviva a cerrar LIV. Si LIV estaba
 cerrada a la hora, salta al abrirla, diciendo de cuando era.
 """
 from __future__ import annotations

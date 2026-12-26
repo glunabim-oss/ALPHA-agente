@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 940" fill="none">
   <!-- Trazos de plano detras del retrato: ejes con su globo, niveles, una cota y una red de nudos.
-       Dibujo propio de ALPHA, con los azules de GELA Engineering Lab. -->
+       Dibujo propio de LIV, con los azules de GELA Engineering Lab. -->
   <!-- los ejes -->
   <g stroke="#0069fe" stroke-opacity=".2" stroke-dasharray="16 5 2 5">
     <path d="M58 62V940M140 62V940M470 62V940M546 62V940"/>

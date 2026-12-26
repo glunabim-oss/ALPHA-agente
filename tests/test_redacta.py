@@ -2,7 +2,7 @@
 
 Lo que se vigila: que el archivo es un paquete de Office bien formado, con cada
 cosa donde Word y Excel la esperan; que lo escrito se vuelve a leer igual con el
-lector de ALPHA; que los números, las fechas y los porcentajes son eso y no
+lector de LIV; que los números, las fechas y los porcentajes son eso y no
 texto; y que por una celda no entra una fórmula que lance un programa, lea otro
 archivo o llame a internet.
 
@@ -336,7 +336,7 @@ class EscribirTests(unittest.TestCase):
 
     def setUp(self):
         casa_de_prueba(self)
-        self.casa = Path(tempfile.mkdtemp(prefix="alpha-casa-")).resolve()
+        self.casa = Path(tempfile.mkdtemp(prefix="liv-casa-")).resolve()
         self.addCleanup(shutil.rmtree, self.casa, True)
         (self.casa / "Documents").mkdir()
         for parche in (mock.patch.object(Path, "home", return_value=self.casa),
@@ -348,25 +348,25 @@ class EscribirTests(unittest.TestCase):
 
     def test_the_extension_decides_what_is_written(self):
         dicho = self.escribe.hace({"nombre": "acta obra.docx", "contenido": ACTA})
-        destino = self.casa / "Documents" / "ALPHA" / "acta obra.docx"
+        destino = self.casa / "Documents" / "LIV" / "acta obra.docx"
         self.assertEqual(dicho, f"Guardado en {destino}.")
         self.assertEqual(destino.read_bytes(), redacta.word(ACTA))
         self.assertIn("# Acta de reunión de obra\n", self.lee.hace({"ruta": str(destino)}), "lo que escribe, lo vuelve a leer")
         hoja = self.escribe.hace({"nombre": "cargas.XLSX", "contenido": CARGAS})
-        libro = self.casa / "Documents" / "ALPHA" / "cargas.XLSX"
+        libro = self.casa / "Documents" / "LIV" / "cargas.XLSX"
         self.assertEqual(hoja, f"Guardado en {libro}. " + redacta.excel(CARGAS)[1])
         self.assertIn("han quedado escritas como texto", hoja)
         self.assertIn("«Equipos»", self.lee.hace({"ruta": str(libro)}))
         self.assertEqual(self.escribe.hace({"nombre": "notas", "contenido": "# no es un Word"}),
-                         f"Guardado en {self.casa / 'Documents' / 'ALPHA' / 'notas.txt'}.")
-        self.assertEqual((self.casa / "Documents" / "ALPHA" / "notas.txt").read_text(encoding="utf-8"), "# no es un Word")
+                         f"Guardado en {self.casa / 'Documents' / 'LIV' / 'notas.txt'}.")
+        self.assertEqual((self.casa / "Documents" / "LIV" / "notas.txt").read_text(encoding="utf-8"), "# no es un Word")
         self.escribe.hace({"nombre": "informe.doc", "contenido": "texto"})
-        self.assertEqual((self.casa / "Documents" / "ALPHA" / "informe.doc.txt").read_bytes(), b"texto", "un .doc antiguo no se finge")
+        self.assertEqual((self.casa / "Documents" / "LIV" / "informe.doc.txt").read_bytes(), b"texto", "un .doc antiguo no se finge")
 
     def test_it_never_overwrites_and_never_leaves_a_broken_file(self):
         self.escribe.hace({"nombre": "acta.docx", "contenido": "primera"})
         self.escribe.hace({"nombre": "acta.docx", "contenido": "segunda"})
-        carpeta = self.casa / "Documents" / "ALPHA"
+        carpeta = self.casa / "Documents" / "LIV"
         self.assertEqual(sorted(p.name for p in carpeta.iterdir()), ["acta-2.docx", "acta.docx"])
         self.assertEqual((documentos.lee(carpeta / "acta.docx"), documentos.lee(carpeta / "acta-2.docx")), ("primera", "segunda"))
         falla(self, "ESCRIBE_VACIO", self.escribe.hace, {"nombre": "vacio.docx", "contenido": "  "})

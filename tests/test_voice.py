@@ -22,20 +22,20 @@ class VoiceTests(unittest.TestCase):
         run.return_value = subprocess.CompletedProcess([], 0, b"other", b"")
         with self.assertRaises(Problem):
             voice.probe_voice()
-        run.return_value = subprocess.CompletedProcess([], 0, b"ALPHA_PROBE_OK\r\n", b"")
+        run.return_value = subprocess.CompletedProcess([], 0, b"LIV_PROBE_OK\r\n", b"")
         self.assertTrue(voice.probe_voice()["ready"])
         self.assertIn("--probar", run.call_args.args[0])
         self.assertEqual(run.call_args.kwargs["input"], b"")
 
     def test_error_marker_is_sanitized(self):
-        result = subprocess.CompletedProcess([], 1, b"", b"path SECRET\nALPHA_STEP MODEL RuntimeError\r\n")
+        result = subprocess.CompletedProcess([], 1, b"", b"path SECRET\nLIV_STEP MODEL RuntimeError\r\n")
         error = voice.worker_failure(result)
         self.assertEqual(error.code, "VOICE_MODEL")
         self.assertIn("RuntimeError", str(error))
         self.assertNotIn("SECRET", str(error))
 
     def test_unexpected_worker_exit(self):
-        result = subprocess.CompletedProcess([], -1, b"", b"ALPHA_STEP IMPORT\nALPHA_STEP INFER\n")
+        result = subprocess.CompletedProcess([], -1, b"", b"LIV_STEP IMPORT\nLIV_STEP INFER\n")
         self.assertEqual(voice.worker_failure(result).code, "VOICE_INFER")
 
     @patch("sentidos.voice.audio_ready", return_value=True)
@@ -113,7 +113,7 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(voice.chosen_device(), "cuda")
 
     def test_if_the_graphics_card_fails_it_falls_back_and_does_not_retry_it(self):
-        bad = SimpleNamespace(returncode=1, stdout=b"", stderr=b"ALPHA_STEP MODEL RuntimeError")
+        bad = SimpleNamespace(returncode=1, stdout=b"", stderr=b"LIV_STEP MODEL RuntimeError")
         ok = SimpleNamespace(returncode=0, stdout=b"hola", stderr=b"")
         with mock.patch.object(voice, "_attempt", side_effect=[bad, ok]) as run:
             self.assertEqual(voice._run(b"x", "--dictar"), "hola")
@@ -125,7 +125,7 @@ class DeviceTests(unittest.TestCase):
 
     def test_a_short_recording_is_not_blamed_on_the_engine(self):
         """Devolver 2 es «hablaste poco», no «la gráfica no sirve»."""
-        short = SimpleNamespace(returncode=2, stdout=b"", stderr=b"ALPHA_STEP SHORT")
+        short = SimpleNamespace(returncode=2, stdout=b"", stderr=b"LIV_STEP SHORT")
         with mock.patch.object(voice, "_attempt", return_value=short) as run:
             with self.assertRaises(Problem):
                 voice._run(b"x", "--dictar")
@@ -134,7 +134,7 @@ class DeviceTests(unittest.TestCase):
 
     def test_a_failure_on_the_remembered_engine_is_not_retried_elsewhere(self):
         voice.remember_device("cpu")
-        bad = SimpleNamespace(returncode=1, stdout=b"", stderr=b"ALPHA_STEP INFER RuntimeError")
+        bad = SimpleNamespace(returncode=1, stdout=b"", stderr=b"LIV_STEP INFER RuntimeError")
         with mock.patch.object(voice, "_attempt", return_value=bad) as run:
             with self.assertRaises(Problem):
                 voice._run(b"x", "--dictar")
@@ -145,7 +145,7 @@ class DeviceTests(unittest.TestCase):
         self.assertIsNone(voice.chosen_device())
 
     def test_the_probe_says_which_engine_it_used(self):
-        for said, where in ((b"ALPHA_PROBE_OK cuda", "cuda"), (b"ALPHA_PROBE_OK cpu", "cpu")):
+        for said, where in ((b"LIV_PROBE_OK cuda", "cuda"), (b"LIV_PROBE_OK cpu", "cpu")):
             with mock.patch.object(voice, "_attempt",
                                    return_value=SimpleNamespace(returncode=0, stdout=said, stderr=b"")):
                 self.assertEqual(voice.probe_voice()["device"], where)
@@ -202,7 +202,7 @@ class CudaPathTests(unittest.TestCase):
 
 
 class FallbackReasonTests(unittest.TestCase):
-    """Un repliegue silencioso deja ALPHA funcionando y a nadie sabiendo qué
+    """Un repliegue silencioso deja LIV funcionando y a nadie sabiendo qué
     le faltó a la gráfica. El motivo se guarda y se enseña."""
 
     def setUp(self):
@@ -222,20 +222,20 @@ class FallbackReasonTests(unittest.TestCase):
         """«RuntimeError» puede ser una DLL que falta, memoria que no alcanza
         o una tarjeta que no sirve. Sin el mensaje no se distinguen."""
         said = voice.explain(SimpleNamespace(returncode=1, stdout=b"", stderr=(
-            b"ALPHA_STEP IMPORT\nALPHA_CUDA_DIRS 3\nALPHA_STEP INFER\n"
-            b"ALPHA_STEP INFER RuntimeError\nALPHA_WHY Library cudnn_ops64_9.dll is not found.\n")))
+            b"LIV_STEP IMPORT\nLIV_CUDA_DIRS 3\nLIV_STEP INFER\n"
+            b"LIV_STEP INFER RuntimeError\nLIV_WHY Library cudnn_ops64_9.dll is not found.\n")))
         self.assertEqual(said, "[VOICE_INFER] Library cudnn_ops64_9.dll is not found. "
                                "(carpetas de CUDA encontradas: 3)")
 
     def test_without_a_message_it_falls_back_to_what_the_stage_means(self):
         said = voice.explain(SimpleNamespace(returncode=1, stdout=b"", stderr=(
-            b"ALPHA_STEP IMPORT\nALPHA_CUDA_DIRS 0\nALPHA_STEP MODEL ImportError\n")))
+            b"LIV_STEP IMPORT\nLIV_CUDA_DIRS 0\nLIV_STEP MODEL ImportError\n")))
         self.assertIn("carpetas de CUDA encontradas: 0", said)
         self.assertIn("VOICE_MODEL", said)
 
     def test_the_reason_survives_the_fallback(self):
         bad = SimpleNamespace(returncode=1, stdout=b"", stderr=(
-            b"ALPHA_STEP IMPORT\nALPHA_CUDA_DIRS 0\nALPHA_STEP MODEL RuntimeError\n"
+            b"LIV_STEP IMPORT\nLIV_CUDA_DIRS 0\nLIV_STEP MODEL RuntimeError\n"
             b"RuntimeError: Library cudnn_ops64_9.dll is not found\n"))
         ok = SimpleNamespace(returncode=0, stdout=b"hola", stderr=b"")
         with mock.patch.object(voice, "_attempt", side_effect=[bad, ok]):
@@ -259,7 +259,7 @@ class FallbackReasonTests(unittest.TestCase):
     def test_the_probe_carries_the_reason(self):
         voice.WHY.write_text("[VOICE_MODEL] algo (carpetas de CUDA encontradas: 3)", encoding="utf-8")
         with mock.patch.object(voice, "_attempt",
-                               return_value=SimpleNamespace(returncode=0, stdout=b"ALPHA_PROBE_OK cpu", stderr=b"")):
+                               return_value=SimpleNamespace(returncode=0, stdout=b"LIV_PROBE_OK cpu", stderr=b"")):
             out = voice.probe_voice()
         self.assertEqual(out["device"], "cpu")
         self.assertIn("VOICE_MODEL", out["why"])
@@ -269,7 +269,7 @@ class FallbackReasonTests(unittest.TestCase):
         aunque el motivo no se apuntara."""
         voice.remember_device("cpu")
         with mock.patch.object(voice, "_attempt",
-                               return_value=SimpleNamespace(returncode=0, stdout=b"ALPHA_PROBE_OK cpu", stderr=b"")):
+                               return_value=SimpleNamespace(returncode=0, stdout=b"LIV_PROBE_OK cpu", stderr=b"")):
             out = voice.probe_voice()
         self.assertEqual((out["remembered"], out["why"]), ("cpu", None))
 
@@ -278,9 +278,9 @@ class LegsTests(unittest.TestCase):
     """En qué se va una transcripción. Decide si vale la pena mantener vivo el
     proceso entre frases, o si el tiempo se va en otra cosa."""
 
-    SALIDA = (b"ALPHA_STEP IMPORT\nALPHA_MS IMPORT 2\nALPHA_STEP DECODE\nALPHA_MS DECODE 310\n"
-              b"ALPHA_STEP MODEL\nALPHA_MS MODEL 352\nALPHA_STEP INFER\nALPHA_MS INFER 940\n"
-              b"ALPHA_STEP OUTPUT\nALPHA_MS OUTPUT 1245\n")
+    SALIDA = (b"LIV_STEP IMPORT\nLIV_MS IMPORT 2\nLIV_STEP DECODE\nLIV_MS DECODE 310\n"
+              b"LIV_STEP MODEL\nLIV_MS MODEL 352\nLIV_STEP INFER\nLIV_MS INFER 940\n"
+              b"LIV_STEP OUTPUT\nLIV_MS OUTPUT 1245\n")
 
     def test_each_leg_is_the_gap_between_two_marks(self):
         out = voice.legs(self.SALIDA, 1400)
@@ -300,27 +300,27 @@ class LegsTests(unittest.TestCase):
     def test_a_probe_has_no_audio_to_read(self):
         """Sin DECODE no hay tramo de leer audio, y su tiempo no se pierde:
         pasa a la etapa anterior, que es la que de verdad lo gasto."""
-        out = voice.legs(b"ALPHA_MS IMPORT 2\nALPHA_MS MODEL 300\nALPHA_MS INFER 800\n"
-                         b"ALPHA_MS OUTPUT 1000\n", 1100)
+        out = voice.legs(b"LIV_MS IMPORT 2\nLIV_MS MODEL 300\nLIV_MS INFER 800\n"
+                         b"LIV_MS OUTPUT 1000\n", 1100)
         self.assertNotIn("leer el audio", out)
         self.assertEqual(out["cargar las bibliotecas"], 298)
         self.assertEqual(out["cargar el modelo"], 500)
 
     def test_the_legs_add_up_whichever_stages_ran(self):
         """Si no suman, hay tiempo que nadie explica."""
-        for stderr in (b"ALPHA_MS IMPORT 2\nALPHA_MS MODEL 230\nALPHA_MS INFER 886\n"
-                       b"ALPHA_MS OUTPUT 1214\n",
-                       b"ALPHA_MS IMPORT 2\nALPHA_MS DECODE 230\nALPHA_MS MODEL 272\n"
-                       b"ALPHA_MS INFER 928\nALPHA_MS OUTPUT 1256\n"):
+        for stderr in (b"LIV_MS IMPORT 2\nLIV_MS MODEL 230\nLIV_MS INFER 886\n"
+                       b"LIV_MS OUTPUT 1214\n",
+                       b"LIV_MS IMPORT 2\nLIV_MS DECODE 230\nLIV_MS MODEL 272\n"
+                       b"LIV_MS INFER 928\nLIV_MS OUTPUT 1256\n"):
             out = voice.legs(stderr, 1400)
             parts = sum(v for k, v in out.items() if k != "total_ms")
             self.assertAlmostEqual(parts, out["total_ms"], delta=2)
 
     def test_nothing_readable_gives_nothing(self):
-        self.assertEqual(voice.legs(b"ALPHA_STEP IMPORT\nbasura\n", 900), {})
-        self.assertEqual(voice.legs(b"ALPHA_MS IMPORT tarde\n", 900), {})
+        self.assertEqual(voice.legs(b"LIV_STEP IMPORT\nbasura\n", 900), {})
+        self.assertEqual(voice.legs(b"LIV_MS IMPORT tarde\n", 900), {})
 
     def test_a_clock_that_runs_backwards_does_not_make_negative_time(self):
-        out = voice.legs(b"ALPHA_MS IMPORT 500\nALPHA_MS DECODE 100\n", 50)
+        out = voice.legs(b"LIV_MS IMPORT 500\nLIV_MS DECODE 100\n", 50)
         self.assertEqual(out["cargar las bibliotecas"], 0)
         self.assertEqual(out["startup_ms"], 0)

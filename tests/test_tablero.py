@@ -131,8 +131,8 @@ class VentanasTests(Caso):
         with mock.patch.object(tablero, "WINDOWS", False):
             self.assertIsNone(tablero.ventanas())
 
-    def test_the_window_in_front_comes_first_and_alpha_is_not_counted(self):
-        titulos = ["ALPHA", "Planta2.rvt  -  Revit", "Program Manager", "", "Excel", "ALPHA - Microsoft Edge"] + [
+    def test_the_window_in_front_comes_first_and_liv_is_not_counted(self):
+        titulos = ["LIV", "Planta2.rvt  -  Revit", "Program Manager", "", "Excel", "LIV - Microsoft Edge"] + [
             f"Ventana {n}" for n in range(20)]
         with mock.patch.object(tablero, "WINDOWS", True), mock.patch.object(tablero, "_titulos", return_value=titulos):
             visto = tablero.ventanas()

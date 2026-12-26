@@ -5,7 +5,7 @@ from unittest import mock
 from nucleo import lugar, maquina, servidor
 from tests.apoyo import casa_de_prueba
 
-# Lo que contesta de verdad un PC con una RTX 3060 (el de quien usa ALPHA).
+# Lo que contesta de verdad un PC con una RTX 3060 (el de quien usa LIV).
 WINDOWS = """cpu=12th Gen Intel(R) Core(TM) i5-12400F
 nucleos=6
 hilos=12
@@ -98,15 +98,15 @@ class PlanTests(Caso):
                 mock.patch.object(maquina.sys, "argv", ["maquina", "--cmd"]), contextlib.redirect_stdout(sale):
             self.assertEqual(maquina.main(), 0)
         lineas = sale.getvalue().splitlines()
-        self.assertEqual(lineas, ['set "ALPHA_PLAN_OIDO=medium"', 'set "ALPHA_PLAN_DONDE=cuda"', 'set "ALPHA_FALTA_OIDO=1"',
-                                  'set "ALPHA_FALTA_MEDIANO=0"', 'set "ALPHA_FALTA_CUDA=1"', 'set "ALPHA_FALTA_VOZ=1"',
-                                  'set "ALPHA_FALTA_ALGO=1"'])
+        self.assertEqual(lineas, ['set "LIV_PLAN_OIDO=medium"', 'set "LIV_PLAN_DONDE=cuda"', 'set "LIV_FALTA_OIDO=1"',
+                                  'set "LIV_FALTA_MEDIANO=0"', 'set "LIV_FALTA_CUDA=1"', 'set "LIV_FALTA_VOZ=1"',
+                                  'set "LIV_FALTA_ALGO=1"'])
         # El nombre de un procesador lleva paréntesis y «&» posibles: en un .cmd lo rompen.
         self.assertTrue(all(c.isascii() and c not in "()&|<>^%" for linea in lineas for c in linea))
 
 
 class OtroEquipoTests(Caso):
-    def test_a_new_card_makes_alpha_try_the_graphics_card_again(self):
+    def test_a_new_card_makes_liv_try_the_graphics_card_again(self):
         from sentidos import voice
         olvidos, sin_tarjeta, con_tarjeta = [], equipo(SERVIDOR, ""), equipo()
         lugar.ajusta(modo="local")                          # en línea no se carga nada de este PC

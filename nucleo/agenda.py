@@ -1,4 +1,4 @@
-"""La agenda de ALPHA: las citas de la persona, guardadas en su PC.
+"""La agenda de LIV: las citas de la persona, guardadas en su PC.
 
 No es el calendario de Outlook ni el de Google: es un archivo propio. Lo que une las
 dos cosas es el formato de siempre de las invitaciones (iCalendar, .ics): una cita se
@@ -164,7 +164,7 @@ def _sana(c) -> dict | None:
 
 
 def _uid() -> str:
-    return uuid.uuid4().hex + "@alpha.agenda"
+    return uuid.uuid4().hex + "@liv.agenda"
 
 
 def _todo() -> dict:
@@ -355,7 +355,7 @@ def pon(titulo, dia, hora=None, dura=None, dias=None, donde=None, notas=None, re
     if not c["repite"] and fin <= ahora:
         dicho += " Ojo: ese momento ya ha pasado."
     elif c["hora"] and c["avisa"]:
-        dicho += f" ALPHA avisará {_rato(c['avisa'])} antes."
+        dicho += f" LIV avisará {_rato(c['avisa'])} antes."
     return dicho + choque
 
 
@@ -610,7 +610,7 @@ def ics(c: dict, metodo: str = "PUBLISH", organiza: tuple[str, str] | None = Non
     sello = (ahora.astimezone(dt.timezone.utc) if ahora else dt.datetime.now(dt.timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
     primera = dt.date.fromisoformat(c["dia"])
     inicio, fin = _tramo(c, primera)
-    lineas = ["BEGIN:VCALENDAR", "PRODID:-//GELA//ALPHA//ES", "VERSION:2.0", "CALSCALE:GREGORIAN",
+    lineas = ["BEGIN:VCALENDAR", "PRODID:-//GELA//LIV//ES", "VERSION:2.0", "CALSCALE:GREGORIAN",
               "METHOD:" + metodo, "BEGIN:VEVENT", "UID:" + c["uid"], f"SEQUENCE:{c['sec']}", "DTSTAMP:" + sello]
     if not c["hora"]:
         lineas += [f"DTSTART;VALUE=DATE:{inicio:%Y%m%d}", f"DTEND;VALUE=DATE:{fin:%Y%m%d}"]
@@ -783,17 +783,17 @@ def dice_ics(texto: str) -> str:
     return dicho
 
 
-# ───── Sacarla de ALPHA: al programa de calendario, o por correo ──────────
+# ───── Sacarla de LIV: al programa de calendario, o por correo ──────────
 
 def a_archivo(numero, al_tocar=None):
-    """La cita en un archivo .ics, en Documentos\\ALPHA\\Citas, para abrirla con el programa
+    """La cita en un archivo .ics, en Documentos\\LIV\\Citas, para abrirla con el programa
     de calendario del PC. Devuelve donde ha quedado."""
     from . import archivos, pc
     c = _busca(_todo(), numero)
     nombre = " ".join(re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f]', " ", c["titulo"]).split())[:60].strip(" .") or "cita"
     if nombre.split(".")[0].lower() in _RESERVADOS:   # CON, NUL, COM1...: Windows no deja llamar asi a un archivo
         nombre = "cita " + nombre
-    base = (pc.carpeta("documentos") or archivos.casa()) / "ALPHA" / "Citas"
+    base = (pc.carpeta("documentos") or archivos.casa()) / "LIV" / "Citas"
     try:
         base.mkdir(parents=True, exist_ok=True)
         destino, n = base / f"{nombre}.ics", 1

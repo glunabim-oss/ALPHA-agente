@@ -1,7 +1,7 @@
-# Trae un Python propio para ALPHA, sin instalar nada en Windows.
+# Trae un Python propio para LIV, sin instalar nada en Windows.
 #
 # Es el paquete oficial de Python (python.org lo publica en nuget.org): un ZIP
-# con el interprete entero. Se descomprime en la carpeta de ALPHA del usuario.
+# con el interprete entero. Se descomprime en la carpeta de LIV del usuario.
 # No pide permisos de administrador, no toca el registro ni el PATH, y se quita
 # borrando la carpeta.
 param([Parameter(Mandatory = $true)][string]$Destino)

@@ -65,7 +65,7 @@ class NoSeParaTests(unittest.TestCase):
             self.assertEqual(comprobar.tarjeta(), (True, "11388 MB libres de 12288 (en uso 900)"))
 
     def test_a_pc_without_a_graphics_card_is_not_a_failure(self):
-        # ALPHA funciona ahí con el procesador y la voz de Windows: nada de eso es «MAL».
+        # LIV funciona ahí con el procesador y la voz de Windows: nada de eso es «MAL».
         from nucleo import limpia
         from sentidos import voice
         with mock.patch.object(limpia, "huerfanos", return_value=0), mock.patch.object(limpia, "grafica", return_value=None), \
@@ -86,7 +86,7 @@ class NoSeParaTests(unittest.TestCase):
 
 
 class ContraClaudeTests(unittest.TestCase):
-    """Los pasos que llaman a Claude, contra una red de mentira: que la petición sea la de ALPHA."""
+    """Los pasos que llaman a Claude, contra una red de mentira: que la petición sea la de LIV."""
 
     def setUp(self):
         casa_de_prueba(self)

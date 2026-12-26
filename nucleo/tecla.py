@@ -1,7 +1,7 @@
-"""Llamar a ALPHA desde cualquier programa, con una combinacion de teclas.
+"""Llamar a LIV desde cualquier programa, con una combinacion de teclas.
 
 La combinacion sale de una tabla cerrada. Si la preferida la tiene otro
-programa, ALPHA coge la siguiente libre y dice cual: que este cogida no es una
+programa, LIV coge la siguiente libre y dice cual: que este cogida no es una
 noticia, es una condicion con una respuesta obvia.
 """
 from __future__ import annotations
@@ -70,7 +70,7 @@ def pon(al_pulsar) -> bool:
     for mods, tecla, dicha in COMBINACIONES:
         lista, puesta = threading.Event(), threading.Event()
         hilo = threading.Thread(target=_espera, args=(mods, tecla, al_pulsar, lista, puesta),
-                                daemon=True, name="alpha-tecla")
+                                daemon=True, name="liv-tecla")
         hilo.start()
         lista.wait(timeout=5)
         if puesta.is_set():

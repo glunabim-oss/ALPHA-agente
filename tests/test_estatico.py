@@ -15,7 +15,7 @@ class LanzadoresTests(unittest.TestCase):
 
     def test_there_are_launchers(self):
         nombres = {p.name for p in self.CMD}
-        self.assertLessEqual({"INICIAR_ALPHA.cmd", "COMPROBAR.cmd", "ACTIVAR_AUDIO.cmd",
+        self.assertLessEqual({"INICIAR_LIV.cmd", "COMPROBAR.cmd", "ACTIVAR_AUDIO.cmd",
                               "ACTIVAR_VOZ_NATURAL.cmd", "ACTIVAR_GRAFICA.cmd", "PREPARAR_VOZ.cmd",
                               "python.cmd", "plan.cmd"}, nombres)
 
@@ -49,7 +49,7 @@ class LanzadoresTests(unittest.TestCase):
                                 f"{ruta.name} lanza {modulo}")
             for otro in set(re.findall(r"\b([A-Z_]+\.cmd)\b", texto)):
                 self.assertTrue((RAIZ / otro).is_file(), f"{ruta.name} nombra {otro}")
-        self.assertTrue((RAIZ / "alpha.py").is_file())
+        self.assertTrue((RAIZ / "liv.py").is_file())
 
     def test_nothing_points_at_the_old_program(self):
         for ruta in self.CMD:
@@ -120,7 +120,7 @@ class PaginaTests(unittest.TestCase):
 
     def test_the_state_of_the_whole_window_is_not_also_the_name_of_a_piece(self):
         # El puente pone en <body> como esta la ventana (activa, hablando, lee...). Hubo una fila de
-        # un panel que se llamaba «activa»: mientras ALPHA escuchaba o hablaba, sus estilos caian
+        # un panel que se llamaba «activa»: mientras LIV escuchaba o hablaba, sus estilos caian
         # sobre toda la pagina (todo centrado, y cada <i> hecha un punto verde).
         puente = (UI / "puente.js").read_text(encoding="utf-8")
         estados = set(re.findall(r"document\.body\.classList\.\w+\('(\w+)'", puente))
@@ -152,7 +152,7 @@ class PaginaTests(unittest.TestCase):
     def test_the_window_wears_the_brand(self):
         # La cabecera lleva el logo de GELA Engineering Lab, con su nombre para quien no ve la imagen.
         pagina = (UI / "index.html").read_text(encoding="utf-8")
-        self.assertRegex(pagina, r'<div class="marca"><img src="/gela\.svg" alt="GELA Engineering Lab"[^>]*><b>ALPHA</b></div>')
+        self.assertRegex(pagina, r'<div class="marca"><img src="/gela\.svg" alt="GELA Engineering Lab"[^>]*><b>LIV</b></div>')
         hoja = (UI / "cara.css").read_text(encoding="utf-8")
         self.assertIn("url(/plano.svg)", hoja)
         # Los dos colores del logo, tal cual: en el logo, en el icono y, el cian, en la hoja.

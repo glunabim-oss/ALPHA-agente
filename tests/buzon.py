@@ -3,7 +3,7 @@
 Hablan el protocolo de verdad (lo justo), asi que lo que se comprueba es lo que
 `imaplib` y `smtplib` mandan y entienden, no un doble de sus funciones. Lo unico que
 falta es el cifrado: las pruebas cambian las dos funciones que abren la conexion.
-Apuntan todo lo que se les pide, para poder mirar despues que ALPHA no ha tocado nada.
+Apuntan todo lo que se les pide, para poder mirar despues que LIV no ha tocado nada.
 """
 import base64
 import datetime as dt
@@ -345,11 +345,11 @@ class _Hilos(socketserver.ThreadingTCPServer):
 
 
 class Servidores:
-    """Los dos servidores en marcha en este PC, y las dos funciones que ALPHA usara para abrirlos."""
+    """Los dos servidores en marcha en este PC, y las dos funciones que LIV usara para abrirlos."""
 
     def __init__(self, caso, buzon=None, salida=None):
         self.buzon, self.salida = buzon or Buzon(), salida or Salida()
-        self.pedidas = []                 # (que puerta, sitio, puerto[, manera]) tal como ALPHA las pidio
+        self.pedidas = []                 # (que puerta, sitio, puerto[, manera]) tal como LIV las pidio
         self.falla_manera = set()         # maneras de cifrar la salida que este servidor «no habla»
         self._imap = _Hilos(("127.0.0.1", 0), _Imap)
         self._imap.buzon = self.buzon

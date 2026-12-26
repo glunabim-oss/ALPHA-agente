@@ -1,12 +1,12 @@
 r"""Cerrar los motores de voz y de oido que quedaron abiertos de otras veces.
 
 Cada motor es un proceso aparte que ocupa memoria de la tarjeta grafica: la voz
-unos 3,5 GB, el oido entre 0,6 y 3 GB. Si ALPHA se cierra mal, o arranca dos a
+unos 3,5 GB, el oido entre 0,6 y 3 GB. Si LIV se cierra mal, o arranca dos a
 la vez, alguno se queda vivo sin que nadie le hable, y la tarjeta se va llenando
 arranque tras arranque hasta que la voz deja de caber y falla sin explicarlo.
 
-Solo se tocan procesos de Python que esten ejecutando los dos guiones de ALPHA
-(sentidos\speak.py y sentidos\audio.py, o los del ALPHA anterior en motor\).
+Solo se tocan procesos de Python que esten ejecutando los dos guiones de LIV
+(sentidos\speak.py y sentidos\audio.py, o los del LIV anterior en motor\).
 Nada mas del PC.
 """
 from __future__ import annotations
@@ -26,13 +26,14 @@ $n = 0
 Get-CimInstance Win32_Process | Where-Object {
     $_.Name -like 'python*' -and $_.ProcessId -ne $PID -and (
         $_.CommandLine -match '(sentidos|motor)[\\/](speak|audio)\.py' -or
-        ($_.CommandLine -like '*GELA\ALPHA\voz*' -and $_.CommandLine -match '(speak|audio)\.py')
+        (($_.CommandLine -like '*GELA\LIV\voz*' -or $_.CommandLine -like '*GELA\ALPHA\voz*') -and
+         $_.CommandLine -match '(speak|audio)\.py')
     )
 } | ForEach-Object {
     Stop-Process -Id $_.ProcessId -Force
     $n = $n + 1
 }
-Write-Output "ALPHA_CERRADOS $n"
+Write-Output "LIV_CERRADOS $n"
 """
 
 
@@ -55,7 +56,7 @@ def huerfanos(segundos: int = 25) -> int:
     ULTIMO.update(sale=hecho.stdout.decode("ascii", "replace")[-600:],
                   queja=hecho.stderr.decode("ascii", "replace")[-600:])
     for linea in hecho.stdout.decode("ascii", "replace").splitlines():
-        if linea.startswith("ALPHA_CERRADOS"):
+        if linea.startswith("LIV_CERRADOS"):
             try:
                 return int(linea.split()[1])
             except (IndexError, ValueError):

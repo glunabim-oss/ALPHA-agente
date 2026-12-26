@@ -1,7 +1,7 @@
 'use strict';
 // node --test tests/escenas.test.js
 // Las escenas de verdad (ui/escenas.js) contra una página fingida. Lo que se vigila:
-// que la ventana cambia al panel del tema en el que ALPHA trabaja y solo a ese, que el
+// que la ventana cambia al panel del tema en el que LIV trabaja y solo a ese, que el
 // calendario pinta el mes que es con sus citas, que el correo de otra gente entra como
 // texto y nunca como página, que un contacto no se guarda ni se borra sin querer, y que
 // un clic pide lo que dice y no otra cosa.
@@ -66,7 +66,7 @@ function abre(contesta=()=>null,guarda=()=>null){
     setTimeout:(fn,ms)=>relojes.push({fn,ms}),clearTimeout:n=>{if(relojes[n-1])relojes[n-1].fn=null},
   };
   vm.createContext(caja);
-  vm.runInContext(ui('escenas.js')+'\nthis.E=AlphaEscenas;',caja);
+  vm.runInContext(ui('escenas.js')+'\nthis.E=LivEscenas;',caja);
   const E=caja.E;
   E.arranca(manos);
   const espera=()=>new Promise(r=>setImmediate(r));
@@ -213,7 +213,7 @@ test('Pasar de mes pide ese mes, y una respuesta que llega tarde no pisa la del 
   assert.deepEqual(v.pedido.at(-1),{cual:'agenda',anio:HOY.getFullYear(),mes:HOY.getMonth()+1});
 });
 
-test('Si ALPHA toca la agenda con su panel ya a la vista, el mes se vuelve a pedir: acaba de cambiar',async()=>{
+test('Si LIV toca la agenda con su panel ya a la vista, el mes se vuelve a pedir: acaba de cambiar',async()=>{
   const v=abre(()=>MES());
   v.E.pon('agenda');await v.espera();
   v.E.paso({tema:'agenda',ve:'apuntar cita · Visita'});await v.espera();
@@ -468,7 +468,7 @@ test('Si las tareas cambian con la agenda a la vista, el calendario se vuelve a 
   assert.equal(v.pedido.length,2,'fuera de la agenda no hace falta');
 });
 
-test('Al abrir la agenda, y cuando ALPHA la toca, se pide también lo que traen los paneles',async()=>{
+test('Al abrir la agenda, y cuando LIV la toca, se pide también lo que traen los paneles',async()=>{
   const v=abre(()=>MES());
   v.E.pon('agenda');await v.espera();
   assert.deepEqual(v.hecho,[['refresca']]);
@@ -544,7 +544,7 @@ test('Elegir a alguien llena su ficha, y lo que estás escribiendo no se pisa al
   assert.equal(v.ids.personaDe.textContent,'Hidrotec · instalador de la nave');
   assert.deepEqual([v.ids.personaEscribe.hidden,v.ids.personaCorreos.hidden],[false,false]);
   v.ids.pTelefono.value='600 999 999';                          // a medio escribir...
-  v.E.paso({tema:'contactos',ve:'contactos'});await v.espera();  // ...y ALPHA mira los contactos
+  v.E.paso({tema:'contactos',ve:'contactos'});await v.espera();  // ...y LIV mira los contactos
   assert.equal(v.pedido.length,2);
   assert.equal(v.ids.pTelefono.value,'600 999 999');
   v.ids.gente.children[0].onkeydown({key:'Enter'});              // con el teclado tambien se elige
@@ -624,7 +624,7 @@ test('Los botones de la ficha dicen la frase o la dejan empezada, con el nombre 
   assert.deepEqual(v.hecho.at(-1),['di','Enséñame los últimos correos de Luis Ortega']);
   v.ids.personaCita.onclick();
   assert.deepEqual(v.hecho.at(-1),['escribe','Apunta una reunión con Luis Ortega el ']);
-  assert.ok(v.hecho.every(([,frase])=>!frase.includes('@')),'la dirección no hace falta decirla: la pone ALPHA en este PC');
+  assert.ok(v.hecho.every(([,frase])=>!frase.includes('@')),'la dirección no hace falta decirla: la pone LIV en este PC');
 });
 
 test('La ficha enseña lo último que te ha escrito esa persona, y un clic lo abre en el panel del correo',async()=>{
@@ -668,7 +668,7 @@ test('Quien te ha escrito se propone con su dirección a la vista y se guarda co
   assert.equal(v.ids.personaNombre.textContent,'Marta Gil','recién guardada, su ficha queda abierta para completarla');
 });
 
-test('Un paso de ALPHA con los contactos abre su panel, y enseña elegido al que acaba de mirar',async()=>{
+test('Un paso de LIV con los contactos abre su panel, y enseña elegido al que acaba de mirar',async()=>{
   let ultimo=2;
   const v=abre(()=>GENTE(undefined,{ultimo}));
   v.E.paso({tema:'contactos',ve:'contactos · Luis'});await v.espera();

@@ -1,18 +1,18 @@
-"""Encargos: lo que ALPHA hace aparte mientras tu sigues hablando con ella.
+"""Encargos: lo que LIV hace aparte mientras tu sigues hablando con ella.
 
 Un encargo es otro agente, con su propia conversacion, trabajando en un hilo.
-La conversacion contigo no espera por el: cuando acaba, ALPHA te lo dice.
+La conversacion contigo no espera por el: cuando acaba, LIV te lo dice.
 
 Lo que un encargo NO puede, a proposito, porque nadie lo esta mirando:
 - nada que pida tu permiso (ejecutar ordenes), ni abrir programas, ni tocar el
-  volumen, ni mirar la pantalla, ni cambiar lo que ALPHA sabe de ti;
+  volumen, ni mirar la pantalla, ni cambiar lo que LIV sabe de ti;
 - preguntarte: si le falta algo, termina y lo dice;
 - gastar sin limite: tiene un tope de pasos y otro de dinero.
 Lo que si: buscar y leer tus archivos, mirar y leer tu correo (sin enviar nada),
-dejar archivos nuevos en Documentos\\ALPHA, buscar en internet, y usar los conectores
+dejar archivos nuevos en Documentos\\LIV, buscar en internet, y usar los conectores
 que no piden permiso.
 
-Viven mientras ALPHA esta abierta: al cerrarla, lo que estuviera a medias se pierde.
+Viven mientras LIV esta abierta: al cerrarla, lo que estuviera a medias se pierde.
 """
 from __future__ import annotations
 
@@ -60,11 +60,11 @@ class Encargo:
 CERROJO = threading.Lock()
 TODOS: list[Encargo] = []
 _NUMERO = [0]
-_PRINCIPAL = [None]                        # de donde sale el agente de ALPHA, para copiar sus ajustes
+_PRINCIPAL = [None]                        # de donde sale el agente de LIV, para copiar sus ajustes
 
 
 def conecta(principal) -> None:
-    """Quien hace los encargos trabaja con la clave, el modelo y los conectores del agente de ALPHA."""
+    """Quien hace los encargos trabaja con la clave, el modelo y los conectores del agente de LIV."""
     _PRINCIPAL[0] = principal
 
 
@@ -85,7 +85,7 @@ def _obrero(principal):
                           internet=principal.internet, extra=de_fuera, pasos=PASOS)
 
 
-FONDO = ("[CONSULTA. Eres la parte de ALPHA que piensa despacio. La parte rápida, que es la que habla con "
+FONDO = ("[CONSULTA. Eres la parte de LIV que piensa despacio. La parte rápida, que es la que habla con "
          "la persona, te pregunta esto para contestarle bien. Piénsalo con cuidado y contesta con lo "
          "esencial —el resultado, los datos de partida y el criterio— en pocas frases y sin listas, "
          "porque se dirá en voz alta. Si falta un dato para contestar, di cuál.]\n")
@@ -187,7 +187,7 @@ def encarga(encargo: str, titulo: str = "", origen: str = "", al_acabar=None) ->
         with CERROJO:
             TODOS.remove(e)
         raise
-    threading.Thread(target=_corre, args=(e, obrero), daemon=True, name=f"alpha-encargo-{e.numero}").start()
+    threading.Thread(target=_corre, args=(e, obrero), daemon=True, name=f"liv-encargo-{e.numero}").start()
     return (f"Encargo {e.numero} en marcha: «{titulo}». Se hace aparte y la persona se enterará cuando "
             "acabe. Dile en una frase que te pones con ello y sigue atendiéndola.")
 
@@ -238,7 +238,7 @@ def para(numero=None) -> str:
 
 
 def cierra() -> None:
-    """Al cerrar ALPHA: que ninguno siga gastando."""
+    """Al cerrar LIV: que ninguno siga gastando."""
     with CERROJO:
         for e in TODOS:
             e.para.set()

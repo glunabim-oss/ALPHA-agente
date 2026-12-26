@@ -25,8 +25,8 @@ def _http():
 
 
 def casa_de_prueba(caso):
-    """Mandar todo lo que ALPHA guarda a una carpeta que se borra al acabar."""
-    raiz = Path(tempfile.mkdtemp(prefix="alpha-prueba-"))
+    """Mandar todo lo que LIV guarda a una carpeta que se borra al acabar."""
+    raiz = Path(tempfile.mkdtemp(prefix="liv-prueba-"))
     caso.addCleanup(shutil.rmtree, raiz, True)
     for nombre, valor in (("AGENTE", raiz), ("CLAVE", raiz / "clave.txt"), ("CLAVE_VOZ", raiz / "clave-voz.txt"),
                           ("MEMORIA", raiz / "memoria.json"), ("AVISOS", raiz / "avisos.json"),
@@ -131,7 +131,7 @@ class Red:
         self.pedidos.append(json.loads(peticion.content))
         self.cabeceras.append(dict(peticion.headers))
         if not self.respuestas:
-            raise AssertionError("ALPHA llamó a la API más veces de las previstas")
+            raise AssertionError("LIV llamó a la API más veces de las previstas")
         siguiente = self.respuestas.pop(0)
         if isinstance(siguiente, int):
             return httpx.Response(siguiente, json={"type": "error", "error": {

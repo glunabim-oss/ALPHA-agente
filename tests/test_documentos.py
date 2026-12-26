@@ -134,7 +134,7 @@ class PdfTests(unittest.TestCase):
 
     def test_without_the_reader_it_says_how_to_get_it(self):
         with mock.patch.object(documentos, "pdf_listo", return_value=False):
-            self.assertIn("INICIAR_ALPHA.cmd", falla(self, "SIN_LECTOR_PDF", documentos.lee, DATOS / "informe.pdf"))
+            self.assertIn("INICIAR_LIV.cmd", falla(self, "SIN_LECTOR_PDF", documentos.lee, DATOS / "informe.pdf"))
 
     def test_looking_sends_exactly_the_pages_asked_for(self):
         import pypdf
@@ -383,7 +383,7 @@ class ManosTests(unittest.TestCase):
 
     def setUp(self):
         casa_de_prueba(self)
-        self.casa = Path(tempfile.mkdtemp(prefix="alpha-casa-")).resolve()
+        self.casa = Path(tempfile.mkdtemp(prefix="liv-casa-")).resolve()
         self.addCleanup(shutil.rmtree, self.casa, True)
         (self.casa / "Documents").mkdir()
         (self.casa / "AppData").mkdir()
@@ -394,7 +394,7 @@ class ManosTests(unittest.TestCase):
         parche.start()
         self.addCleanup(parche.stop)
         self.manos = herramientas.por_nombre()
-        self.fuera = Path(tempfile.mkdtemp(prefix="alpha-fuera-")).resolve()
+        self.fuera = Path(tempfile.mkdtemp(prefix="liv-fuera-")).resolve()
         self.addCleanup(shutil.rmtree, self.fuera, True)
         shutil.copy(DATOS / "informe.pdf", self.fuera / "informe.pdf")
 
@@ -442,9 +442,9 @@ class ManosTests(unittest.TestCase):
     def test_the_pages_reach_claude_inside_the_tool_result_and_it_is_flagged(self):
         pide = {"type": "tool_use", "id": "toolu_1", "name": "mirar_archivo", "input": {"ruta": self.ruta("escaneado.pdf"), "paginas": "2"}}
         red = Red(respuesta([pide], "tool_use"), respuesta([T("Es el plano escaneado número 2.")]))
-        alpha = agente.Agente(cliente=red.cliente())
+        liv = agente.Agente(cliente=red.cliente())
         vistos = []
-        fin = alpha.turno("mira la página 2 del escaneado", vistos.append)
+        fin = liv.turno("mira la página 2 del escaneado", vistos.append)
         self.assertEqual(fin["dijo"], "Es el plano escaneado número 2.")
         paso = [e for e in vistos if e["t"] == "accion"][0]
         self.assertEqual((paso["ok"], paso["sale"]), (True, True))
@@ -461,7 +461,7 @@ class ManosTests(unittest.TestCase):
         self.assertIn("leer_archivo", encargos.PUEDE)
         self.assertIn("mirar_archivo", encargos.PUEDE)
 
-    def test_the_voice_agent_looks_through_alphas_own_claude(self):
+    def test_the_voice_agent_looks_through_livs_own_claude(self):
         sin = fluida.manos(agente.Agente())
         self.assertIn("leer_archivo", sin)
         self.assertNotIn("mirar_archivo", sin, "el modelo de ElevenLabs no ve imágenes")
@@ -481,7 +481,7 @@ class ManosTests(unittest.TestCase):
 
 
 class InstalarTests(unittest.TestCase):
-    def test_the_reader_is_installed_once_and_a_failure_does_not_stop_alpha(self):
+    def test_the_reader_is_installed_once_and_a_failure_does_not_stop_liv(self):
         with mock.patch.object(documentos, "pdf_listo", return_value=True), mock.patch.object(documentos, "instala") as instala:
             prepara.lector_listo()
             instala.assert_not_called()
@@ -494,9 +494,9 @@ class InstalarTests(unittest.TestCase):
                 mock.patch.object(documentos, "instala", side_effect=Fallo("sin internet", "INSTALA_FALLO", 502)), \
                 mock.patch("builtins.print") as dicho:
             prepara.lector_listo()                                    # no levanta nada
-            self.assertIn("ALPHA abre sin leer PDF.", dicho.call_args_list[-1].args[0])
+            self.assertIn("LIV abre sin leer PDF.", dicho.call_args_list[-1].args[0])
 
-    def test_opening_alpha_gets_the_reader_whether_or_not_claude_was_already_there(self):
+    def test_opening_liv_gets_the_reader_whether_or_not_claude_was_already_there(self):
         for ya_estaba in (True, False):
             with mock.patch.object(prepara.nube, "paquete_listo", return_value=ya_estaba), \
                     mock.patch.object(prepara.nube, "instala", return_value={"version": "1"}), \
@@ -505,7 +505,7 @@ class InstalarTests(unittest.TestCase):
                 self.assertEqual(prepara.main(), 0)
                 lector.assert_called_once()
 
-    def test_the_install_asks_pip_for_the_reader_into_alphas_own_folder(self):
+    def test_the_install_asks_pip_for_the_reader_into_livs_own_folder(self):
         casa_de_prueba(self)
         hecho = mock.Mock(returncode=0, stderr=b"")
         with mock.patch.object(documentos.subprocess, "run", return_value=hecho) as corre, \
@@ -526,7 +526,7 @@ class InstalarTests(unittest.TestCase):
         self.assertTrue(dicho.startswith("pypdf "))
         self.assertEqual(list(documentos.lugar.CAPTURAS.glob("*.pdf")), [], "no deja el PDF de prueba")
         with mock.patch.object(documentos, "pdf_listo", return_value=False):
-            self.assertEqual(comprobar.lector(), (False, "No esta instalado. Abre INICIAR_ALPHA.cmd con internet: lo instala solo."))
+            self.assertEqual(comprobar.lector(), (False, "No esta instalado. Abre INICIAR_LIV.cmd con internet: lo instala solo."))
         self.assertIn("Lector de PDF", [nombre for nombre, _ in comprobar.PASOS])
 
 

@@ -2,7 +2,7 @@
 
 Sirven para que «mandale esto a Luis» encuentre la direccion sola, y para tener a mano el
 telefono o la empresa de alguien. Se guardan en este PC, en un archivo suyo; a Claude van
-solo cuando ALPHA los mira. Al escribir a alguien por su nombre, la direccion se pone aqui,
+solo cuando LIV los mira. Al escribir a alguien por su nombre, la direccion se pone aqui,
 en este PC: Claude dice el nombre y no le hace falta saber la direccion.
 
 La ventana los ensena en su panel, y alli se anaden, se cambian y se borran con un clic,
@@ -33,7 +33,7 @@ _ENTRE_PICOS = re.compile(r".*<\s*([^<>\s]+)\s*>\s*")
 # Direcciones desde las que escribe un programa y no una persona: no se proponen como contacto.
 _ROBOT = re.compile(r"(^|[._+-])(no-?_?reply|do-?not-?reply|notificaci(o|ó)n(es)?|notifications?|mailer-daemon|"
                     r"postmaster|bounces?|newsletter|alerts?|avisos?)([._+-]|$)", re.I)
-_ULTIMO = {"n": None}         # el ultimo que ALPHA miro o toco: la ventana lo ensena elegido
+_ULTIMO = {"n": None}         # el ultimo que LIV miro o toco: la ventana lo ensena elegido
 
 
 # ───── Guardar y leer ────────────────────────────────────────────────────
@@ -183,7 +183,7 @@ def _choca(todo: dict, nombre: str, direccion: str, salvo: dict | None = None) -
             raise Fallo(f"Esa dirección ya es de otro contacto, {describe(otro)}.", "CONTACTO_YA", 409)
 
 
-# ───── Lo que hace ALPHA ─────────────────────────────────────────────────
+# ───── Lo que hace LIV ─────────────────────────────────────────────────
 def pon(nombre, correo=None, empresa=None, telefono=None, nota=None) -> str:
     """Guardar a una persona. El nombre hace falta; lo demas, lo que se sepa."""
     quien = _nombre(nombre)

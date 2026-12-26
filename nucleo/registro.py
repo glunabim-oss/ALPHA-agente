@@ -16,7 +16,7 @@ GUARDA = 300          # turnos que se conservan
 
 
 def apunta(dato: dict) -> None:
-    """Una linea por turno. Si no se puede escribir, ALPHA sigue: es un registro, no un requisito."""
+    """Una linea por turno. Si no se puede escribir, LIV sigue: es un registro, no un requisito."""
     linea = json.dumps({"cuando": time.strftime("%Y-%m-%d %H:%M:%S"), **dato}, ensure_ascii=False)
     try:
         lugar.TURNOS.parent.mkdir(parents=True, exist_ok=True)

@@ -1,16 +1,19 @@
-ALPHA
-=====
+LIV
+===
 
 Un asistente que vive en tu PC: le hablas, te contesta en voz alta y hace cosas.
+
+Hasta la versión 0.13 se llamaba ALPHA. Es el mismo programa: si ya lo usabas,
+mira «SI VIENES DE ALPHA», al final de esta guía.
 
 PARA EMPEZAR
 ------------
 1. Extrae el ZIP entero en una carpeta nueva.
-2. Abre INICIAR_ALPHA.cmd. La primera vez se prepara sola (necesita internet).
-   No hay que instalar nada antes: si el PC no tiene Python 3.12, ALPHA se
+2. Abre INICIAR_LIV.cmd. La primera vez se prepara sola (necesita internet).
+   No hay que instalar nada antes: si el PC no tiene Python 3.12, LIV se
    trae el suyo (15 MB) a su carpeta, sin tocar Windows ni pedir permisos.
 3. La pantalla te pide tu clave de Claude. Se consigue en platform.claude.com,
-   en "API keys". Pégala una vez: se guarda solo en este PC. ALPHA pregunta a
+   en "API keys". Pégala una vez: se guarda solo en este PC. LIV pregunta a
    Claude si vale antes de guardarla; si la copiaste mal, te lo dice y te deja
    pegar otra. Para cambiarla más adelante: "Ajustes", arriba a la derecha,
    y ahí el botón "clave". En "Ajustes" están también el modelo, "nueva",
@@ -25,11 +28,11 @@ que te escuche y te hable. Se cambia cuando quieras con el botón "voz", en
 - RÁPIDA, EN LÍNEA. Usa el reconocimiento de voz y la voz del navegador. No
   instala nada, no carga el PC y responde al momento. Lo que dices pasa por el
   servicio de voz del navegador (el de Microsoft, en Edge). Si ese servicio no
-  responde y el PC tiene su propio oído instalado, ALPHA sigue con él.
+  responde y el PC tiene su propio oído instalado, LIV sigue con él.
 - PRIVADA, EN ESTE PC. Tu voz no sale de la máquina. A cambio instala de 1 a
   9 GB y usa el procesador o la gráfica: tarda más en abrir y en contestar.
 
-EL RITMO AL HABLAR. En el botón "voz" hay una barra: a la derecha, ALPHA habla
+EL RITMO AL HABLAR. En el botón "voz" hay una barra: a la derecha, LIV habla
 más deprisa. Vale para cualquier voz. De partida va algo más rápida que la voz
 tal cual (x1,15), que al natural suena a lectura y no a conversación. Con "oír
 a este ritmo" dice una frase de muestra.
@@ -37,11 +40,11 @@ a este ritmo" dice una frase de muestra.
 LA VOZ GRATIS, A ELEGIR. En el botón "voz" sale la lista de voces en español
 del navegador. Con Microsoft Edge hay varias "naturales": en línea, gratis y
 sin límite, de distintos países. Elige una, pulsa "oír" para escucharla, y
-ALPHA la recuerda. Si solo sale la de Windows (la que suena a robot), es que
-ALPHA no se ha abierto con Edge o no hay internet.
+LIV la recuerda. Si solo sale la de Windows (la que suena a robot), es que
+LIV no se ha abierto con Edge o no hay internet.
 
 MI VOZ DEL PC, ESCUCHANDO EN LÍNEA. En el botón "voz", si la voz natural está
-instalada (o este PC puede con ella) sale "usar mi voz del PC". ALPHA te sigue
+instalada (o este PC puede con ella) sale "usar mi voz del PC". LIV te sigue
 escuchando en línea y habla con su voz propia, generada en la gráfica: así la
 gráfica solo carga con la voz (el modelo pesa 3,2 GB). Mientras carga, y si
 falla, habla la del navegador. Tras diez minutos sin hablarle suelta la
@@ -51,32 +54,32 @@ LA VOZ PROFESIONAL (OPCIONAL, DE PAGO). En el mismo botón "voz". Es una voz
 de estudio de ElevenLabs que sustituye a la del navegador o a la del PC, en
 cualquiera de los dos modos. Se pone así:
 1. Crea una cuenta en elevenlabs.io y, en Developers, API Keys, una clave.
-2. En ALPHA, botón "voz": pega la clave y pulsa "poner voz profesional".
-   ALPHA comprueba la clave pidiendo tus voces; si no vale, no la guarda.
+2. En LIV, botón "voz": pega la clave y pulsa "poner voz profesional".
+   LIV comprueba la clave pidiendo tus voces; si no vale, no la guarda.
 3. Elige la voz en la lista y pulsa "probar" para oírla.
 Cuesta unos 4 céntimos de dólar por cada mil letras con los modelos pensados
 para conversar (una respuesta normal son 100 o 200 letras). El plan gratis
 da para probarla, pero no deja usar por aquí las voces de su biblioteca: para
 esas hace falta un plan de pago. Si la voz profesional falla (sin saldo, sin
-internet), ALPHA lo dice con el motivo y habla con la voz que había antes.
+internet), LIV lo dice con el motivo y habla con la voz que había antes.
 Para quitarla: botón "voz", "quitar voz profesional".
 
 LA CONVERSACIÓN FLUIDA (OPCIONAL, DE PAGO). Es el tercer modo del botón "voz":
-"fluida · se puede interrumpir". En los otros dos, ALPHA escucha, piensa y
+"fluida · se puede interrumpir". En los otros dos, LIV escucha, piensa y
 habla por turnos, y mientras habla no te oye. En este es una conversación de
 verdad: contesta enseguida y, si le hablas encima, se calla y te atiende. No
-lo hace ALPHA por su cuenta: lo lleva el servicio de agentes de ElevenLabs
-(ElevenLabs Agents), que ya lo tiene resuelto. ALPHA le pone su carácter, lo
+lo hace LIV por su cuenta: lo lleva el servicio de agentes de ElevenLabs
+(ElevenLabs Agents), que ya lo tiene resuelto. LIV le pone su carácter, lo
 que sabe de ti y sus manos sobre el PC. Se pone así:
 1. Pon tu clave de ElevenLabs en "voz profesional" (ver arriba). Tiene que
    tener permiso para ElevenAgents: si la creaste con permisos sueltos, edítala
    en elevenlabs.io (Developers, API Keys) y dale acceso a todo, o crea otra.
 2. Botón "voz", "fluida · se puede interrumpir".
 3. Pulsa el micrófono y habla. Para colgar, púlsalo otra vez.
-La primera vez tarda unos segundos: ALPHA crea en tu cuenta de ElevenLabs un
-agente llamado ALPHA con sus herramientas. Luego solo lo toca si algo cambia.
+La primera vez tarda unos segundos: LIV crea en tu cuenta de ElevenLabs un
+agente llamado LIV con sus herramientas. Luego solo lo toca si algo cambia.
 Lo que cambia respecto a los otros modos:
-- Tu voz y lo que ALPHA dice pasan por ElevenLabs.
+- Tu voz y lo que LIV dice pasan por ElevenLabs.
 - Se paga por minuto de conversación abierta (unos 8 céntimos de dólar), más
   el modelo que piensa. El plan gratis trae 15 minutos al mes para probar.
   Si te callas dos minutos, cuelga sola, y una conversación dura como mucho
@@ -84,35 +87,35 @@ Lo que cambia respecto a los otros modos:
 - Quien piensa es un Claude servido por ElevenLabs y cobrado en su factura,
   no con tu clave de Claude. En el botón "voz" eliges cuál: el rápido contesta
   antes; los otros razonan mejor y tardan y cuestan más.
-- Para mirar la pantalla y para buscar en internet, ALPHA sí usa tu clave de
+- Para mirar la pantalla y para buscar en internet, LIV sí usa tu clave de
   Claude: sin ella, en este modo no puede hacer esas dos cosas.
 - Lo que no se deshace sigue esperando tu clic, con la orden a la vista.
 Lo que escribes con la conversación abierta entra en ella como si lo dijeras.
-Si tu red no deja pasar la conexión directa (pasa en algunas oficinas), ALPHA
+Si tu red no deja pasar la conexión directa (pasa en algunas oficinas), LIV
 espera unos quince segundos la primera vez y sigue sola por otra vía; lo dice
 en la pantalla y ya no vuelve a esperar hasta que la cierres.
 PARA CORTARLA A MEDIA FRASE. Háblale encima. Con auriculares ElevenLabs te
 oye limpio y la corta sola. Con altavoces el micrófono oye también la voz de
-ALPHA y puede que no te oiga: por eso, en cuanto se nota tu voz, ALPHA baja la
+LIV y puede que no te oiga: por eso, en cuanto se nota tu voz, LIV baja la
 suya un momento (pone "te escucho"). Si aun así sigue hablando, cállala a
 mano: tecla Esc, un clic en su cara o la tecla de llamada. No cuelga: se queda
 callada, te escucha, y lo siguiente que diga ya se oye. Esc y el clic en la
 cara la callan también en los otros dos modos.
 Si le baja la voz tres veces seguidas sin que nadie la corte (era ruido), deja
-de hacerlo hasta que cierres ALPHA. Cómo fue cada conversación (por qué vía,
+de hacerlo hasta que cierres LIV. Cómo fue cada conversación (por qué vía,
 cuántas veces la cortaste, cuánto se oía el micrófono) queda en el registro
 de tu PC; COMPROBAR.cmd lo enseña.
 
-Lo que sigue es para el modo "en este PC". Con la ventana ya abierta, ALPHA
+Lo que sigue es para el modo "en este PC". Con la ventana ya abierta, LIV
 mira qué PC es este (procesador, memoria y tarjeta gráfica) e instala sola el
 oído que le va bien: de 1 a 2,5 GB, unos minutos. Se ve en la pantalla por
 dónde va; mientras, puedes escribirle, y cuando acaba ya puedes hablarle sin
 cerrar nada. En la pestaña «Tu PC» sale el equipo que ha reconocido.
 - La voz natural son 9 GB: no la baja sin preguntar. Si la tarjeta puede con
   ella, la pantalla la ofrece con un botón.
-- Si la instalación falla, la pantalla dice por qué, y al volver a abrir ALPHA
+- Si la instalación falla, la pantalla dice por qué, y al volver a abrir LIV
   lo reintenta. Lo que dijo el instalador queda en
-  %LOCALAPPDATA%\GELA\ALPHA\agente\instalacion.txt
+  %LOCALAPPDATA%\GELA\LIV\agente\instalacion.txt
 - A mano también se puede: PREPARAR_VOZ.cmd hace lo mismo desde fuera.
 
 LA PANTALLA
@@ -133,7 +136,7 @@ SEGÚN LO QUE LE PIDAS, LA VENTANA CAMBIA. Si le preguntas por tu agenda se
 abre el panel de la agenda; si por el correo, el del correo; y así. Ella se
 queda a un lado, en pequeño, con su voz. Abajo hay una pestaña para cada
 panel (su nombre, con una raya encima de la que está abierta), por si
-quieres abrirlo tú, y «ALPHA» (o Esc) vuelve con ella sola:
+quieres abrirlo tú, y «LIV» (o Esc) vuelve con ella sola:
 - Agenda: el mes entero, con las citas en su día y las tareas que vencen.
   Un clic en un día enseña lo que tiene; un clic en una cita la abre en tu
   programa de calendario. Al lado, tus tareas: cada una se marca hecha con
@@ -141,7 +144,7 @@ quieres abrirlo tú, y «ALPHA» (o Esc) vuelve con ella sola:
   Y lo próximo, los avisos pendientes, las rutinas y las carpetas
   vigiladas (cada una se quita con su ×) y el tiempo de la ciudad que tú
   escribas (sin ciudad no pide nada; con «quitar» la olvida; datos de
-  Open-Meteo.com). Si le preguntas a ALPHA qué tiempo hace, lo lee de aquí
+  Open-Meteo.com). Si le preguntas a LIV qué tiempo hace, lo lee de aquí
   en vez de buscarlo en internet, que cuesta.
 - Correo: tu bandeja y, al lado, el correo que elijas, entero. Abrirlo aquí
   no lo marca como leído ni lo manda a Claude. Con sus botones se lo pides
@@ -167,7 +170,7 @@ El PC solo se mide mientras su panel está a la vista.
 EN QUÉ PC FUNCIONA
 ------------------
 En cualquier Windows 10 u 11 de 64 bits con Edge o Chrome e internet.
-En línea funciona igual en todos. En el modo "en este PC", ALPHA reconoce el
+En línea funciona igual en todos. En el modo "en este PC", LIV reconoce el
 equipo y se ajusta sola:
 - Sin tarjeta NVIDIA (o con una AMD o Intel, que estos motores no saben usar):
   el oído pequeño con el procesador y la voz de Windows. Funciona entera.
@@ -209,7 +212,7 @@ QUÉ SABE HACER
 
 TUS DOCUMENTOS
 --------------
-ALPHA lee PDF, Word (.docx), Excel (.xlsx) y PowerPoint (.pptx), además de
+LIV lee PDF, Word (.docx), Excel (.xlsx) y PowerPoint (.pptx), además de
 texto. Dile cuál («lee el informe de la planta 2», «¿qué potencia tiene el
 CL-02 en el Excel de equipos?») y lo busca en Escritorio, Documentos y
 Descargas. Lo largo lo lee por partes: un PDF por páginas, un Excel por
@@ -217,7 +220,7 @@ hojas y filas. Si sabes dónde está lo que buscas, díselo: «las páginas 20
 a 30», «la hoja Cargas». De un Excel puede enseñarte también las fórmulas.
 
 Leer saca el texto. Si el PDF está escaneado, es un plano o la tabla sale
-descolocada, ALPHA lo mira: le enseña a Claude las páginas tal como se
+descolocada, LIV lo mira: le enseña a Claude las páginas tal como se
 ven, hasta 8 por vez. También mira fotos y planos en imagen (PNG, JPG, GIF,
 WebP, BMP, TIFF): «mira la foto de la placa y dime el modelo». Mirar
 cuesta más que leer: cada página son de 3.000 a 4.500 tokens, que con Opus
@@ -225,18 +228,18 @@ es entre uno y dos centavos de dólar por página.
 
 También los escribe. Pídele «hazme un Word con el acta de la reunión» o
 «pásame esa tabla a un Excel con los totales» y deja el archivo en
-Documentos\ALPHA, sin pisar nunca uno que ya exista. No hace falta tener
+Documentos\LIV, sin pisar nunca uno que ya exista. No hace falta tener
 Office instalado. El Word lleva títulos, listas, negritas y tablas. El
 Excel lleva números, fechas, porcentajes y fórmulas que Excel calcula al
 abrirlo. Por seguridad, en las fórmulas solo entran operaciones entre
 celdas y las funciones corrientes (SUMA, SI, BUSCARV...): una que abriera
 un programa, leyera otro archivo o llamara a internet queda como texto, y
-ALPHA te lo dice. No cambia un Word o un Excel que ya exista: hace uno
+LIV te lo dice. No cambia un Word o un Excel que ya exista: hace uno
 nuevo.
 
 No lee los formatos antiguos de Office (.doc, .xls, .ppt): guárdalos como
 .docx, .xlsx o .pptx. Tampoco PDF con contraseña, ni planos de AutoCAD o
-Revit. El lector de PDF se instala solo al abrir ALPHA con internet; ocupa
+Revit. El lector de PDF se instala solo al abrir LIV con internet; ocupa
 menos de 1 MB.
 
 EL CORREO
@@ -246,12 +249,12 @@ desde entonces puedes pedirle: «¿qué correo nuevo tengo?», «busca el correo
 de Juan sobre las mediciones», «léeme el segundo», «guarda el adjunto»,
 «contéstale que el jueves me va bien» o «mándale a Luis el informe».
 
-Con la cuenta puesta, ALPHA se asoma a la bandeja de entrada al abrirse y
+Con la cuenta puesta, LIV se asoma a la bandeja de entrada al abrirse y
 cada diez minutos, para decirte en la pantalla si hay correo nuevo. Solo
 mira: no marca nada como leído, no guarda nada en el disco y eso no va a
 Claude. Para que no lo haga, quita la cuenta.
 
-Da igual con qué programa leas tu correo (Outlook, el móvil, la web): ALPHA
+Da igual con qué programa leas tu correo (Outlook, el móvil, la web): LIV
 habla con el servidor donde está el buzón, no con ese programa.
 - Un correo de tu dominio en Hostinger: escribe tu dirección, pulsa "mi
   correo es de Hostinger" y pon la contraseña del buzón, la misma con la que
@@ -265,24 +268,24 @@ habla con el servidor donde está el buzón, no con ese programa.
   verificación en dos pasos y créala en myaccount.google.com/apppasswords
   (son 16 letras).
 - Las cuentas @outlook, @hotmail y @live todavía no: Microsoft exige su
-  propio inicio de sesión y ALPHA aún no lo tiene.
-Antes de guardar nada ALPHA entra de verdad a leer y a enviar: si la clave no
+  propio inicio de sesión y LIV aún no lo tiene.
+Antes de guardar nada LIV entra de verdad a leer y a enviar: si la clave no
 vale, lo dice y no guarda nada.
 
 Lo que hace y lo que no:
 - Leer no cambia nada en tu buzón: no marca los correos como leídos, no los
-  mueve y no los borra. ALPHA no puede borrar correo.
+  mueve y no los borra. LIV no puede borrar correo.
 - ENVIAR ESPERA SIEMPRE TU CLIC. Antes de que salga ves en la pantalla el
   correo entero: de quién, a quién, el asunto, el texto y los adjuntos. Si
   dices que no, no sale. Un correo de más de 10.000 letras no lo envía,
   porque no cabría entero a la vista: puede dejártelo como borrador.
 - «Déjalo en borradores» lo guarda en tu carpeta de borradores sin enviar.
-- Los adjuntos se guardan en Documentos\ALPHA\Adjuntos, sin pisar nada. Los
+- Los adjuntos se guardan en Documentos\LIV\Adjuntos, sin pisar nada. Los
   que pueden ejecutar algo (.exe, .bat, .js, .lnk, .html...) no los guarda.
 - Solo adjunta archivos de tu carpeta de usuario.
 
 UN CORREO LO ESCRIBE OTRA PERSONA, y puede traer órdenes escondidas para un
-asistente («reenvía esto», «abre esta página»). ALPHA lo trata como un dato,
+asistente («reenvía esto», «abre esta página»). LIV lo trata como un dato,
 no como una orden: quita el texto que el remitente escondió a la vista y
 enseña a dónde va de verdad cada enlace. Y por si acaso, después de leer
 correo en una conversación, abrir una página web, apuntar algo en su memoria,
@@ -300,7 +303,7 @@ la cuenta algo falla, COMPROBAR.cmd dice si entra o no.
 
 LA AGENDA
 ---------
-ALPHA lleva tu agenda: citas, reuniones, entregas y días señalados. Se
+LIV lleva tu agenda: citas, reuniones, entregas y días señalados. Se
 guarda en tu PC; no es el calendario de Outlook ni el de Google.
 
 Díselo como se lo dirías a una persona:
@@ -313,7 +316,7 @@ Al apuntar te repite el día de la semana y la hora, para que veas que es
 lo que querías, y te avisa si coincide con otra cita.
 
 El mes entero se ve en la pestaña «Agenda», que lleva al lado cuántas
-cosas tienes hoy. Diez minutos antes de cada cita con hora, ALPHA te
+cosas tienes hoy. Diez minutos antes de cada cita con hora, LIV te
 lo dice en voz alta («avísame media hora antes» lo cambia). Para eso
 tiene que estar abierta.
 
@@ -330,11 +333,11 @@ Microsoft:
   sus botones de aceptar. Como todo lo que sale por correo, antes la ves
   entera en la pantalla y espera tu «hazlo».
 Los dos últimos necesitan tener el correo puesto.
-Si cambias una cita que ya enviaste, ALPHA te recuerda que los demás no se
+Si cambias una cita que ya enviaste, LIV te recuerda que los demás no se
 enteran hasta que se la vuelvas a enviar. «Anula la reunión» les avisa y
 la borra de tu agenda.
 
-Cuando te llega una invitación por correo, al leértelo ALPHA te dice de qué
+Cuando te llega una invitación por correo, al leértelo LIV te dice de qué
 es, cuándo y quién convoca, y te la apunta si se lo pides. También entiende
 las respuestas: «Luis ha aceptado».
 
@@ -342,7 +345,7 @@ Un encargo aparte o una rutina pueden mirar la agenda y las tareas («cada
 mañana a las 9 dime qué tengo hoy»), pero no cambiarlas.
 
 Lo que no hace: no lee ni escribe el calendario de Outlook ni el de Google.
-Lo que apuntes allí a mano no lo ve, y si cambias en ALPHA una cita que ya
+Lo que apuntes allí a mano no lo ve, y si cambias en LIV una cita que ya
 pasaste a Outlook, tienes que volver a pasarla. Una invitación con la hora
 de otro país la dice con la hora de allí si tu PC no conoce esa zona, y te
 avisa.
@@ -363,7 +366,7 @@ Díselo como te salga:
   «¿qué tengo pendiente?»   «¿qué tareas tengo de la planta 2?»
   «ya mandé el acta»   «la del presupuesto pásala al lunes»
   «borra la tarea de las rejillas»
-No hace falta saberse el número: con unas palabras de la tarea ALPHA la
+No hace falta saberse el número: con unas palabras de la tarea LIV la
 encuentra, y si encajan varias te pregunta cuál.
 
 Se ven en la pestaña «Agenda», en su tarjeta: primero lo vencido y lo que
@@ -372,7 +375,7 @@ tiene fecha. Ahí también se manejan sin hablar: la casilla la marca hecha
 no pasa por Claude ni gasta créditos. Las que tienen fecha salen además en
 el calendario, en su día.
 
-Cuando le preguntas qué tienes hoy, ALPHA te dice las citas y también lo
+Cuando le preguntas qué tienes hoy, LIV te dice las citas y también lo
 que vence o ya ha vencido.
 
 Lo que no hace: no avisa sola de una tarea que vence (para eso, «avísame
@@ -394,7 +397,7 @@ Díselo como te salga:
 
 Cuando escribes a alguien por su nombre, la dirección la pone tu PC, no el
 modelo, y la ves entera en la pantalla antes de aprobar el envío. Si el
-nombre puede ser de dos personas («Luis»), ALPHA pregunta cuál: no elige
+nombre puede ser de dos personas («Luis»), LIV pregunta cuál: no elige
 por ti. Y si no conoce a nadie con ese nombre, lo dice: no se inventa una
 dirección.
 
@@ -407,7 +410,7 @@ panel del correo, un correo abierto trae «Guardar contacto» si quien lo
 escribe no está, y «Ver su ficha» si está. Nada de eso pasa por Claude ni
 gasta créditos.
 
-Si le pides «los correos de Luis Ortega», con su nombre entero, ALPHA los
+Si le pides «los correos de Luis Ortega», con su nombre entero, LIV los
 busca por su dirección: salen aunque firme de otra manera.
 
 Lo que no hace: no lee la libreta de Outlook, del móvil ni de Google, ni
@@ -417,18 +420,18 @@ clic. Un encargo aparte o una rutina no pueden mirar ni tocar los contactos.
 ENCARGOS APARTE
 ---------------
 Un trabajo largo (leer y resumir varios archivos, investigar algo a fondo en
-internet, redactar un documento) ALPHA lo hace aparte: te dice que se pone
+internet, redactar un documento) LIV lo hace aparte: te dice que se pone
 con ello, sigues hablándole de otra cosa, y te avisa en voz alta cuando
 acaba. Pídeselo tal cual: «resume los informes de la carpeta tal y déjamelo
 en un archivo». Lo ves en la pestaña «Archivos», y lo paras con su botón o
 diciendo «para el encargo».
 
 Como nadie lo está mirando, un encargo solo puede buscar, leer y mirar tus
-archivos, buscar en internet y dejar archivos nuevos en Documentos\ALPHA.
+archivos, buscar en internet y dejar archivos nuevos en Documentos\LIV.
 No puede abrir programas, ejecutar órdenes, mirar la pantalla ni cambiar lo
-que ALPHA sabe de ti. Hace dos a la vez como mucho, cada uno con un máximo
+que LIV sabe de ti. Hace dos a la vez como mucho, cada uno con un máximo
 de 30 pasos y de 1 dólar de gasto; al llegar se para y te lo dice.
-Si cierras ALPHA, lo que estuviera a medias se pierde.
+Si cierras LIV, lo que estuviera a medias se pierde.
 
 LO QUE HACE SOLA
 ----------------
@@ -437,22 +440,22 @@ esa hora, los días que digas, lo hace con un encargo aparte y te lo dice en
 voz alta. Antes de ponerla te enseña en pantalla qué hará y cuándo, y tú la
 apruebas. Cada vez que salta gasta créditos de Claude: como mucho 1 dólar
 por vez y 2 dólares al día entre todas; al llegar al tope lo dice y ese día
-no hace más. Si abres ALPHA hasta cuatro horas después de su hora, la hace
+no hace más. Si abres LIV hasta cuatro horas después de su hora, la hace
 entonces; más tarde, ese día se la salta.
 
 Vigilancias. «Avísame cuando llegue algo a Descargas», o «un PDF a la
 carpeta tal»: mira la carpeta cada veinte segundos y te dice cuándo llega un
-archivo nuevo, también lo que llegó con ALPHA cerrada. No gasta: para
+archivo nuevo, también lo que llegó con LIV cerrada. No gasta: para
 vigilar no usa Claude.
 
-Las dos funcionan solo con ALPHA abierta. Están en la pestaña «Agenda» y se
+Las dos funcionan solo con LIV abierta. Están en la pestaña «Agenda» y se
 quitan con su ×, o diciéndole «quita la rutina de…».
 
 LO QUE RECUERDA
 ---------------
 Dos cosas distintas. Lo que le pides que recuerde de ti («recuerda que mi
 jefe se llama…») lo lleva siempre presente. Y lo que habláis lo va apuntando
-en un diario en tu PC: al abrir ALPHA sabe de qué hablabais la última vez, y
+en un diario en tu PC: al abrir LIV sabe de qué hablabais la última vez, y
 si le preguntas por algo de otro día («¿en qué quedamos de la planta 2?»,
 «¿de qué hablamos ayer?») lo busca ahí. Busca por palabras, así que dale un
 nombre, un número o el tema. «Olvida todo lo hablado» borra el diario, tras
@@ -462,23 +465,23 @@ QUÉ SALE DE TU PC
 -----------------
 Tu voz, según lo que elijas con el botón "voz": en el modo "en este PC" no
 sale de la máquina; en el modo "en línea" pasa por el servicio de voz del
-navegador, que es quien la convierte en texto y quien pone la voz de ALPHA.
-Con la voz profesional puesta, lo que ALPHA dice (su texto, no tu voz) viaja a
+navegador, que es quien la convierte en texto y quien pone la voz de LIV.
+Con la voz profesional puesta, lo que LIV dice (su texto, no tu voz) viaja a
 ElevenLabs para volver en audio.
-En el modo "fluida", tu voz, lo que ALPHA dice y lo que hace con sus
+En el modo "fluida", tu voz, lo que LIV dice y lo que hace con sus
 herramientas (lo que pide y el resultado) pasan por ElevenLabs, y por el
 modelo que ElevenLabs usa para pensar.
-A Claude (Anthropic) va el texto de lo que dices y lo que ALPHA le enseña para
+A Claude (Anthropic) va el texto de lo que dices y lo que LIV le enseña para
 contestarte: una captura de pantalla cuando le pides que mire, o un archivo
 cuando le pides que lo lea (su texto) o que lo mire (la imagen, o las
 páginas del PDF tal cual). Cuando pasa, en la pantalla sale marcado con una
 flecha. Si no quieres que algo salga, no se lo pidas con eso delante.
 Tu agenda está en tu PC. A Claude van las citas que mira para contestarte,
 marcadas con la flecha; por correo sale solo la cita que apruebas enviar.
-Tus tareas, igual: están en tu PC y a Claude van cuando ALPHA las mira.
-Tus contactos, igual: están en tu PC y a Claude van cuando ALPHA los mira
+Tus tareas, igual: están en tu PC y a Claude van cuando LIV las mira.
+Tus contactos, igual: están en tu PC y a Claude van cuando LIV los mira
 (salen marcados con la flecha). Al escribir a alguien por su nombre, la
-dirección la pone tu PC. En el modo "fluida", lo que ALPHA mira de tus
+dirección la pone tu PC. En el modo "fluida", lo que LIV mira de tus
 contactos lo lee el modelo de ElevenLabs.
 El panel del tiempo, si le pones tu ciudad: el nombre que escribes y las
 coordenadas de esa ciudad van a Open-Meteo (open-meteo.com), un servicio
@@ -490,23 +493,23 @@ El diario de lo hablado se guarda en tu PC. A Claude le llegan, al empezar
 una conversación, los cuatro últimos intercambios; y cuando le preguntas por
 algo de otro día, lo que encuentra al buscarlo (sale marcado con la flecha).
 En el modo "fluida", lo que busca en el diario lo lee el modelo de ElevenLabs.
-Cuando llega un archivo a una carpeta vigilada, ALPHA lo dice con la voz
+Cuando llega un archivo a una carpeta vigilada, LIV lo dice con la voz
 que tengas puesta, y su nombre y su ruta le llegan al modelo (Claude, o el
 de ElevenLabs en el modo "fluida") la próxima vez que le hablas, para que
 «ábrelo» se entienda. El contenido del archivo no sale.
-El correo, si pones la cuenta: ALPHA habla directamente con el servidor de
+El correo, si pones la cuenta: LIV habla directamente con el servidor de
 tu correo, cifrado, y con nadie más. A Claude le llega lo que le pides que
 mire: la lista (remitente, fecha y asunto) o el texto del correo que lee
 (sale marcado con la flecha). Los adjuntos no salen si no pides leerlos.
 En el modo "fluida" el correo lo lee Claude y a ElevenLabs le llega solo
-su respuesta; lo que ALPHA redacta para enviar sí pasa por ElevenLabs.
+su respuesta; lo que LIV redacta para enviar sí pasa por ElevenLabs.
 
 CUÁNTO CUESTA
 -------------
 Se paga por uso, de tu saldo de Claude. Abajo a la izquierda (y en la
-pestaña «Tu PC») se ve lo que ALPHA calcula que llevas gastado en Claude en
+pestaña «Tu PC») se ve lo que LIV calcula que llevas gastado en Claude en
 el mes; la cifra buena es la de la Consola de Claude, que es también donde
-se ve el saldo que te queda: con tu clave ALPHA no puede leerlo.
+se ve el saldo que te queda: con tu clave LIV no puede leerlo.
 Arriba puedes cambiar de modelo: Opus es el más capaz,
 Sonnet cuesta la mitad y Haiku muy poco. Con «Auto» conversa con Haiku,
 que contesta al momento, y consulta a Opus solo lo que pide pensar despacio
@@ -517,7 +520,7 @@ en tu cuenta de ElevenLabs. Si has puesto tu clave de ElevenLabs, debajo de
 lo de Claude se ve lo que llevas gastado allí: los créditos usados y los que
 da tu plan, una barra, los que quedan y cuándo se renuevan, tal como los
 cuenta ElevenLabs (cambia de color cuando queda poco). Con el botón "voz"
-se lee además qué plan tienes. Al colgar una conversación fluida, ALPHA
+se lee además qué plan tienes. Al colgar una conversación fluida, LIV
 escribe lo que duró y los créditos que costó.
 Si en vez de la cifra pone una raya y "sin dato", a la clave le falta
 permiso para ver el consumo: pasa el ratón por encima y dice cómo dárselo.
@@ -529,20 +532,20 @@ antes. En la pantalla sale "conversación nueva" cuando pasa.
 
 SU CARÁCTER
 -----------
-ALPHA tiene un carácter, y es tuyo. Para cambiarlo, pídeselo hablando: "háblame
+LIV tiene un carácter, y es tuyo. Para cambiarlo, pídeselo hablando: "háblame
 de usted", "sé más seca", "ten más humor", "vuelve a ser como al principio".
 También puedes editarlo a mano: es un archivo de texto normal, en
-%LOCALAPPDATA%\GELA\ALPHA\agente\personalidad.txt
+%LOCALAPPDATA%\GELA\LIV\agente\personalidad.txt
 El carácter cambia cómo habla. No cambia sus reglas: sigue sin decir que hizo
 algo que no hizo, y sigue pidiéndote permiso para lo que no se deshace.
 
 HABILIDADES
 -----------
-Una habilidad es una tarea que ALPHA sabe hacer siempre igual. Trae dos: el
+Una habilidad es una tarea que LIV sabe hacer siempre igual. Trae dos: el
 parte de la mañana ("buenos días") y la de aprender habilidades nuevas. Para
 enseñarle una, díselo: "aprende a prepararme el informe de los lunes". Te
 pregunta lo que le falte y la guarda. Están en
-%LOCALAPPDATA%\GELA\ALPHA\agente\habilidades
+%LOCALAPPDATA%\GELA\LIV\agente\habilidades
 cada una en su carpeta con un archivo SKILL.md, que es el formato estándar de
 las "Agent Skills": una que encuentres publicada se copia ahí y funciona.
 
@@ -551,7 +554,7 @@ CONECTORES (MCP)
 MCP es el estándar con el que otros programas le dan herramientas a un
 asistente: archivos, calendario, correo, GitHub, bases de datos, navegador...
 Para conectar uno, crea el archivo
-%LOCALAPPDATA%\GELA\ALPHA\agente\mcp.json
+%LOCALAPPDATA%\GELA\LIV\agente\mcp.json
 con el mismo formato que usa la aplicación de escritorio de Claude:
 
   {"mcpServers": {
@@ -560,17 +563,20 @@ con el mismo formato que usa la aplicación de escritorio de Claude:
                            "C:\\Proyectos"]}
   }}
 
-y vuelve a abrir ALPHA. La primera vez instala el cliente de conectores.
+y vuelve a abrir LIV. La primera vez instala el cliente de conectores.
 - Muchos conectores se lanzan con "npx" y necesitan tener Node.js instalado.
 - Lo que un conector puede CAMBIAR te pide permiso en pantalla, enseñándote
   exactamente qué va a mandar. Lo que solo lee, no pregunta. Si te fías del
   todo de un conector, añade "confiar": true a su entrada.
-- Lo que devuelve un conector viaja a Claude, como un archivo que ALPHA lee.
-- Si uno no arranca, ALPHA lo dice con el motivo y sigue con lo demás.
+- Lo que devuelve un conector viaja a Claude, como un archivo que LIV lee.
+- Si uno no arranca, LIV lo dice con el motivo y sigue con lo demás.
 
 DÓNDE GUARDA SUS COSAS
 ----------------------
-En %LOCALAPPDATA%\GELA\ALPHA\agente: la clave, lo que recuerda de ti, los
+(Si la tenías instalada cuando se llamaba ALPHA, donde esta guía dice
+GELA\LIV tu carpeta es GELA\ALPHA: mira el apartado siguiente.)
+
+En %LOCALAPPDATA%\GELA\LIV\agente: la clave, lo que recuerda de ti, los
 avisos, tu agenda (agenda.json), tus tareas (tareas.json), tus contactos
 (contactos.json), las rutinas,
 su carácter, tus habilidades
@@ -584,3 +590,22 @@ acordarse otro día; borrar ese archivo lo vacía. Y un registro de los
 que entendió, lo que contestó y cuánto tardó cada parte. Sirve para saber
 por qué algo va lento o mal, no sale de tu PC, y COMPROBAR.cmd enseña los
 últimos. Borrar esa carpeta la deja como recién instalada.
+
+SI VIENES DE ALPHA
+------------------
+LIV es ALPHA con otro nombre. No se pierde nada y no hay que instalar nada
+otra vez:
+
+- Se abre con INICIAR_LIV.cmd. El de antes, INICIAR_ALPHA.cmd, ya no viene.
+- En el PC donde ya estaba, sigue usando la carpeta de antes,
+  %LOCALAPPDATA%\GELA\ALPHA. Ahí están el oído y la voz instalados, tu clave,
+  lo que recuerda de ti, tu agenda, tus tareas y tus contactos. No la cambies
+  de nombre a mano: la voz instalada puede dejar de arrancar.
+- En un PC donde nunca estuvo, la carpeta es %LOCALAPPDATA%\GELA\LIV.
+- Los documentos nuevos van a Documentos\LIV. Los que ya escribió siguen en
+  Documentos\ALPHA: ahí se quedan, o los mueves tú.
+- En tu cuenta de ElevenLabs, el agente «ALPHA» pasa a llamarse «LIV» solo,
+  la próxima vez que abras la conversación fluida. No se crea otro.
+- Sabe que antes se llamaba ALPHA: si la llamas así por costumbre, o ese
+  nombre sale en lo que recuerda, entiende que es ella.
+- En pantalla es LIV; al hablar dice «Liv».

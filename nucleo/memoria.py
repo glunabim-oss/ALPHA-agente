@@ -1,4 +1,4 @@
-"""Lo que ALPHA sabe de ti entre un dia y otro. Un archivo tuyo, en tu PC.
+"""Lo que LIV sabe de ti entre un dia y otro. Un archivo tuyo, en tu PC.
 
 Solo guarda lo que tu le pides recordar o lo que le dices de ti. Se le ensena
 al modelo al EMPEZAR cada conversacion: a mitad no se puede cambiar lo que ya

@@ -25,18 +25,18 @@ class HuerfanosTests(unittest.TestCase):
 
     @unittest.skipUnless(pc.WINDOWS, "los procesos se buscan con PowerShell")
     def test_it_closes_engines_left_from_before_and_nothing_else(self):
-        voz = self.lanza(r"C:\x\GELA\ALPHA\voz\Scripts", "speak.py")
-        oido = self.lanza(r"C:\x\GELA\ALPHA\voz\Scripts", "audio.py", "--vivo")
-        sin_carpeta = self.lanza(r"D:\ALPHA-main\sentidos\speak.py")   # el hijo del lanzador
+        voz = self.lanza(r"C:\x\GELA\LIV\voz\Scripts", "speak.py")
+        oido = self.lanza(r"C:\x\GELA\LIV\voz\Scripts", "audio.py", "--vivo")
+        sin_carpeta = self.lanza(r"D:\LIV-main\sentidos\speak.py")   # el hijo del lanzador
         otro_python = self.lanza("mi-programa.py")
-        mismo_nombre = self.lanza(r"C:\otra\carpeta", "speak.py")       # un speak.py que no es de ALPHA
+        mismo_nombre = self.lanza(r"C:\otra\carpeta", "speak.py")       # un speak.py que no es de LIV
         time.sleep(1.0)
         self.assertEqual(limpia.huerfanos(), 3, f"PowerShell contestó: {limpia.ULTIMO}")
         self.assertTrue(self.muerto(sin_carpeta), "dejó vivo el motor que no nombra la carpeta de voz")
         self.assertTrue(self.muerto(voz), "dejó vivo un motor de voz viejo")
         self.assertTrue(self.muerto(oido), "dejó vivo un oído viejo")
-        self.assertIsNone(otro_python.poll(), "cerró un Python que no era de ALPHA")
-        self.assertIsNone(mismo_nombre.poll(), "cerró un speak.py que no era de ALPHA")
+        self.assertIsNone(otro_python.poll(), "cerró un Python que no era de LIV")
+        self.assertIsNone(mismo_nombre.poll(), "cerró un speak.py que no era de LIV")
         self.assertEqual(limpia.huerfanos(), 0)
 
     def test_outside_windows_it_does_nothing(self):

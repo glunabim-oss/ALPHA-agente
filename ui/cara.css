@@ -1,4 +1,4 @@
-/* La pantalla de ALPHA, con la estetica de GELA Engineering Lab.
+/* La pantalla de LIV, con la estetica de GELA Engineering Lab.
 
    En reposo, solo ella y su voz: su retrato dentro de una lente, en el centro, lo que dice
    debajo en grande, y el microfono. Cuando trabaja en algo, la ventana cambia al panel de
@@ -58,7 +58,7 @@
 }
 /* La letra de GELA es Segoe UI, que esta en todo Windows: se usa la del equipo. Donde no
    la hay se usa Selawik, de Microsoft, hecha con sus mismas medidas, con licencia SIL Open
-   Font License 1.1 (ui/selawik-LICENCIA.txt). Viaja con ALPHA: la ventana no pide nada a
+   Font License 1.1 (ui/selawik-LICENCIA.txt). Viaja con LIV: la ventana no pide nada a
    internet. (Se pide por su nombre exacto, con local(): asi ningun sistema pone otra letra
    en su lugar creyendo que se parece.) */
 @font-face{font-family:"Letra GELA";font-weight:400;font-style:normal;font-display:swap;

@@ -4,7 +4,7 @@ Lo que lleva dentro ui/elevenlabs.js
 ui/elevenlabs.js es la libreria oficial de ElevenLabs para navegador (@elevenlabs/client),
 empaquetada en un solo archivo con esbuild y sin cambios. ui/elevenlabs-entra.js y
 ui/elevenlabs-sale.js son sus dos procesadores de audio, copiados tal cual del mismo paquete.
-ALPHA solo la carga en el modo de conversacion fluida.
+LIV solo la carga en el modo de conversacion fluida.
 
 Estos son los paquetes de los que esta hecha (ella y lo que necesita), cada uno con su licencia:
 

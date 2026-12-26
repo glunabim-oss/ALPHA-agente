@@ -56,16 +56,16 @@ class Caso(unittest.TestCase):
     def abre(self, *respuestas, sentidos=None):
         self.red = Red(*respuestas)
         self.sentidos = sentidos or Falsos()
-        self.alpha = servidor.Alpha(agente=agente.Agente(cliente=self.red.cliente()),
+        self.liv = servidor.Liv(agente=agente.Agente(cliente=self.red.cliente()),
                                     sentidos=self.sentidos)
-        self.servidor = servidor.Servidor(self.alpha)
+        self.servidor = servidor.Servidor(self.liv)
         hilo = threading.Thread(target=self.servidor.serve_forever, daemon=True)
         hilo.start()
         self.addCleanup(self.servidor.server_close)
         self.addCleanup(self.servidor.shutdown)
 
     def pide(self, ruta, dato=None, llave=True, audio=None, origen=None, metodo="POST"):
-        cabeceras = {"X-Alpha": self.alpha.clave} if llave else {}
+        cabeceras = {"X-Liv": self.liv.clave} if llave else {}
         cuerpo = audio if audio is not None else json.dumps(dato or {}).encode("utf-8")
         cabeceras["Content-Type"] = "audio/wav" if audio is not None else "application/json"
         if origen:
@@ -91,9 +91,9 @@ class QuienEntraTests(Caso):
         for ruta in ("estado", "turno", "salir", "clave", "voz"):
             codigo, _, crudo = self.pide("/api/" + ruta, llave=False)
             self.assertEqual((codigo, json.loads(crudo)["codigo"]), (403, "SIN_LLAVE"), ruta)
-        self.assertFalse(self.alpha.salir.is_set())
+        self.assertFalse(self.liv.salir.is_set())
 
-    def test_another_site_cannot_drive_alpha(self):
+    def test_another_site_cannot_drive_liv(self):
         self.abre()
         codigo, _, crudo = self.pide("/api/estado", origen="https://malo.example")
         self.assertEqual((codigo, json.loads(crudo)["codigo"]), (403, "ORIGEN"))
@@ -108,7 +108,7 @@ class QuienEntraTests(Caso):
             self.assertTrue(cabeceras["Content-Type"].startswith(tipo), ruta)
             self.assertEqual(crudo, (RAIZ / "ui" / nombre).read_bytes(), ruta)
             self.assertIn("default-src 'self'", cabeceras["Content-Security-Policy"])
-        for fuera in ("/../alpha.py", "/nucleo/nube.py", "/ui/index.html", "/clave.txt"):
+        for fuera in ("/../liv.py", "/nucleo/nube.py", "/ui/index.html", "/clave.txt"):
             self.assertEqual(self.pide(fuera, metodo="GET")[0], 404, fuera)
 
     def test_a_picture_is_not_labelled_as_text(self):
@@ -126,7 +126,7 @@ class QuienEntraTests(Caso):
         codigo, _, crudo = self.pide("/api/estado")
         self.assertTrue(json.loads(crudo)["clave"])
         self.assertNotIn(b"secreta", crudo)
-        self.assertNotIn(self.alpha.clave.encode(), crudo)
+        self.assertNotIn(self.liv.clave.encode(), crudo)
 
     def test_something_that_is_not_a_key_is_refused(self):
         self.abre()
@@ -138,7 +138,7 @@ class QuienEntraTests(Caso):
         self.abre()
         with closing(HTTPConnection("127.0.0.1", self.servidor.server_port, timeout=10)) as c:
             c.putrequest("POST", "/api/turno")
-            c.putheader("X-Alpha", self.alpha.clave)
+            c.putheader("X-Liv", self.liv.clave)
             c.putheader("Content-Length", str(servidor.CABE + 1))
             c.endheaders()
             self.assertEqual(c.getresponse().status, 413)
@@ -160,7 +160,7 @@ class TurnoTests(Caso):
         self.assertEqual((codigo, cabeceras["Content-Type"]), (200, "audio/wav"))
         self.assertEqual(audio, "RIFFSon las cinco.".encode("utf-8"))
         self.assertEqual(self.pide("/api/voz", {"n": numeros[0]})[0], 404)
-        # Lo que ALPHA dijo no viaja dos veces: ya llegó a trozos.
+        # Lo que LIV dijo no viaja dos veces: ya llegó a trozos.
         self.assertNotIn("dijo", eventos[-1])
         self.assertIn("usd", eventos[-1])
 
@@ -192,7 +192,7 @@ class TurnoTests(Caso):
         eventos = self.turno(dato={"texto": "hola"})
         self.assertEqual([e["t"] for e in eventos], ["fallo", "fin"])
         self.assertEqual(eventos[0]["codigo"], "CLAVE_MALA")
-        # Y ALPHA no se queda ocupada para siempre.
+        # Y LIV no se queda ocupada para siempre.
         self.assertFalse(json.loads(self.pide("/api/estado")[2])["ocupada"])
 
     def test_without_a_voice_it_says_so_once(self):
@@ -223,7 +223,7 @@ class TurnoTests(Caso):
 class PulsoTests(Caso):
     def test_the_hotkey_call_is_delivered_once(self):
         self.abre()
-        self.alpha.llamada.set()
+        self.liv.llamada.set()
         self.assertTrue(json.loads(self.pide("/api/pulso")[2])["llamada"])
         self.assertFalse(json.loads(self.pide("/api/pulso")[2])["llamada"])
 
@@ -241,7 +241,7 @@ class PulsoTests(Caso):
         self.assertEqual([(c["n"], c["titulo"], c["hora"]) for c in visto["agenda"]],
                          [(1, "Reunión de obra", empieza.strftime("%H:%M")), (2, "La de mañana", "10:00")])
         self.turno(dato={"texto": "¿tengo algo ahora?"})
-        self.assertIn("[ALPHA le ha avisado de una cita de su agenda: En ", json.dumps(self.red.pedidos[-1]["messages"], ensure_ascii=False))
+        self.assertIn("[LIV le ha avisado de una cita de su agenda: En ", json.dumps(self.red.pedidos[-1]["messages"], ensure_ascii=False))
 
     def test_a_click_on_an_appointment_opens_it_in_the_calendar_program(self):
         self.abre()
@@ -327,7 +327,7 @@ class PulsoTests(Caso):
     def test_closing_is_asked_through_the_door(self):
         self.abre()
         self.assertEqual(self.pide("/api/salir")[0], 200)
-        self.assertTrue(self.alpha.salir.wait(2))
+        self.assertTrue(self.liv.salir.wait(2))
 
 
 class PanelesTests(Caso):
@@ -398,7 +398,7 @@ class PanelesTests(Caso):
                   respuesta([{"type": "text", "text": "Me pongo con ello y te aviso."}]),
                   respuesta([{"type": "text", "text": "Sí, salió bien."}]))
         # El encargo habla con Claude a la vez que la conversación: aquí, cada uno con su red de mentira.
-        aparte, de_verdad = Red(respuesta([{"type": "text", "text": "Resumen hecho: está en Documentos, ALPHA."}])), encargos._obrero
+        aparte, de_verdad = Red(respuesta([{"type": "text", "text": "Resumen hecho: está en Documentos, LIV."}])), encargos._obrero
 
         def obrero(principal):
             hecho = de_verdad(principal)
@@ -418,7 +418,7 @@ class PanelesTests(Caso):
         self.assertEqual((visto[0]["n"], visto[0]["titulo"], visto[0]["como"]), (1, "Resumir informes", "hecho"))
         codigo, pulso = self.dice("pulso")
         self.assertEqual(pulso["encargos"], [{"n": 1, "titulo": "Resumir informes", "como": "hecho",
-                                              "dice": "Resumen hecho: está en Documentos, ALPHA.", "origen": ""}])
+                                              "dice": "Resumen hecho: está en Documentos, LIV.", "origen": ""}])
         self.assertEqual(self.dice("pulso")[1]["encargos"], [], "se anuncia una sola vez")
         # Y el modelo se entera en el turno siguiente, sin que nadie se lo repita.
         self.turno(dato={"texto": "¿salió bien?"})
@@ -443,13 +443,13 @@ class PanelesTests(Caso):
         otro = encargos.Encargo(2, "Otro", "Otro encargo que no acaba.", 1.0)
         encargos.TODOS.append(otro)
         self.dice("salir")
-        self.assertTrue(otro.para.is_set(), "con ALPHA cerrada nada sigue gastando")
+        self.assertTrue(otro.para.is_set(), "con LIV cerrada nada sigue gastando")
         suelta.set()
 
     def test_a_watched_folder_speaks_up_through_the_pulse_and_the_model_is_told(self):
         self.abre(respuesta([{"type": "text", "text": "Lo abro."}]))
         nueva = {"clase": "vigila", "titulo": "Descargas", "texto": "Ha llegado un archivo a Descargas: oferta.pdf.",
-                 "nota": "[Ha llegado un archivo nuevo a una carpeta que vigilas, y ALPHA ya se lo ha dicho: C:\\Descargas\\oferta.pdf]"}
+                 "nota": "[Ha llegado un archivo nuevo a una carpeta que vigilas, y LIV ya se lo ha dicho: C:\\Descargas\\oferta.pdf]"}
         with mock.patch.object(rutinas, "toca", side_effect=[[dict(nueva)], []]):
             codigo, pulso = self.dice("pulso")
             self.assertEqual(pulso["novedades"], [{"clase": "vigila", "titulo": "Descargas",
@@ -504,7 +504,7 @@ class PanelesTests(Caso):
         self.assertEqual([(e["titulo"], e["como"], e["origen"]) for e in acabado], [("Parte de la mañana", "hecho", "rutina")])
         self.turno(dato={"texto": "gracias"})
         llego = json.dumps(self.red.pedidos[0]["messages"][-1], ensure_ascii=False)
-        self.assertIn("La rutina «Parte de la mañana» ha saltado (terminado) y ALPHA ya se lo ha dicho: Hoy hay 8 grados", llego)
+        self.assertIn("La rutina «Parte de la mañana» ha saltado (terminado) y LIV ya se lo ha dicho: Hoy hay 8 grados", llego)
 
     def test_what_is_said_is_kept_and_found_another_day(self):
         self.abre(respuesta([{"type": "text", "text": "Apuntado: la planta 2 va con conducto de fibra."}]),
@@ -633,7 +633,7 @@ class CorreoTests(Caso):
         for respuesta_ in (crudo, self.pide("/api/estado")[2]):
             for secreto in (self.CLAVE, "abcdefghijklmnop", "secreto"):
                 self.assertNotIn(secreto, respuesta_.decode())
-        # Ni en lo que ALPHA apunta de si misma: la caja negra, los ajustes, el diario.
+        # Ni en lo que LIV apunta de si misma: la caja negra, los ajustes, el diario.
         for archivo in lugar.AGENTE.rglob("*"):
             if archivo.is_file() and archivo != lugar.CORREO:
                 self.assertNotIn("abcdefghijklmnop", archivo.read_text(encoding="utf-8", errors="replace"), archivo.name)

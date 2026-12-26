@@ -38,7 +38,7 @@ _CLIENTE = None
 # ───── El paquete ─────────────────────────────────────────────────────────
 
 def _con_carpeta() -> None:
-    """Poner la carpeta de paquetes de ALPHA a la vista, una sola vez."""
+    """Poner la carpeta de paquetes de LIV a la vista, una sola vez."""
     carpeta = str(lugar.PAQUETES)
     if lugar.PAQUETES.is_dir() and carpeta not in sys.path:
         sys.path.insert(0, carpeta)
@@ -70,14 +70,14 @@ def _sdk():
     try:
         import anthropic
     except ImportError as exc:
-        raise Fallo("Falta el paquete de Claude. Cierra ALPHA y vuelve a abrir "
-                    "INICIAR_ALPHA.cmd con internet: lo instala solo.",
+        raise Fallo("Falta el paquete de Claude. Cierra LIV y vuelve a abrir "
+                    "INICIAR_LIV.cmd con internet: lo instala solo.",
                     "SIN_PAQUETE", 409) from exc
     return anthropic
 
 
 def instala() -> dict:
-    """Instalar el paquete de Claude en la carpeta de ALPHA. Necesita internet."""
+    """Instalar el paquete de Claude en la carpeta de LIV. Necesita internet."""
     lugar.PAQUETES.mkdir(parents=True, exist_ok=True)
     orden = [sys.executable, "-m", "pip", "install", "--upgrade", "--quiet",
              "--disable-pip-version-check", "--target", str(lugar.PAQUETES), "anthropic"]
@@ -115,7 +115,7 @@ def _clave() -> str:
         except OSError:
             got = ""
     if not got:
-        raise Fallo("Falta tu clave de Claude. Pegala en la pantalla de ALPHA.",
+        raise Fallo("Falta tu clave de Claude. Pegala en la pantalla de LIV.",
                     "SIN_CLAVE", 409)
     return got
 
@@ -208,7 +208,7 @@ def traduce(exc) -> Fallo:
         dicho = str((cuerpo.get("error") or {}).get("message") or "")
     dicho = " ".join((dicho or str(exc)).split())[:300]
     if isinstance(exc, a.AuthenticationError):
-        return Fallo("La clave de Claude no vale. Pega otra en la pantalla de ALPHA.",
+        return Fallo("La clave de Claude no vale. Pega otra en la pantalla de LIV.",
                      "CLAVE_MALA", 401)
     if isinstance(exc, a.PermissionDeniedError):
         return Fallo("Tu clave no tiene permiso para esto. " + dicho, "CLAVE_PERMISO", 403)
@@ -257,7 +257,7 @@ _SUMA = threading.Lock()
 
 
 def apunta(usd: float) -> dict:
-    """Sumar al gasto del mes. Es una cuenta de ALPHA: la factura la da Anthropic."""
+    """Sumar al gasto del mes. Es una cuenta de LIV: la factura la da Anthropic."""
     mes = time.strftime("%Y-%m")
     with _SUMA:                   # leer, sumar y guardar de una vez: los encargos tambien apuntan
         got = lugar.lee(lugar.GASTO, {})

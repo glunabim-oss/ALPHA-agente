@@ -1,20 +1,20 @@
 'use strict';
-/* Las escenas de la ventana. En reposo, solo ella y su voz. Cuando ALPHA trabaja en
+/* Las escenas de la ventana. En reposo, solo ella y su voz. Cuando LIV trabaja en
    algo (o tocas una pestana), la ventana cambia al panel de ese tema: la agenda con su
    calendario, el correo, los contactos, los archivos, tu PC, o la conversacion entera.
 
    No habla con el servidor: el puente le presta las manos.
-     AlphaEscenas.arranca({escena, di, escribe, calla, cita, ponCorreo, refresca, tarea, contacto})   una vez, al abrir
-     AlphaEscenas.pon(nombre)     cambiar de escena: ella, agenda, correo, contactos, archivos, pc, charla
-     AlphaEscenas.paso(ev)        un paso de ALPHA: si tiene tema, se ensena su panel
-     AlphaEscenas.pinta(datos)    lo que trae el tablero: la ficha de tu dia y las cuentas de las pestanas
-     AlphaEscenas.vuelve()        volver con ella; dice si habia de donde volver
-     AlphaEscenas.cual()          la escena que se ve
+     LivEscenas.arranca({escena, di, escribe, calla, cita, ponCorreo, refresca, tarea, contacto})   una vez, al abrir
+     LivEscenas.pon(nombre)     cambiar de escena: ella, agenda, correo, contactos, archivos, pc, charla
+     LivEscenas.paso(ev)        un paso de LIV: si tiene tema, se ensena su panel
+     LivEscenas.pinta(datos)    lo que trae el tablero: la ficha de tu dia y las cuentas de las pestanas
+     LivEscenas.vuelve()        volver con ella; dice si habia de donde volver
+     LivEscenas.cual()          la escena que se ve
 
    Lo que pinta del correo lo ha escrito otra gente: entra siempre como texto
    (textContent), nunca como pagina. Igual el nombre de quien te escribe, al proponerlo
    como contacto. */
-const AlphaEscenas = (() => {
+const LivEscenas = (() => {
 const $ = id => document.getElementById(id);
 const crea = (tag, clase, texto) => {
   const e = document.createElement(tag);
@@ -30,7 +30,7 @@ const de_iso = texto => { const [a, m, d] = String(texto).split('-').map(Number)
 const mayuscula = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 const ESCENAS = ['ella', 'agenda', 'correo', 'contactos', 'archivos', 'pc', 'charla'];
-const TEMAS = ['agenda', 'correo', 'contactos', 'archivos', 'pc'];      // los que ALPHA puede abrir sola
+const TEMAS = ['agenda', 'correo', 'contactos', 'archivos', 'pc'];      // los que LIV puede abrir sola
 let manos = null, escena = 'ella';
 
 /* ---------- cambiar de escena ---------- */
@@ -51,7 +51,7 @@ function pon(nombre){
 const vuelve = () => escena !== 'ella' && pon('ella');
 const cual = () => escena;
 
-// Un paso de ALPHA. Si es de un tema con panel, se ensena, y se vuelve a pedir lo que ese
+// Un paso de LIV. Si es de un tema con panel, se ensena, y se vuelve a pedir lo que ese
 // panel pinta: acaba de cambiar (una cita nueva, un correo abierto).
 function paso(ev){
   const tema = ev && ev.tema;
@@ -282,7 +282,7 @@ const el_elegido = () => (gente.vista && gente.elegido && gente.vista.contactos.
 function toma_contactos(visto){
   if(!visto || !Array.isArray(visto.contactos)) return;
   gente.vista = visto;
-  // Al que ALPHA acaba de mirar o de apuntar se le ensena elegido.
+  // Al que LIV acaba de mirar o de apuntar se le ensena elegido.
   if(visto.ultimo && visto.ultimo !== gente.ultimo) gente.elegido = visto.ultimo;
   gente.ultimo = visto.ultimo || null;
   // Si el elegido ya no esta (se borro), el primero. La ficha en blanco (0) se respeta mientras haya alguien.
@@ -416,7 +416,7 @@ function pinta(d){
   const ahora = Date.now()/1000, hoy = iso(new Date());
   const citas = Array.isArray(d.agenda) ? d.agenda : [];
   const t = d.tareas && Array.isArray(d.tareas.pendientes) ? d.tareas : {pendientes:[], total:0, vencidas:0, hoy:0};
-  // Si las tareas han cambiado (un clic en su tarjeta, o ALPHA apunto una), el calendario se vuelve a pedir.
+  // Si las tareas han cambiado (un clic en su tarjeta, o LIV apunto una), el calendario se vuelve a pedir.
   const firma = JSON.stringify(d.tareas || null);
   if(firma !== tareas_vistas){
     const primera = !tareas_vistas;

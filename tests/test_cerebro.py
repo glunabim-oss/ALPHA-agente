@@ -83,7 +83,7 @@ class ConsultaTests(Caso):
                          ["claude-haiku-5-5", "claude-opus-5-6", "claude-haiku-5-5"])
         consulta = self.red.pedidos[1]
         pregunta = consulta["messages"][0]["content"][0]["text"]
-        self.assertIn("\n[CONSULTA. Eres la parte de ALPHA que piensa despacio.", pregunta)
+        self.assertIn("\n[CONSULTA. Eres la parte de LIV que piensa despacio.", pregunta)
         self.assertTrue(pregunta.endswith(CONSULTA), "le llega entera: no ha oído la conversación")
         self.assertEqual(len(consulta["messages"]), 1)
         self.assertEqual([t["name"] for t in consulta["tools"]], ["web_search"], "piensa y busca; no toca el PC")
@@ -136,7 +136,7 @@ class ConsultaTests(Caso):
         self.assertEqual(fallo.exception.code, "FONDO_NO")
 
     def test_errands_apart_are_done_by_the_capable_one(self):
-        a = self.agente(respuesta([T("Hecho: el resumen está en Documentos, ALPHA.")]), modelo="auto")
+        a = self.agente(respuesta([T("Hecho: el resumen está en Documentos, LIV.")]), modelo="auto")
         herramientas.por_nombre()["encargar"].hace({"encargo": "Resume los informes de Documentos en un archivo.",
                                                     "titulo": "Resumir informes"})
         import time

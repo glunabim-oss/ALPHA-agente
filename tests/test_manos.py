@@ -1,4 +1,4 @@
-"""Las manos de ALPHA: lo que abre, lo que lee de tus archivos, lo que recuerda y lo que avisa."""
+"""Las manos de LIV: lo que abre, lo que lee de tus archivos, lo que recuerda y lo que avisa."""
 import datetime as dt
 import os
 import tempfile
@@ -60,7 +60,7 @@ class AbrirTests(unittest.TestCase):
 
 class ArchivosTests(unittest.TestCase):
     def setUp(self):
-        self.casa = Path(tempfile.mkdtemp(prefix="alpha-casa-")).resolve()
+        self.casa = Path(tempfile.mkdtemp(prefix="liv-casa-")).resolve()
         self.addCleanup(__import__("shutil").rmtree, self.casa, True)
         for sub in ("Desktop", "Documents/Obras/Torre Norte", "Downloads", "AppData/Roaming", ".ssh"):
             (self.casa / sub).mkdir(parents=True)
@@ -93,7 +93,7 @@ class ArchivosTests(unittest.TestCase):
         self.assertEqual(archivos.leer(str(ruta)), "Se acuerda revisar el caudal.")
 
     def test_it_never_reads_outside_the_home_folder(self):
-        fuera = Path(tempfile.mkdtemp(prefix="alpha-fuera-"))
+        fuera = Path(tempfile.mkdtemp(prefix="liv-fuera-"))
         self.addCleanup(__import__("shutil").rmtree, fuera, True)
         (fuera / "a.txt").write_text("x", encoding="utf-8")
         for ruta in (fuera / "a.txt", self.casa / ".." / fuera.name / "a.txt"):
@@ -108,7 +108,7 @@ class ArchivosTests(unittest.TestCase):
             self.assertEqual(mal.exception.code, "RUTA_VETADA", ruta)
 
     def test_a_link_pointing_outside_does_not_get_around_it(self):
-        fuera = Path(tempfile.mkdtemp(prefix="alpha-fuera-"))
+        fuera = Path(tempfile.mkdtemp(prefix="liv-fuera-"))
         self.addCleanup(__import__("shutil").rmtree, fuera, True)
         (fuera / "secreto.txt").write_text("x", encoding="utf-8")
         enlace = self.casa / "Desktop/atajo.txt"
@@ -149,7 +149,7 @@ class ArchivosTests(unittest.TestCase):
         uno = archivos.escribir("notas", "primera")
         dos = archivos.escribir("notas", "segunda")
         tres = archivos.escribir("..\\..\\fuera/malo.txt", "x")
-        carpeta = self.casa / "Documents" / "ALPHA"
+        carpeta = self.casa / "Documents" / "LIV"
         self.assertEqual((carpeta / "notas.txt").read_text(encoding="utf-8"), "primera")
         self.assertEqual((carpeta / "notas-2.txt").read_text(encoding="utf-8"), "segunda")
         self.assertIn("notas.txt", uno)
@@ -175,7 +175,7 @@ class MemoriaTests(unittest.TestCase):
         self.assertEqual(memoria.olvida("perro"), "No tenia nada apuntado sobre eso.")
         self.assertEqual(len(memoria.todo()), 1)
 
-    def test_a_broken_file_does_not_stop_alpha(self):
+    def test_a_broken_file_does_not_stop_liv(self):
         from nucleo import lugar
         lugar.MEMORIA.parent.mkdir(parents=True, exist_ok=True)
         lugar.MEMORIA.write_text("{esto no es json", encoding="utf-8")
@@ -223,7 +223,7 @@ class AvisosTests(unittest.TestCase):
                 avisos.pon("algo", ahora=self.AHORA, **kw)
             self.assertEqual(mal.exception.code, "AVISO_CUANDO", kw)
 
-    def test_one_that_fired_while_alpha_was_closed_says_when_it_was_for(self):
+    def test_one_that_fired_while_liv_was_closed_says_when_it_was_for(self):
         avisos.pon("reunión", en_minutos=5, ahora=self.AHORA)
         mucho = (self.AHORA + dt.timedelta(hours=3)).timestamp()
         tocan = avisos.vencidos(mucho)
