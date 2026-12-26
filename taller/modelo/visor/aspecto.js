@@ -91,12 +91,15 @@ varying vec3 vPos;
 varying vec3 vArriba;
 vec3 q_barro(float b){ return gl_FrontFacing ? vec3(b) : vec3(b*.9, b*.35, b*.3); }      // de barro, para ver la forma: el reves, en rojo
 void main(){
+  float cubre = 1.;                               // cuanto del pixel es pelo
   vec3 n = normalize(vNormal);
   float cara = gl_FrontFacing ? 1. : reves;
   if(!gl_FrontFacing) n = -n;
   vec3 v = isOrthographic ? vec3(0., 0., 1.) : normalize(-vPos);
 #ifdef PELO
   vec4 q = texture2D(cortes, vUv);
+  q.a = textureLod(cortes, vUv, 0.).a;           // la marca de cada pieza, sin mezclarla con la de al lado al verse de lejos
+  if(plano > 2.5){ gl_FragColor = vec4(q.a > .9 ? vec3(.7) : q.a > .64 ? vec3(.9, .8, .1) : vec3(.9, .1, .1), 1.); gl_FragColor.rgb *= .4 + .6*max(dot(n, v), 0.); return; }       // para ver las piezas: casco, mechon y tarjetas
   vec4 es = step(.5, q.rgbg);                    // de este punto, si es pelo para cada dibujo (por su izquierda vale el de su derecha)
   // De cada punto manda el dibujo al que ese punto mira, afinado por desde donde se mira: justo de frente, todo es el
   // dibujo de frente. Eso dice que se ve (lo que para el que manda es pelo) y de que color. Las laminas sueltas solo
@@ -114,8 +117,12 @@ void main(){
   float lado = mix(max(q.g, q.r*max(smoothstep(.15, .45, nf), de_mechon)), q.g, smoothstep(.8, .97, pesos.y));
   // Lo que se sale del contorno de un dibujo por arriba solo se corta desde el sitio justo de ese dibujo
   float manda = max(max(pesos.x, pesos.y), max(pesos.z, pesos.w));
-  if(plano < 1.5 && w.x*q.r + w.y*lado + w.z*q.b + w.w*q.g < mix(.3, corte, smoothstep(.9, .985, manda))) discard;
-  if(lamina && (plano > 1.5 || !gl_FrontFacing || dot(pesos.xyz, es.rgb) < union_ + .05*grano)) discard;
+  if(!gl_FrontFacing) cara *= mix(.42, 1., smoothstep(.88, .985, manda));       // por dentro, en sombra (salvo justo desde el sitio de un dibujo, que ya la trae)
+  // el borde, suave: cuanto del pixel es pelo (lo reparte el suavizado de bordes del lienzo)
+  float hay = w.x*q.r + w.y*lado + w.z*q.b + w.w*q.g;
+  cubre = plano > 1.5 ? 1. : clamp((hay - mix(.3, corte, smoothstep(.9, .985, manda)))/max(fwidth(hay), .03) + .5, 0., 1.);
+  if(cubre < .12) discard;
+  if(lamina && (plano > 1.5 || !gl_FrontFacing || (q.a < .36 ? pesos.x : q.a < .48 ? max(pesos.y, pesos.w) : pesos.z) < union_ + .05*grano)) discard;
   vec4 wc = w*(es + .0001);
   wc /= wc.x + wc.y + wc.z + wc.w;
   vec4 t = vec4(wc.x*texture2D(mapa, vUv).rgb + (wc.y + wc.w)*texture2D(mapa_lado, vUv).rgb + wc.z*texture2D(mapa_espalda, vUv).rgb, 1.);
@@ -131,7 +138,7 @@ void main(){
   float destello = brillo*pow(max(dot(n, normalize(v + normalize(vec3(.32, .5, 1.)))), 0.), 220.);
   vec3 c = t.rgb*l + destello;
   float k = clamp((dot(c, vec3(.299, .587, .114))*255. - ${NEGRO}.)/${BLANCO - NEGRO}., 0., 1.);
-  gl_FragColor = vec4(mix(texture2D(tonos, vec2(k, .5)).rgb, c, en_color), 1.);
+  gl_FragColor = vec4(mix(texture2D(tonos, vec2(k, .5)).rgb, c, en_color), cubre);
 }`;
 
 export function material({mapa, tonos, luz = [.3, 1, .8], corte = 0, brillo = 0, parpado = 0, claridad = 1, doble = false, reves = .62, en_color = false, pelo = null, nombre = ''}){
@@ -140,7 +147,12 @@ export function material({mapa, tonos, luz = [.3, 1, .8], corte = 0, brillo = 0,
     uniforms: {mapa: {value: mapa}, tonos: {value: tonos}, luz: {value: new THREE.Vector3(...luz)}, corte: {value: corte},
                brillo: {value: brillo}, parpado: {value: parpado}, claridad: {value: claridad}, reves: {value: reves}, en_color: {value: en_color ? 1 : 0}, plano: {value: 0}},
   });
-  if(pelo){                                          // {lado, espalda, cortes, suelto}: el pelo, con un color por vista
+  if(pelo){
+    // el borde del pelo va a medias, y el suavizado del lienzo reparte ese a medias entre sus muestras; la opacidad que
+    // queda es la mayor de las dos (la del pelo o la de lo que ya hubiera), para no abrir un hueco en la cara de detras
+    m.alphaToCoverage = true; m.blending = THREE.CustomBlending; m.blendEquation = THREE.AddEquation; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.ZeroFactor;
+    m.blendEquationAlpha = THREE.MaxEquation; m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneFactor;
+                                                     // {lado, espalda, cortes, suelto}: el pelo, con un color por vista
     m.defines = {PELO: 1};
     Object.assign(m.uniforms, {mapa_lado: {value: pelo.lado}, mapa_espalda: {value: pelo.espalda}, cortes: {value: pelo.cortes},
                                pesos: {value: new THREE.Vector4(1, 0, 0, 0)}, encara: {value: pelo.encara ?? 4}, union_: {value: pelo.union ?? .93},

@@ -340,3 +340,64 @@ def boca_por_dentro(color, peso, pos, normal, hecho, linea, cam, foto, tapa, cer
     peso[caja] = np.maximum(peso[caja], junto * np.where(se_ve, directo, 1.0))
     print('boca: la raya entra en la textura en %d puntos (%d de ellos, de dentro)' % ((junto > 0.5).sum(), ((junto > 0.5) & ~se_ve).sum()))
     return color, peso
+
+
+# donde pone la hoja de cabeza la oreja, de perfil (en metros del modelo): (de atras a delante) y (de abajo arriba)
+OREJA_Y, OREJA_Z = (0.0014, -0.0300), (1.5126, 1.5628)
+OREJA_Y0, OREJA_Z0 = (-0.0099, -0.0360), (1.5107, 1.5566)              # y donde la trae el modelo
+# el escorzo de frente: el lobulo va pegado a la cara y la punta, separada
+def coloca_orejas(cuerpo, alcance=0.022):
+    """Lleva las orejas a donde las dibuja la hoja (el modelo las trae 1 cm mas adelante y algo mas pequenas), y la piel de
+       alrededor con ellas, poco a poco. En todas las formas de la cara a la vez."""
+    from scipy.spatial import cKDTree
+    co = np.array([v.co[:] for v in cuerpo.data.vertices]); g = piel.en_grupo(cuerpo, 'ears') > 0.5; dentro = piel.en_grupo(cuerpo, 'body') > 0
+    d = np.full(len(co), 1.0)
+    for lado in (1, -1):
+        o = g & (co[:, 0] * lado > 0); cerca = dentro & (co[:, 0] * lado > 0.02) & (co[:, 2] > 1.40); d[cerca] = np.minimum(d[cerca], cKDTree(co[o]).query(co[cerca])[0])
+    w = 1 - piel.blando(0.0, alcance, d)
+    lleva = lambda x, a, b: (x - (a[0] + a[1]) / 2) * (b[1] - b[0]) / (a[1] - a[0]) + (b[0] + b[1]) / 2
+    dy = (lleva(co[:, 1], OREJA_Y0, OREJA_Y) - co[:, 1]) * w; dz = (lleva(co[:, 2], OREJA_Z0, OREJA_Z) - co[:, 2]) * w
+    mueve = np.where(np.abs(dy) + np.abs(dz) > 1e-7)[0]; claves = cuerpo.data.shape_keys.key_blocks if cuerpo.data.shape_keys else []
+    for clave in claves:
+        for i in mueve: clave.data[i].co.y += dy[i]; clave.data[i].co.z += dz[i]
+    for i in mueve: cuerpo.data.vertices[i].co.y += dy[i]; cuerpo.data.vertices[i].co.z += dz[i]
+    cuerpo.data.update(); print('orejas: a su sitio; se corren %.1f mm hacia atras y %.1f hacia arriba' % (1000 * dy[g].mean(), 1000 * dz[g].mean()))
+
+
+def repasa_lados(tex, C, partes, co, nor, tv, tuv, luz, claridad, de_frente_ya=None, desde=1.36):
+    """La piel que la vista de frente no ensena bien (las orejas, los lados de la cara y del cuello, la nuca), de la hoja
+       de cabeza vista de lado y de espaldas; a la izquierda, la derecha en espejo. co, tv: la piel puesta como en la hoja;
+       partes: todo lo que puede taparla. de_frente_ya: cuanto pinto ya la vista de frente en cada punto (None: nada, y
+       entonces se pinta tambien esa). La textura va sin luz, que la pone el motor: aqui se le quita."""
+    from trama import pinta as pinta_tri, muestrea, ensancha
+    import cv2
+    N = tex.shape[0]; pos, normal, hecho, _ = piel.extiende(co.astype(np.float32), nor.astype(np.float32), tv, tuv, N)
+    ojo = hecho & (pos[..., 2] > desde); p = pos[ojo].astype(np.float64); n = normal[ojo]; ya = np.zeros(len(p)) if de_frente_ya is None else de_frente_ya[ojo].astype(np.float64)
+    s0, k = luz['s0'], luz['k']; suma = np.zeros((len(p), 3)); pesos = np.zeros(len(p))
+    vistas = [('lado', np.abs(n[:, 0]), lambda c: -np.abs(c[:, 0])), ('espalda', n[:, 1], lambda c: -c[:, 1])] + ([('frente', -n[:, 1], lambda c: c[:, 1])] if de_frente_ya is None else [])
+    for v, cara, fondo in vistas:
+        H, W = C.m[v].shape; xy, z = [], []
+        for c, t in partes: q = C.a_hoja(v, c); xy.append(q[t]); z.append(fondo(c)[t])
+        xy, z = np.concatenate(xy), np.concatenate(z); zb = pinta_tri(xy, z[..., None].astype(np.float32), W, H, fondo_tri=z)[2]; zb = np.where(np.isfinite(zb), zb, 1e3).astype(np.float32)
+        q = C.a_hoja(v, p).astype(np.float32) + 0.5; dentro = (q[:, 0] > 1) & (q[:, 0] < W - 1) & (q[:, 1] > 1) & (q[:, 1] < H - 1)
+        # el color, con la piel limpia seguida por debajo del pelo y de la chaqueta (a la izquierda, ese pelo no esta)
+        color, cl = piel.piel_bajo_el_pelo(C.img[v].astype(np.float32) / 255, C.clases[v].astype(np.float32), C.ppm[v], dentro=0.040, sombra=0.90)
+        cerca = muestrea(cv2.GaussianBlur((cl[..., 0] + cl[..., 1] + cl[..., 4] < 0.5).astype(np.float32), (0, 0), 6), q)
+        w = piel.blando(0.25, 0.65, cara) * dentro * piel.blando(0.4, 0.9, cerca) * (fondo(p) < muestrea(zb, q) + 0.004)
+        if v == 'lado': w = w * piel.blando(-0.062, -0.040, p[:, 1])            # la mejilla, el ojo, la nariz y la boca, siempre de frente
+        apaga = np.maximum(piel.luz(np.clip(cara, 0, 1), (s0, k)), 0.5)
+        suma += muestrea(color, q) / apaga[:, None] / claridad * w[:, None]; pesos += w
+    A = np.clip(pesos, 0, 1); G = suma / np.maximum(pesos, 1e-6)[:, None]
+    X = np.zeros((N, N, 3), np.float32); Y = np.zeros((N, N), np.float32); X[ojo] = G; Y[ojo] = A * (1 - piel.blando(0.55, 0.95, ya)); F = np.zeros((N, N), np.float32); F[ojo] = ya
+    # el tono: donde las dos vistas pintan, la de lado se lleva al de la de frente
+    ambas = ((F > 0.6) & (np.where(ojo, 1, 0) > 0)); B = np.zeros((N, N), np.float32); B[ojo] = A; ambas = ambas & (B > 0.6)
+    if ambas.sum() > 500:
+        razon = np.median(tex[ambas], 0) / np.maximum(np.median(X[ambas], 0), 0.02); print('piel de los lados: al tono de la de frente, por', np.round(razon, 2)); X = X * np.clip(razon, 0.75, 1.35)
+    Y = cv2.GaussianBlur(Y, (0, 0), N / 700) * (Y > 0); sale = tex * (1 - Y[..., None]) + np.clip(X, 0, 1) * Y[..., None]
+    print('piel: la hoja de cabeza, de lado y de espaldas, pinta %.0f cm2 de textura mas' % (1e4 * _area(co, tv, tuv, Y)))
+    return ensancha(np.where(hecho[..., None], sale, tex).astype(np.float32), hecho, 12)[0]
+
+
+def _area(co, tv, tuv, Y):
+    N = Y.shape[0]; m = tuv.mean(1); y = Y[np.clip(((1 - m[:, 1]) * N).astype(int), 0, N - 1), np.clip((m[:, 0] * N).astype(int), 0, N - 1)]
+    return float((np.linalg.norm(np.cross(co[tv[:, 1]] - co[tv[:, 0]], co[tv[:, 2]] - co[tv[:, 0]]), axis=1) / 2 * y).sum())

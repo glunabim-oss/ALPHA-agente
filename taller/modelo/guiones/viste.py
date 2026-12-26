@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, numpy as np, cv2
 from PIL import Image
 from comun import *
-import piel, posa, registro, traje, botas, sastre, proyecta, melena, rostro, manos, talla
+import piel, posa, registro, traje, botas, sastre, proyecta, melena, rostro, manos, cuello, talla
 
 HASTA = sys.argv[1] if len(sys.argv) > 1 else 'todo'
 ABRE, DELANTE = (26.75, 27.3), 2.1          # los brazos de la hoja: grados de la vertical (el izquierdo y el derecho: no abren igual), y hacia delante
@@ -104,12 +104,15 @@ sube = piel.blando(traje.BAJO - 0.012, traje.BAJO + 0.008, P_pa.co[:, 2])
 eje_y = float(np.median(P_pa.co[P_pa.co[:, 2] > traje.BAJO, 1])) if (P_pa.co[:, 2] > traje.BAJO).any() else 0.0
 P_pa.co[:, 0] *= 1 - 0.07 * sube; P_pa.co[:, 1] = eje_y + (P_pa.co[:, 1] - eje_y) * (1 - 0.07 * sube)
 print('despues de ajustar:'); compara('ajuste-1', figura() + [P_pe.caras(), P_ch.caras(), P_pa.caras()], figura(True) + [P_pe.caras(), P_ch.caras(), P_pa.caras()])
+# el cuello, aparte y con la forma de la hoja de cabeza; la chaqueta se corta por su costura y se cose a ella
+ob_cuello = cuello.construye(esq, material('cuello', (0.15, 0.22, 0.35))); P_cl = sastre.Prenda(ob_cuello, esq)
 for P in (P_pe, P_ch, P_pa, P_bo): P.guarda()
+cuello.cose(P_ch, esq); P_ch = sastre.Prenda(chaqueta, esq); bi, bd = traje.de_brazo(chaqueta)
 if HASTA == 'ajuste':
     posa.reposo(esq); bpy.ops.wm.save_as_mainfile(filepath=os.path.join(TALLER, 'liv-ajuste.blend')); raise SystemExit(0)
 
 # ---- 6) la pintura: la propia hoja, proyectada ----
-partes = {'cuerpo': P_cu.caras(), 'pelo': P_pe.caras(), 'chaqueta': P_ch.caras(), 'pantalon': P_pa.caras(), 'botas': P_bo.caras()}
+partes = {'cuerpo': P_cu.caras(), 'pelo': P_pe.caras(), 'chaqueta': P_ch.caras(), 'pantalon': P_pa.caras(), 'botas': P_bo.caras(), 'cuello': P_cl.caras()}
 hoja = proyecta.Hoja(R, partes)
 def uv_de(P):
     co, nor, tv, tl, tp, uv = piel.malla(P.obj)
@@ -117,6 +120,7 @@ def uv_de(P):
 for P, nombre, N, mas in ((P_ch, 'chaqueta', 2048, {}), (P_pa, 'pantalon', 2048, {}), (P_bo, 'botas', 1024, dict(sin_piel=False))):
     tex, parte = proyecta.pinta(hoja, P.co, P.tv, uv_de(P), N, **mas)
     piel.guarda(tex, os.path.join(MODELO, 'liv-%s.jpg' % nombre), 90)
+    if nombre == 'chaqueta': tex_ch = tex
     print('pintada la textura de %s: la hoja la ensena bien en el %.0f%%; el resto se rellena por la malla' % (nombre, 100 * parte), flush=True)
 # las manos, en la textura de la piel: con la hoja (su color, las unas, los nudillos) y sin la luz que luego les pone el motor
 piel_base, piel_modelo = os.path.join(SALIDA, 'base-piel.jpg'), os.path.join(MODELO, 'liv-piel.jpg')
@@ -124,16 +128,27 @@ if not os.path.exists(piel_base) or os.path.getmtime(piel_modelo) < os.path.getm
     shutil.copyfile(piel_modelo, piel_base)                  # la piel de serie, tal como la deja la etapa 1: esta etapa la repinta
 tex, parte = manos.pinta(hoja, R, cuerpo, P_cu.co, P_ch.caras(bd > 0.5), np.asarray(Image.open(piel_base).convert('RGB'), np.float32) / 255,
                          aspecto['luz'], aspecto['claridad'], ver=os.path.join(SALIDA, 'manos-peso.png'))
-piel.guarda(tex, piel_modelo, 90)
+tex_piel = tex
 # el pelo, con la hoja de cabeza (frente, perfil y nuca en grande)
-de_cabeza = {k: partes[k] for k in ('cuerpo', 'pelo', 'chaqueta')}
+junta = lambda a, b: (np.concatenate([a[0], b[0]]), np.concatenate([a[1], np.asarray(b[1]) + len(a[0])]))
+de_cabeza = {'cuerpo': partes['cuerpo'], 'pelo': partes['pelo'], 'chaqueta': junta(partes['chaqueta'], partes['cuello'])}
 C = melena.Cabeza(de_cabeza, ver=os.path.join(SALIDA, 'cabeza-registro.png'))
 json.dump({'z_suelo': 0.0, 'vistas': {v: dict(ancho=int(C.m[v].shape[1]), alto=int(C.m[v].shape[0]), cx=float(C.col0[v]), ppm=float(C.ppm[v]), suelo=float(C.fila0[v])) for v in melena.VISTAS}},
           open(os.path.join(SALIDA, 'registro-cabeza.json'), 'w'))            # para retratar la cabeza del modelo a la escala de la hoja de cabeza
+# la piel: los lados de la cara, las orejas y el cuello, con la hoja de cabeza de perfil y de espaldas
+_, _, tv_c, tl_c, tp_c, uv_c = piel.malla(cuerpo); nor_c = sastre.normales(P_cu.co, tv_c); de_cara = np.array([p.material_index == 1 for p in cuerpo.data.polygons])[tp_c]
+tapan = [partes['cuerpo'], de_cabeza['chaqueta']]
+base_cara = np.asarray(Image.open(os.path.join(SALIDA, 'base-cara.png')).convert('RGB'), np.float32) / 255; ya = np.asarray(Image.open(os.path.join(SALIDA, 'liv-cara-peso.png')).convert('L'), np.float32) / 255
+tex_cara = rostro.repasa_lados(base_cara, C, tapan, P_cu.co, nor_c, tv_c[de_cara], uv_c[tl_c[de_cara]], aspecto['luz'], aspecto['claridad'], ya)
+piel.guarda(tex_cara, os.path.join(MODELO, 'liv-cara.jpg'), 90)
+alto_c = ~de_cara & (P_cu.co[tv_c][:, :, 2] > 1.36).all(1)
+piel.guarda(rostro.repasa_lados(np.asarray(tex_piel, np.float32), C, tapan, P_cu.co, nor_c, tv_c[alto_c], uv_c[tl_c[alto_c]], aspecto['luz'], aspecto['claridad']), piel_modelo, 90)
+tex_ch, tono = cuello.repasa(tex_ch, hoja, C, P_ch, uv_de(P_ch)); piel.guarda(tex_ch, os.path.join(MODELO, 'liv-chaqueta.jpg'), 90)
+piel.guarda(cuello.pinta(C, tono), os.path.join(MODELO, 'liv-cuello.jpg'), 92)
 # el pelo de verdad: tallado con las tres vistas de la hoja de cabeza, con sus tarjetas y una textura por vista (talla.py).
 # El de hasta aqui era su boceto: una cascara con la que el sastre ha ajustado la silueta y la hoja de cabeza se ha encajado
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(TALLER, 'liv-antes-del-pelo.blend'), copy=True)          # para probar el pelo solo (prueba_talla.py)
-pelo = talla.peina(C, {k: partes[k] for k in ('cuerpo', 'chaqueta')}, piel.en_grupo(cuerpo, 'ears') > 0, pelo, esq, MODELO, ver=os.path.join(SALIDA, 'talla'))
+pelo = talla.peina(C, {k: de_cabeza[k] for k in ('cuerpo', 'chaqueta')}, piel.en_grupo(cuerpo, 'ears') > 0, pelo, esq, MODELO, ver=os.path.join(SALIDA, 'talla'))
 aspecto['pelo'] = talla.aspecto_del_pelo()
 
 # ---- 7) lo que el visor necesita saber del aspecto ----

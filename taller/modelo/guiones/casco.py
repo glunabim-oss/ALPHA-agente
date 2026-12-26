@@ -31,6 +31,29 @@ def de_atras(C):
     return m.astype(bool)
 
 
+def patilla(V, y, z):
+    """El pelo que le cae por delante de la oreja izquierda (ese lado no esta dibujado de perfil): se va estrechando hasta
+       acabar en punta a la altura del lobulo. Devuelve lo que cada punto queda por dentro de el (en metros; negativo,
+       fuera) y si el punto esta a la altura en que hay patilla."""
+    baja = np.clip((V.z_oreja - 0.006 - z) / 0.042, 0, 1)
+    hasta = V.y_oreja - 0.064 * (1 - baja) ** 1.15 + 0.0022 * np.sin(z * 900 + 2.0 * np.sin(z * 310)) * baja
+    return np.where(baja < 1, y - hasta, -0.01), baja > 0
+
+
+def recoge_mechon(V, p, arboles, A):
+    """La punta del mechon de la mejilla, algo mas atras: la hoja de frente dice por donde baja, pero no a que fondo, y
+       siguiendo el ovalo de la melena se le mete hacia la barbilla. De frente no cambia nada."""
+    from mathutils import Vector
+    k = np.clip((1.535 - p[:, 2]) / 0.05, 0, 1) * np.clip((-0.02 - p[:, 0]) / 0.01, 0, 1) * (p[:, 1] < V.y_oreja); tope = np.interp(p[:, 2], [1.43, 1.50, 1.535], [-0.040, -0.043, -0.060])
+    y = np.maximum(p[:, 1], tope); nuevo = p.copy(); nuevo[:, 1] += (y - p[:, 1]) * k
+    for i in np.where(np.abs(nuevo[:, 1] - p[:, 1]) > 1e-5)[0]:                    # sin meterse en la piel ni en el cuello de la chaqueta
+        for a in arboles:
+            g = a.ray_cast(Vector((nuevo[i, 0], p[i, 1] - 0.001, p[i, 2])), Vector((0, 1, 0)), float(nuevo[i, 1] - p[i, 1]) + 0.003)
+            if g[0] is not None: nuevo[i, 1] = min(nuevo[i, 1], max(p[i, 1], g[0].y - 0.002))
+    corre = nuevo[:, 1] - p[:, 1]; nuevo[:, 1] = p[:, 1] + np.minimum(corre, lisa(corre, A, 12))           # sin picos entre un punto que topa y su vecino
+    return nuevo
+
+
 def esfera(partes=7):
     import bmesh
     b = bmesh.new(); bmesh.ops.create_icosphere(b, subdivisions=partes, radius=1.0); b.verts.ensure_lookup_table()
@@ -141,11 +164,13 @@ def casco(C, V, partes, orejas, caras=24000):
             # detras de la oreja vale el derecho en espejo; por delante, solo lo que ensena el dibujo de frente
             sirve = mira[v] > 0.3; a_su_izquierda = (p[:, 0] > 0) & (p[:, 1] < y_oreja + 0.002)
             if v == 'lado': sirve = sirve & ~a_su_izquierda
+            if v == 'frente': sirve = sirve | ((p[:, 0] < -0.02) & (p[:, 1] < y_oreja) & (p[:, 2] < V.z_ojos + 0.01))        # el mechon de la mejilla, entero como lo ensena el de frente: el de perfil deja huecos en medio
             if v == 'frente': sirve = (sirve | (a_su_izquierda & (n_o[:, 1] < 0.3))) & ~(a_su_izquierda & (p[:, 2] < V.z_oreja - 0.040))       # por debajo de la oreja, el pelo que ensena es el de detras
             s = np.maximum(s, np.where(sirve, e, -1.0))
+        dentro, hay = patilla(V, p[:, 1], p[:, 2]); s = np.where((p[:, 0] > 0.03) & (p[:, 1] < y_oreja + 0.002) & hay & (dentro > -PASA), np.maximum(s, dentro), s)
         nuevo = base + (llena - base) * np.clip(cuanto, 0, 1)
         r = np.maximum(lisa(0.35 * r + 0.65 * nuevo if vuelta else nuevo, A, 10), piel + SEPARA)
-    p = c0 + d * r[:, None]
+    p = recoge_mechon(V, c0 + d * r[:, None], arboles, A)
     s = np.where(n_o[:, 2] > 0.6, 1.0, s)          # la coronilla, entera: ningun dibujo la mira de cara
     vale = s > -PASA; tt = t[vale[t].all(1)]
     v, tt = talla.solo_usados(p, tt); v, tt = talla.trozos_grandes(v, tt, 200)

@@ -19,7 +19,7 @@ const glb = q.get('glb'), carpeta = glb.slice(0, glb.lastIndexOf('/') + 1);
 const aspecto = await (await fetch(carpeta + 'liv-aspecto.json')).json();
 const luz = n => { const l = (aspecto.luces || {})[n] || aspecto.luz; return [+(q.get('s0') || l.s0), +(q.get('k') || l.k), n === 'cara' || n === 'pelo' ? 1 : +(q.get('cenit') || .8)]; };
 const T = {retrato: A.tabla(A.lee_tonos(A.TONOS_DE_SERIE)), atuendo: A.tabla(A.lee_tonos(A.ATUENDO_DE_SERIE))};
-const PNG = /pelo|pestanas/, TELA = /chaqueta|pantalon|botas/, PINTADO = /chaqueta|pantalon|botas|pelo/;      // lo pintado trae su luz de la hoja
+const PNG = /pelo|pestanas/, TELA = /chaqueta|cuello|pantalon|botas/, PINTADO = /chaqueta|cuello|pantalon|botas|pelo/;      // lo pintado trae su luz de la hoja
 let faltan = 0;
 new GLTFLoader().load(glb, g => {
   scene.add(g.scene);
@@ -51,7 +51,7 @@ new GLTFLoader().load(glb, g => {
       m.material.uniformsNeedUpdate = true;
     };
   if (q.get('oculta')) for (const m of mallas) if (m.material.name === q.get('oculta')) m.visible = false;      // para mirar lo que hay debajo
-  if (q.get('barro')) for (const m of mallas) if (/pelo|cara|piel/.test(m.material.name)) m.material.uniforms.plano.value = 2;      // de barro: para ver la forma
+  if (q.get('barro')) for (const m of mallas) if (/pelo|cara|piel/.test(m.material.name)) m.material.uniforms.plano.value = q.get('barro') === '2' && m.material.name === 'pelo' ? 3 : 2;      // de barro: para ver la forma
   if (q.get('mascara')) for (const m of mallas) m.material.uniforms.plano.value = m.material.name === q.get('mascara') ? 1 : -1;      // para medir: un material en blanco y lo demas en negro
   window.mallas = mallas; window.gltf = g; window.THREE = THREE; window.scene = scene;
   window.forma = (nombre, v) => { let n = 0; for (const m of mallas) { const i = m.morphTargetDictionary && m.morphTargetDictionary[nombre]; if (i !== undefined) { m.morphTargetInfluences[i] = v; n++; } } return n; };

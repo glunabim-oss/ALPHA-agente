@@ -34,7 +34,7 @@ FINO0, FINO_S = 0.003, 0.6                                      # grueso del pel
 MARGEN_T = 0.0012                                               # lo que una tarjeta se separa de la piel
 SOBRA_FONDO = 0.42                                              # en liv-pelo.png, lo que se sale del contorno de un dibujo por arriba: menos de 0.5 (no es pelo) pero mas de 0.3
 MECHON_MARCA = 0.78                                             # y, en el cuarto canal, el mechon de la mejilla: girada la cabeza, manda en el el dibujo de frente
-SUELTA_MARCA = 0.5                                              # en el cuarto canal de liv-pelo.png, lo que marca a las tarjetas sueltas (lo demas, 1)
+SUELTA_MARCA = (0.30, 0.42, 0.54)      # en el cuarto canal, las tarjetas: de que vista es cada una (de frente, de lado, de espaldas); solo se ensenan desde ella
 MENUDO = 0.0014                                                 # lo que falta de pelo y mide menos que esto de ancho no lleva tarjeta
 RED = 4                                                         # el lado de los cuadros de una tarjeta, en pixeles de la hoja
 TESELA = 96                                                     # las tarjetas se despliegan a trozos de este lado, en pixeles de la hoja
@@ -112,7 +112,7 @@ class Vistas:
     def __init__(self, C, partes, orejas=None, paso=PASO):
         self.C = C; self.pelo, self.suave, self.talla, self.maciza, self.piel, self.lejos, self.U, self.s = ({} for _ in range(8))
         for v in VISTAS:
-            pelo = melena.pelo_de(C, v); m = C.m[v].astype(bool); ppm = C.ppm[v]
+            m = C.m[v].astype(bool); ppm = C.ppm[v]; pelo = melena.sin_motas(melena.pelo_de(C, v), int(4e-5 * ppm ** 2))        # sin lo que parece pelo suelto en medio de la mejilla
             firme = cv2.morphologyEx(pelo.astype(np.uint8), cv2.MORPH_OPEN, disco(1))        # sin los pelillos sueltos de un par de pixeles
             cerrado = cv2.morphologyEx(firme, cv2.MORPH_CLOSE, disco(CIERRA * ppm / 2))
             macizo = cv2.morphologyEx(cerrado, cv2.MORPH_OPEN, disco(MECHON * ppm / 2))
@@ -509,7 +509,10 @@ def tarjetas(C, V, miradas, co, tv, ver=None):
         cuesta = cv2.erode(np.where(hay, cuesta, 1e3).astype(np.float32), np.ones((3, 3), np.uint8))       # en el filo de la figura el salto al vacio no es cuesta
         S = np.where(hay, Db - MARGEN_T * np.clip(np.sqrt(1 + cuesta ** 2), 1, 4), 0).astype(np.float32)
         cerca = cv2.dilate(u8(zona), disco(0.003 * ppm)) > 0
-        sabido = banda | (hay & cerca); valor = np.where(banda, Dh, S)
+        cuelga = np.zeros((alto, ancho), bool)
+        if nombre == 'frente':                              # la punta del mechon de la mejilla cuelga de la melena: no se tiende sobre la mandibula ni el cuello
+            hz = C.fila0[v] - (V.z_ojos - 0.035) * ppm; cuelga[max(0, int(hz)):, :max(0, int(C.col0[v] - 0.030 * ppm))] = True
+        sabido = banda | (hay & cerca & ~cuelga); valor = np.where(banda, Dh, S)
         Z2 = rellena(valor, sabido)                                                 # donde no hay piel detras, sigue a lo de al lado...
         suelto = zona & ~hay
         if suelto.any():                                                            # ...y plana, trozo a trozo: de canto no se ve
@@ -519,7 +522,7 @@ def tarjetas(C, V, miradas, co, tv, ver=None):
             med = np.atleast_1d(ndimage.median(valor, labels=junto, index=idx)); tiene = np.atleast_1d(ndimage.sum(sabido, labels=junto, index=idx)) > 0
             tabla = np.full(nt, np.nan, np.float32); tabla[1:][tiene] = med[tiene]
             plano = tabla[trozo]; Z2 = np.where(suelto & np.isfinite(plano), plano, Z2).astype(np.float32)
-        Zc = cv2.GaussianBlur(np.where(hay, S, Z2).astype(np.float32), (0, 0), 1.2)
+        Zc = cv2.GaussianBlur(np.where(hay & ~cuelga, S, Z2).astype(np.float32), (0, 0), 1.2)
         Zc = np.where(hay, np.minimum(Zc, S), Zc).astype(np.float32)
         # la lamina: una red de cuadros sobre la hoja
         g = RED; nby, nbx = -(-alto // g), -(-ancho // g)
@@ -629,17 +632,23 @@ def pinta(C, V, miradas, co, tv, tuv, etiqueta, suelta, N=2048):
          solo en lo que esa vista le ve de cara (de canto abriria rayas) y fuera de la silueta con que se tallo; a las
          tarjetas, siempre, y la de cada vista solo esta donde a su vista le hace falta. En el cuarto canal, las tarjetas
          sueltas (sin piel detras) van a media opacidad: quien las pinta las ensena solo por su cara y no de canto."""
-    import proyecta
+    import casco, proyecta
     nv = sastre.normales(co, tv); A, grado = vecinos(len(co), tv)
     for _ in range(4): nv = nv + (A @ nv) / grado[:, None]; nv /= np.maximum(np.linalg.norm(nv, axis=1, keepdims=True), 1e-12)      # hacia donde mira, sin el grano de la malla
     pos, normal, hecho, extra = piel.extiende(co.astype(np.float32), nv.astype(np.float32), tv, tuv, N, extra=np.stack([etiqueta, suelta], 1).astype(np.float32))
     tarj = np.round(extra[..., 0]).astype(np.int8); al_aire = tarj > 0; P3 = pos.reshape(-1, 3).astype(np.float64)
+    # la raya del pelo ensena piel, pero no es la cara: por encima de donde empieza la frente, todo es melena
+    cl = C.clases['frente'].argmax(-1); piel_f = cv2.morphologyEx(((cl == 2) | (cl == 3)).astype(np.uint8), cv2.MORPH_OPEN, np.ones((19, 19), np.uint8)); cima_f = int(np.where(piel_f.any(1))[0].min())
+    melena_f = C.m['frente'].astype(np.float32).copy(); melena_f[cima_f - 2:] = 0
     Col = np.zeros((N, N, 3), np.float32); Wc = np.zeros((N, N), np.float32); proy, mira_a, corte = {}, {}, {}
     for nombre, v, fondo, de_cara in MIRAS:
         alto, ancho = C.m[v].shape
         cf = (V.a_hoja(v, P3) + 0.5).reshape(N, N, 2).astype(np.float32); f = fondo(P3).reshape(N, N)
         dentro = (cf[..., 0] > 1) & (cf[..., 0] < ancho - 1) & (cf[..., 1] > 1) & (cf[..., 1] < alto - 1)
-        cara = de_cara(normal); pm = muestrea(V.suave[v], cf)                       # lo que la hoja tiene de pelo donde cae el punto
+        if v == 'lado':
+            gordo = cv2.dilate(cv2.morphologyEx(V.pelo[v].astype(np.uint8), cv2.MORPH_OPEN, disco(0.0030 * C.ppm[v])), np.ones((5, 5), np.uint8)); alante_l = np.zeros_like(gordo); alante_l[:, int(C.col0[v] + 0.058 * C.ppm[v]):] = 1
+            fino_l = ((alante_l > 0) & (gordo == 0)).astype(np.float32)
+        cara = de_cara(normal); pm = muestrea(np.maximum(V.suave[v], melena_f) if v == 'frente' else V.suave[v] * (1 - fino_l) if v == 'lado' else V.suave[v], cf)                       # lo que la hoja tiene de pelo donde cae el punto
         # el color: el del dibujo, tal cual, en toda la figura (tambien donde el pelo se deshace sobre la piel: asi su
         # borde es el del dibujo); donde el dibujo es fondo (y en su mismo filo), el del pelo de al lado
         firme = cv2.erode(V.pelo[v].astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
@@ -660,7 +669,7 @@ def pinta(C, V, miradas, co, tv, tuv, etiqueta, suelta, N=2048):
         k = ORDEN.index(nombre) + 1; sin = muestrea(miradas.sin[nombre], cf)
         delante = (pos[..., 1] < V.y_oreja + 0.002)
         if v == 'frente':               # lo que cae sobre la mejilla no es la melena de detras que se ve por el hueco
-            quita = delante & ((muestrea(V.atras.astype(np.float32), cf) > 0.5) | ((pos[..., 0] > 0) & (pos[..., 2] < V.z_oreja - 0.040)))
+            quita = delante & ((muestrea(cv2.dilate(V.atras.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(np.float32), cf) > 0.5) | ((pos[..., 0] > 0) & (pos[..., 2] < V.z_oreja - 0.040)))
             pc = np.where(quita, 0, np.where(delante, pm, np.maximum(pm, muestrea(C.m[v].astype(np.float32), cf))))        # y la de detras no se corta donde el dibujo ensena piel: la piel va por delante
         else: pc = pm
         # lo que se pasa del contorno por arriba (los tres dibujos no tienen la coronilla a la misma altura) solo sobra
@@ -672,9 +681,10 @@ def pinta(C, V, miradas, co, tv, tuv, etiqueta, suelta, N=2048):
         a = 1 - dentro * np.where(tarj == 0, al_casco, a_tarjeta)
         if nombre == 'derecha':         # su lado izquierdo, que no esta dibujado: por detras de la oreja, el derecho en espejo; por delante, lo que dice el de frente
             alante = piel.blando(0.0, 0.008, V.y_oreja + 0.002 - pos[..., 1])
-            no_piel = cv2.GaussianBlur((V.pelo['frente'] | ~C.m['frente'].astype(bool)).astype(np.float32), (0, 0), 0.6)          # el fondo, tambien: el canto de la melena no se recorta
-            de_frente = muestrea(no_piel, (V.a_hoja('frente', P3) + 0.5).reshape(N, N, 2).astype(np.float32)) * (pos[..., 2] > V.z_oreja - 0.040)
-            a = np.where((pos[..., 0] > 0) & (tarj == 0), (1 - alante) * pm + alante * de_frente, a)
+            no_piel = cv2.GaussianBlur((V.pelo['frente'] | ~C.m['frente'].astype(bool) | (melena_f > 0)).astype(np.float32), (0, 0), 0.6)          # el fondo, tambien: el canto de la melena no se recorta
+            de_frente = muestrea(no_piel, (V.a_hoja('frente', P3) + 0.5).reshape(N, N, 2).astype(np.float32))
+            dentro_p, hay_p = casco.patilla(V, pos[..., 1], pos[..., 2]); de_frente = np.where(hay_p, piel.blando(-0.0012, 0.0012, dentro_p) * np.maximum(de_frente, piel.blando(V.y_oreja - 0.047, V.y_oreja - 0.044, pos[..., 1])), de_frente)
+            a = np.where((pos[..., 0] > 0) & (tarj == 0), (1 - alante) * pc + alante * de_frente, a)
         corte[nombre] = np.where(tarj == k, np.minimum(a, muestrea(miradas.falta[nombre], cf)), a).astype(np.float32)
     fia = np.clip((Wc - 0.02) / 0.06, 0, 1) * hecho
     comun = Col / np.maximum(Wc, 1e-6)[..., None]
@@ -686,9 +696,9 @@ def pinta(C, V, miradas, co, tv, tuv, etiqueta, suelta, N=2048):
         for nombre in miras: t = t + mira_a[nombre][..., None] * (proy[nombre] - t)
         sale[vista] = np.clip(ensancha(t, hecho, 16)[0], 0, 1)
     canales = [np.where(hecho, corte[n], ensancha(corte[n][..., None], hecho, 16)[0][..., 0]) for n in ORDEN]
-    marca = np.where(ensancha(al_aire[..., None].astype(np.float32), hecho, 16)[0][..., 0] > 0.5, SUELTA_MARCA, 1.0)
+    de_quien = np.rint(ensancha(np.where(tarj > 0, tarj, 0)[..., None].astype(np.float32), hecho, 16)[0][..., 0]).astype(int); marca = np.array([1.0, *SUELTA_MARCA])[np.clip(de_quien, 0, 3)]
     mechon = hecho & (tarj == 0) & (pos[..., 0] < 0) & (pos[..., 1] < V.y_oreja - 0.004) & (pos[..., 2] < V.z_ojos + 0.01)
-    marca = np.where((marca > 0.9) & (ensancha(mechon[..., None].astype(np.float32), hecho, 16)[0][..., 0] > 0.5), MECHON_MARCA, marca)
+    marca = np.where((ensancha(mechon[..., None].astype(np.float32), hecho, 16)[0][..., 0] > 0.5), MECHON_MARCA, marca)
     sale['corte'] = np.clip(np.dstack(canales + [marca]), 0, 1).astype(np.float32)
     print('pelo: las vistas le dan color comun al %.0f%% de su textura; a cada vista le sobra: %s' % (100 * (fia[hecho] > 0.5).mean(),
           ', '.join('%s el %.1f%%' % (n, 100 * (corte[n][hecho] < 0.5).mean()) for n in ORDEN)), flush=True)

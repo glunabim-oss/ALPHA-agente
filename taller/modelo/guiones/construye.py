@@ -59,6 +59,7 @@ foto = np.asarray(Image.open(FOTO).convert('RGB'), np.float32) / 255
 clases = np.load(os.path.join(SALIDA, os.path.basename(FOTO).rsplit('.', 1)[0] + '-rasgos-clases.npy'))
 serie = np.asarray(Image.open(os.path.join(datos, 'skins/young_caucasian_female/young_lightskinned_female_diffuse.png')).convert('RGB'), np.float32) / 255
 
+rostro.coloca_orejas(cuerpo)
 boca = rostro.cierra_boca(cuerpo, [piezas['dientes'], piezas['lengua']], cam, foto, ver=os.path.join(SALIDA, 'boca-linea.png')) if camara.get('distancia', 1.5) > 5 else None      # la hoja la tiene cerrada: los labios, juntos en reposo (las formas no cambian)
 co, nor, tv, tl, tp, uv = piel.malla(cuerpo)
 nor, _ = rostro.normales_de_cantos(cuerpo, piezas['ojos'], boca)            # los cantos de parpados y labios, vueltos hacia delante: asi los pinta la hoja (viste.py deja estas normales en la malla)
@@ -91,6 +92,7 @@ NC = 2048
 tri = de_cabeza[tp] & es_cuerpo[tv].all(1)
 pos, normal, hecho, extra_t = piel.extiende(co, nor, tv[tri], uv[tl[tri]], NC, extra=np.c_[cuero, orejas])
 cuero_t, oreja_t = extra_t[..., 0], extra_t[..., 1]
+cuero_t = cuero_t * (1 - piel.blando(0.0, 0.02, pos[..., 1]) * (1 - piel.blando(1.484, 1.496, pos[..., 2])))         # por detras, el pelo acaba en la nuca: mas abajo es cuello
 xy_viejo = uv_viejo[tl[tri]]
 serie_c, _ = piel.pinta(np.stack([uv[tl[tri]][..., 0] * NC, (1 - uv[tl[tri]][..., 1]) * NC], -1), xy_viejo.astype(np.float32), NC, NC)
 serie_c = piel.muestrea(serie, np.stack([serie_c[..., 0] * serie.shape[1], (1 - serie_c[..., 1]) * serie.shape[0]], -1))
@@ -106,6 +108,12 @@ print('la luz del retrato: s0 %.3f k %.3f (error medio %.3f); la foto entra en %
 if boca is not None: color, peso = rostro.boca_por_dentro(color, peso, pos, normal, hecho, boca, cam, foto, tapa)          # la raya de la boca, entera
 sin_luz = color / np.maximum(piel.luz(de_frente, a_luz), 0.6 if DE_HOJA else 0.5)[..., None]
 llevada, medio = piel.lleva_al_tono(serie_c, sin_luz, peso)
+if DE_HOJA:             # donde la hoja no llega (las aletas de la nariz, lo de debajo de la mandibula): el color de lo de al lado, por la propia malla, y de la piel de serie solo su relieve
+    import proyecta
+    vecino, _ = proyecta.por_la_malla(co, tv[tri], uv[tl[tri]], NC, sin_luz.astype(np.float32), np.clip((peso - 0.6) / 0.3, 0, 1).astype(np.float32) * hecho, vueltas=400)
+    relieve = piel.lum(serie_c); relieve = np.clip(relieve / np.maximum(piel.cv2.GaussianBlur(relieve, (0, 0), 14), 1e-3), 0.80, 1.08)[..., None]
+    junto = (piel.blando(barbilla - 0.05, barbilla - 0.01, pos[..., 2]) * (1 - piel.blando(-0.045, -0.02, pos[..., 1])))[..., None]
+    llevada = llevada * (1 - junto) + vecino * relieve * junto
 textura = peso[..., None] * sin_luz + (1 - peso[..., None]) * llevada
 # sin la luz, la piel pasa de blanca: se guarda mas oscura y el motor le devuelve la claridad
 holgura = 0.94 / float(np.percentile(textura[peso > 0.5].max(1), 99.7))
@@ -117,7 +125,7 @@ pelo_color = np.array((0.035, 0.07, 0.14))
 bajo_pelo = (np.maximum(piel.blando(0.35, 0.9, cuero_t), piel.blando(0.3, 0.7, pelo_encima)) * (1 - piel.blando(0.05, 0.5, oreja_t)))[..., None] * (1 - peso[..., None])
 textura = textura * (1 - bajo_pelo) + pelo_color * bajo_pelo
 textura, _ = piel.ensancha(textura, hecho, 12)
-piel.guarda(textura, os.path.join(MODELO, 'liv-cara.jpg'), 90)
+piel.guarda(textura, os.path.join(MODELO, 'liv-cara.jpg'), 90); piel.guarda(textura, os.path.join(SALIDA, 'base-cara.png'))         # la segunda, para viste.py: le pinta los lados
 Image.fromarray((peso * 255).astype('uint8')).save(os.path.join(SALIDA, 'liv-cara-peso.png'))
 
 # el resto del cuerpo: la piel de serie, al tono medio de la cara

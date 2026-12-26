@@ -10,11 +10,11 @@ const VISTAS = {
   cara34i: [-0.72, 1.56, 1.02, 0, 1.53, 0.04], frente: [0, 1.545, 0.8, 0, 1.54, 0], oreja: [-0.75, 1.55, 0.2, 0, 1.53, 0.0], retrato: [0.02, 1.76, 1.42, 0, 1.535, -0.03], nuca: [0, 1.56, -1.25, 0, 1.53, 0], arriba: [0.3, 2.3, 0.9, 0, 1.55, 0.03],
 };
 // ademas de las de arriba: "g<grados>" es la cabeza vista a esos grados de la vertical (0 de frente, 90 por su izquierda,
-// -90 por su derecha, 180 la nuca), y "c<grados>" lo mismo de cuerpo entero
+// -90 por su derecha, 180 la nuca), "b<grados>" lo mismo del busto y "c<grados>" de cuerpo entero
 function vista(v) {
-  const m = /^([gc])(-?\d+)$/.exec(v);
+  const m = /^([gbc])(-?\d+)$/.exec(v);
   if (!m) return VISTAS[v];
-  const a = +m[2] * Math.PI / 180, [d, y, ty] = m[1] === 'g' ? [1.25, 1.54, 1.53] : [7.2, 0.85, 0.83];
+  const a = +m[2] * Math.PI / 180, [d, y, ty] = {g: [1.25, 1.54, 1.53], b: [1.9, 1.46, 1.44], c: [7.2, 0.85, 0.83]}[m[1]];
   return [d * Math.sin(a), y, d * Math.cos(a), 0, ty, 0];
 }
 (async () => {

@@ -83,22 +83,26 @@ def luz(de_frente, a):
 
 GIRA = (0.34, 0.66)            # cuanto ha de mirar a la camara un punto para coger el color de la foto
 
-def piel_bajo_el_pelo(foto, clases, ppm, dentro=0.014, filo=0.0022):
+def piel_bajo_el_pelo(foto, clases, ppm, dentro=0.030, cerca=0.0045, sombra=0.60):
     """La hoja, con la piel seguida por debajo del pelo: junto a su nacimiento no se sabe de que color es la piel que el
-       pelo tapa (y se ve en cuanto se gira la cabeza): se lleva hacia dentro el de la piel de al lado. El filo, donde los
-       pelillos nacen sobre la piel, se queda como esta dibujado. Devuelve la hoja y las clases asi, listas para proyecta_foto."""
+       pelo tapa (y se ve en cuanto se gira la cabeza): se lleva hacia dentro el de la piel limpia de al lado. De lo dibujado
+       en el filo (los pelillos, la sombra de la melena) queda lo claro y lo oscuro, sin pasar de `sombra`, pero no el azul.
+       Devuelve la hoja y las clases asi, listas para proyecta_foto."""
     es = (clases[..., 0] + clases[..., 1] + clases[..., 4] < 0.5).astype(np.uint8)
-    es = cv2.morphologyEx(es, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); pelo = clases[..., 1] > 0.5
-    limpia = cv2.erode(es, np.ones((9, 9), np.uint8)).astype(np.float32)
+    es = cv2.morphologyEx(es, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    hondo = cv2.distanceTransform(es, cv2.DIST_L2, 5) / ppm; fuera = cv2.distanceTransform(1 - es, cv2.DIST_L2, 5) / ppm
+    limpia = (hondo > cerca).astype(np.float32)
     pila = [(foto * limpia[..., None], limpia)]
     while min(pila[-1][1].shape) > 4: pila.append((cv2.pyrDown(pila[-1][0]), cv2.pyrDown(pila[-1][1])))
     r = pila[-1][0] / np.maximum(pila[-1][1], 1e-5)[..., None]
     for c, w in reversed(pila[:-1]):
         a = np.clip(w, 0, 1)[..., None]; r = a * c / np.maximum(w, 1e-5)[..., None] + (1 - a) * cv2.pyrUp(r, dstsize=(c.shape[1], c.shape[0]))
-    lejos = cv2.distanceTransform(1 - es, cv2.DIST_L2, 5) / ppm
-    mete = (blando(filo * 0.4, filo, lejos) * pelo)[..., None].astype(np.float32)
-    foto = foto * (1 - mete) + r * mete; clases = clases.copy()
-    alcanza = pelo & (lejos < dentro); clases[alcanza] = 0; clases[alcanza, 3] = 1
+    mete = (1 - blando(cerca * 0.45, cerca, hondo))[..., None].astype(np.float32)
+    raya = np.clip(lum(foto) / np.maximum(lum(r), 1e-3), sombra, 1.06)[..., None]
+    raya = raya + (sombra + 0.12 - raya) * blando(0.004, 0.012, fuera)[..., None]          # mas adentro ya no hay dibujo que seguir: sombra, y lisa
+    foto = foto * (1 - mete) + r * raya * mete; clases = clases.copy()
+    alcanza = (es == 0) & (fuera < dentro) & (clases[..., 0] < 0.5); clases[alcanza] = 0; clases[alcanza, 3] = 1
+    filo = (es > 0) & (hondo < cerca); clases[filo] = 0; clases[filo, 3] = 1
     return foto.astype(np.float32), clases
 
 def proyecta_foto(pos, normal, hecho, cam, foto, clases, tapa, barbilla):
@@ -141,7 +145,9 @@ def lleva_al_tono(serie, color, peso, medio=None):
             num = cv2.GaussianBlur(color * w3, (0, 0), sigma); den = cv2.GaussianBlur(serie * w3, (0, 0), sigma)
             sabe = np.clip(cv2.GaussianBlur(peso, (0, 0), sigma) / 0.2, 0, 1)[..., None]
             razon = sabe * (num / np.maximum(den, 1e-6)) + (1 - sabe) * razon
-    return np.clip(serie * razon, 0, 1), medio
+    tono = lum(np.asarray(medio, np.float32)); razon = razon * np.minimum(1, 1.15 * tono / np.maximum(lum(razon), 1e-6))[..., None]        # sin pasarse de clara junto a un brillo
+    sale = serie * razon
+    return np.clip(sale / np.maximum(sale.max(-1, keepdims=True), 1), 0, 1), medio            # y si se pasa, baja entera: recortar solo el azul la pone amarilla
 
 def guarda(textura, ruta, calidad=90):
     img = Image.fromarray((np.clip(textura, 0, 1) * 255 + 0.5).astype('uint8'))

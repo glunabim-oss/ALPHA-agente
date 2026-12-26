@@ -8,7 +8,9 @@ from comun import *
 import sastre, posa, melena, piel, talla
 bpy.ops.wm.open_mainfile(filepath=os.path.join(TALLER, 'liv-antes-del-pelo.blend'))
 o = bpy.data.objects; esq = o['esqueleto']
-partes = {n: sastre.Prenda(o[n], esq).caras() for n in ('cuerpo', 'pelo', 'chaqueta')}
+partes = {n: sastre.Prenda(o[n], esq).caras() for n in ('cuerpo', 'pelo', 'chaqueta', 'cuello')}
+ch, cl = partes['chaqueta'], partes.pop('cuello')
+partes['chaqueta'] = (np.concatenate([ch[0], cl[0]]), np.concatenate([ch[1], np.asarray(cl[1]) + len(ch[0])]))
 C = melena.Cabeza(partes)
 MODELO = os.path.join(SALIDA, 'modelo-talla'); os.makedirs(MODELO, exist_ok=True)
 for f in os.listdir(os.path.join(SALIDA, 'modelo')):
