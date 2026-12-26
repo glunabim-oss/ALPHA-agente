@@ -28,14 +28,29 @@ new GLTFLoader().load(glb, g => {
   for (const m of mallas) {
     const n = m.material.name;
     if (!hechos[n]) {
-      faltan++;
-      const mapa = A.textura(carpeta + 'liv-' + n + (PNG.test(n) ? '.png' : '.jpg'), () => { faltan--; });
+      const trae = ruta => { faltan++; return A.textura(carpeta + ruta, () => { faltan--; }); };
+      const por_vistas = n === 'pelo' && aspecto.pelo && aspecto.pelo.vistas;            // el pelo, con un color por vista de la hoja
+      const mapa = trae(por_vistas ? 'liv-pelo-frente.jpg' : 'liv-' + n + (PNG.test(n) ? '.png' : '.jpg'));
       hechos[n] = A.material({nombre: n, mapa, tonos: TELA.test(n) ? T.atuendo : T.retrato, luz: PINTADO.test(n) && !q.get('luz') ? [1, 1, 1] : luz(n), en_color,
         corte: PNG.test(n) ? .5 : 0, doble: PNG.test(n) || TELA.test(n), brillo: n === 'ojos' ? .9 : 0, parpado: n === 'ojos' ? .55 : 0,
-        claridad: PINTADO.test(n) ? 1 : +(q.get('claridad') || 1)*(/cara|piel/.test(n) ? aspecto.claridad : 1), reves: n === 'pelo' ? .8 : .62});
+        claridad: PINTADO.test(n) ? 1 : +(q.get('claridad') || 1)*(/cara|piel/.test(n) ? aspecto.claridad : 1), reves: por_vistas ? 1 : n === 'pelo' ? .8 : .62,
+        pelo: por_vistas ? {lado: trae('liv-pelo-lado.jpg'), espalda: trae('liv-pelo-espalda.jpg'), cortes: trae('liv-pelo.png')} : null});
     }
     m.material = hechos[n];
   }
+  // el pelo se pinta segun desde donde se mire la cabeza
+  g.scene.updateMatrixWorld(true);
+  let cabeza = null; g.scene.traverse(o => { if (o.isBone && /Head$/.test(o.name)) cabeza = o; });
+  const reposo_cabeza = cabeza && cabeza.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const fijos = q.get('pesos') ? q.get('pesos').split(',').map(Number) : null;        // para probar: los pesos, a mano
+  for (const m of mallas) if (m.material.defines && m.material.defines.PELO && cabeza)
+    m.onBeforeRender = (r, e, camara) => {
+      if (fijos) m.material.uniforms.pesos.value.set(...fijos);
+      else A.pesos_del_pelo(camara, cabeza, reposo_cabeza, +(aspecto.pelo.afila || 4), m.material.uniforms.pesos.value);
+      m.material.uniformsNeedUpdate = true;
+    };
+  if (q.get('oculta')) for (const m of mallas) if (m.material.name === q.get('oculta')) m.visible = false;      // para mirar lo que hay debajo
+  if (q.get('mascara')) for (const m of mallas) m.material.uniforms.plano.value = m.material.name === q.get('mascara') ? 1 : -1;      // para medir: un material en blanco y lo demas en negro
   window.mallas = mallas; window.gltf = g; window.THREE = THREE; window.scene = scene;
   window.forma = (nombre, v) => { let n = 0; for (const m of mallas) { const i = m.morphTargetDictionary && m.morphTargetDictionary[nombre]; if (i !== undefined) { m.morphTargetInfluences[i] = v; n++; } } return n; };
   window.hueso = (nombre, x, y, z) => { let h = null; g.scene.traverse(o => { if (o.isBone && o.name === nombre) h = o; }); if (!h) return false; h.rotation.x += x; h.rotation.y += y; h.rotation.z += z; return true; };

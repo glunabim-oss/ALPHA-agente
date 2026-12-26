@@ -1,12 +1,12 @@
-"""Viste a LIV como en la hoja de diseno: corta el traje, hace las botas, lo ajusta todo (y el pelo) a la silueta de la
-   hoja, lo pinta con la propia hoja y lo exporta en GLB.
+"""Viste a LIV como en la hoja de diseno: corta el traje, hace las botas, lo ajusta todo (y el boceto del pelo) a la
+   silueta de la hoja, lo pinta con la propia hoja, la peina (talla.py) y lo exporta en GLB.
    python viste.py [hasta]     hasta: 'ajuste' para parar tras ajustar y dejar solo la comparacion de siluetas"""
 import json, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, numpy as np, cv2
 from PIL import Image
 from comun import *
-import piel, posa, registro, traje, botas, sastre, proyecta, melena
+import piel, posa, registro, traje, botas, sastre, proyecta, melena, talla
 
 HASTA = sys.argv[1] if len(sys.argv) > 1 else 'todo'
 ABRE, DELANTE = 26.8, 4.0                   # los brazos de la hoja: grados de la vertical, y hacia delante
@@ -122,8 +122,11 @@ de_cabeza = {k: partes[k] for k in ('cuerpo', 'pelo', 'chaqueta')}
 C = melena.Cabeza(de_cabeza, ver=os.path.join(SALIDA, 'cabeza-registro.png'))
 json.dump({'z_suelo': 0.0, 'vistas': {v: dict(ancho=int(C.m[v].shape[1]), alto=int(C.m[v].shape[0]), cx=float(C.col0[v]), ppm=float(C.ppm[v]), suelo=float(C.fila0[v])) for v in melena.VISTAS}},
           open(os.path.join(SALIDA, 'registro-cabeza.json'), 'w'))            # para retratar la cabeza del modelo a la escala de la hoja de cabeza
-rgba = melena.pinta_pelo(C, de_cabeza, uv_de(P_pe), 1024, orejas=piel.en_grupo(cuerpo, 'ears') > 0, ver=os.path.join(SALIDA, 'cabeza-pelo'))
-Image.fromarray((rgba * 255 + 0.5).astype('uint8'), 'RGBA').save(os.path.join(MODELO, 'liv-pelo.png'), optimize=True)
+# el pelo de verdad: tallado con las tres vistas de la hoja de cabeza, con sus tarjetas y una textura por vista (talla.py).
+# El de hasta aqui era su boceto: una cascara con la que el sastre ha ajustado la silueta y la hoja de cabeza se ha encajado
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(TALLER, 'liv-antes-del-pelo.blend'), copy=True)          # para probar el pelo solo (prueba_talla.py)
+pelo = talla.peina(C, {k: partes[k] for k in ('cuerpo', 'chaqueta')}, piel.en_grupo(cuerpo, 'ears') > 0, pelo, esq, MODELO, ver=os.path.join(SALIDA, 'talla'))
+aspecto['pelo'] = talla.aspecto_del_pelo()
 
 # ---- 7) lo que el visor necesita saber del aspecto ----
 aspecto['fondo_hoja'] = [float(c) / 255 for c in R.fondo]; aspecto['suelo'] = float(R.z_suelo)
