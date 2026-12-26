@@ -15,7 +15,7 @@ const vm=require('node:vm');
 
 const codigo=fs.readFileSync(path.join(__dirname,'../ui/cara.js'),'utf8');
 
-function abre({tonos,atuendo,punto,puntos,faltan,conLista}={}){
+function abre({tonos,atuendo,punto,puntos,faltan,conLista,gl}={}){
   const dibujos=[], pintados=[], deQue=[], rellenos=[], lista={hijos:[],replaceChildren(...k){this.hijos=k}};                               // cada trozo de imagen que se pinta, con su transparencia
   const todo=()=>new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>0:todo(),apply:()=>todo(),set:()=>true});
   const lienzoDe=()=>{
@@ -28,7 +28,7 @@ function abre({tonos,atuendo,punto,puntos,faltan,conLista}={}){
       fillRect(...a){rellenos.push(a)},
       createLinearGradient:()=>todo(),createRadialGradient:()=>todo()};
     const pincel=new Proxy(g,{get:(o,k)=>k in o?o[k]:()=>{},set:(o,k,v)=>{o[k]=v;return true}});
-    c.getContext=tipo=>tipo==='2d'?pincel:null;   // sin WebGL: la cara de frente
+    c.getContext=tipo=>tipo==='2d'?pincel:tipo==='webgl'&&gl?gl:null;   // sin WebGL (lo normal aquí): la cara de frente
     return c;
   };
   const reloj={t:1000,cuadro:null,azar:7};
@@ -269,4 +269,36 @@ test('La cara no pisa el traje: de la boca se toma lo justo, y por debajo de la 
   assert.deepEqual(con.pintado('/atuendo.png'),[0,0,0,255]);
   const sin=abre({puntos:{'/atuendo.png':[0,0,0,255]}});await espera();
   assert.deepEqual(sin.pintado('/atuendo.png'),[0,0,0,0]);
+});
+
+// ───── La cabeza gira con WebGL ─────
+// Una gráfica fingida que sabe qué constantes existen (tests/datos/webgl-constantes.json) y apunta cada
+// orden con los nombres de lo que se le pasa. Pedirle una que no existe da undefined, como en la de verdad.
+function graficaFingida(){
+  const nombres=JSON.parse(fs.readFileSync(path.join(__dirname,'datos/webgl-constantes.json'),'utf8')).webgl.join(' ').split(' ');
+  const valor=new Map(nombres.map((n,i)=>[n,i+1])), nombre=new Map(nombres.map((n,i)=>[i+1,n]));
+  const llamadas={}, desconocidas=[];
+  const da={getProgramParameter:()=>true,getAttribLocation:()=>0};
+  const contexto=new Proxy({},{get(_,k){
+    if(typeof k!=='string')return undefined;
+    if(/^[A-Z][A-Z0-9_]*$/.test(k)){if(!valor.has(k))desconocidas.push(k);return valor.get(k)}
+    return (...a)=>{(llamadas[k]=llamadas[k]||[]).push(a.map(x=>typeof x==='number'&&nombre.has(x)&&Number.isInteger(x)?nombre.get(x):x));return k in da?da[k]():{}};
+  }});
+  return {contexto,llamadas,desconocidas};
+}
+
+test('La cabeza gira con WebGL pidiendo solo constantes que existen, y sus capas se pintan una sobre otra y sobre la ventana',async()=>{
+  // Al cambiar el nombre de ALPHA por LIV se cambiaron de paso dos constantes (UNPACK_PREMULTIPLY_ALPHA_WEBGL y
+  // ONE_MINUS_SRC_ALPHA): valían undefined, las dos órdenes se quedaban sin hacer y nada daba error.
+  const g=graficaFingida(), v=abre({gl:g.contexto});await espera();
+  v.cara.estado('habla');
+  v.corre(300,60,()=>.4);
+  assert.ok(v.cara.gira(),'con la gráfica a mano, la cabeza gira');
+  assert.deepEqual(g.desconocidas,[],'constantes que no existen');
+  assert.deepEqual(g.llamadas.pixelStorei,[['UNPACK_PREMULTIPLY_ALPHA_WEBGL',true]]);
+  assert.deepEqual(g.llamadas.blendFunc,[['ONE','ONE_MINUS_SRC_ALPHA']]);
+  assert.deepEqual(g.llamadas.enable,[['DEPTH_TEST'],['BLEND']]);
+  // Cada cuadro, dos capas: el traje, quieto, y encima la cabeza.
+  assert.ok(g.llamadas.drawElements.length>=20&&g.llamadas.drawElements.length%2===0,'pinta las dos capas: '+g.llamadas.drawElements.length);
+  assert.ok(g.llamadas.drawElements.every(a=>a[0]==='TRIANGLES'&&a[2]==='UNSIGNED_SHORT'));
 });

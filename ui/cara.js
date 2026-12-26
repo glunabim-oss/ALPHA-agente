@@ -374,9 +374,9 @@ let gl = null, u_ang = null, u_capa = null, relieve_listo = false, atuendo_listo
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   for(const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
                        [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_LIV_WEBGL, true);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   gl.enable(gl.DEPTH_TEST);
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_LIV);     // una capa sobre otra, y sobre la ventana
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);     // una capa sobre otra, y sobre la ventana
   u_ang = gl.getUniformLocation(prog, 'ang'); u_capa = gl.getUniformLocation(prog, 'capa');
   gl.uniform1i(gl.getUniformLocation(prog, 'cara'), 0); gl.uniform1i(gl.getUniformLocation(prog, 'donde'), 1);
   const donde = new Image();
