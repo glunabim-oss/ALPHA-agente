@@ -984,7 +984,7 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
 .cx-de{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .panel li.cx-fila .cx-de b{font-weight:600;color:var(--texto)}
 .cx-ficha{display:flex;flex-direction:column;gap:12px;padding:20px 24px 22px}
-.cx-ficha>*{flex:none}
+.cx-ficha>*{flex:none;overflow-wrap:anywhere}
 .cx-cabeza{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px}
 .cx-cabeza h4{font-size:22px;font-weight:700;letter-spacing:-.01em;color:var(--texto)}
 .cx-estado{font-size:13.5px;font-weight:600;color:var(--apagado)}

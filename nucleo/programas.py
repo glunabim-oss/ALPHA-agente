@@ -32,7 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import enlaces, google, llaves, lugar, pc, proyectos
+from . import enlaces, google, llaves, lugar, paquetes, pc, proyectos
 from .errores import Fallo
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -408,7 +408,7 @@ def _receta(p: Programa) -> dict:
     carpeta, _que = _gela()
     return {"command": sys.executable,
             "args": ["-E", "-s", "-B", "-c", "import sys; sys.path[:0] = [sys.argv.pop(1), sys.argv.pop(1)]; "
-                     "from nucleo.gela_mcp import main; main()", str(RAIZ), str(lugar.PAQUETES)],
+                     "from nucleo.gela_mcp import main; main()", str(RAIZ), str(paquetes.carpeta())],
             "env": {"LIV_GELA_CARPETA": str(carpeta), "LIV_GELA_NODO": nodo(),
                     "LIV_GELA_PUENTE": str(puente(carpeta) or "")}}
 
@@ -424,8 +424,7 @@ def _abre(p: Programa) -> dict:
     que = falta(p)
     if que:
         raise Fallo(f"{p.nombre} no está conectado: {FALTA[que]}. Se hace en «Conexiones».", "PROGRAMA_FALTA", 409)
-    if not _mcp().paquete_listo():
-        _mcp().instala()
+    paquetes.asegura("mcp")
     try:
         return enlaces.ACTIVOS.abre(p.id, _receta(p))
     except Fallo as fallo:
@@ -543,16 +542,8 @@ def desconecta(p: Programa) -> str:
 def _instala_blender() -> None:
     """El conector de Blender, en una carpeta suya: necesita paquetes distintos de los de LIV."""
     destino = _blender()
-    destino.mkdir(parents=True, exist_ok=True)
-    try:
-        hecho = subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", "--quiet", "--no-input",
-                                "--disable-pip-version-check", "--target", str(destino), BLENDER],
-                               capture_output=True, timeout=900)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Fallo(f"No se ha podido lanzar la instalación ({type(exc).__name__}).", "INSTALA_FALLO", 500) from exc
-    if hecho.returncode or not (destino / "blender_mcp").is_dir():
-        dicho = " ".join((hecho.stderr or b"").decode("utf-8", "replace").split())[-240:]
-        raise Fallo("La instalación del conector de Blender ha fallado. " + dicho, "INSTALA_FALLO", 502)
+    enlaces.ACTIVOS.cierra("blender")             # con el conector abierto, Windows no deja cambiar sus archivos
+    paquetes.cambia(destino, [BLENDER], "blender_mcp")
     try:                                          # y el complemento, dentro de Blender
         hecho = subprocess.run([sys.executable, "-E", "-s", "-B", "-c",
                                 "import sys; sys.path.insert(0, sys.argv.pop(1)); from blender_mcp.server import main; "

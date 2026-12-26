@@ -8,19 +8,16 @@ necesita un lector (pypdf) que LIV instala en su carpeta al abrir.
 from __future__ import annotations
 
 import base64
-import importlib.util
 import io
 import logging
 import posixpath
 import re
-import subprocess
-import sys
 import zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-from . import lugar, nube, pc
+from . import paquetes, pc
 from .errores import Fallo
 
 TOPE = 60_000                  # letras que se leen de un archivo
@@ -30,7 +27,6 @@ PESO_FOTO = 7 * 1024 * 1024    # la API admite 10 MB ya en base64: unos 7 en el 
 LADO = 8000                    # y 8000 puntos de lado
 PIEZA = 80 * 1024 * 1024       # lo mas que se abre de una pieza de un zip
 ANCHO = 60                     # columnas de Excel que se ensenan
-PAQUETE = "pypdf>=5,<8"
 
 FOTOS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff"}
 VIEJOS = {".doc": ".docx", ".xls": ".xlsx", ".xlsb": ".xlsx", ".ppt": ".pptx"}
@@ -88,27 +84,7 @@ def _dice(numeros: list[int], uno: str = "la página", varios: str = "las págin
 
 def pdf_listo() -> bool:
     """Si el lector de PDF se puede cargar. Mira, no carga."""
-    nube.paquete_listo()                          # pone la carpeta de paquetes en el camino
-    try:
-        return importlib.util.find_spec("pypdf") is not None
-    except (ImportError, ValueError):
-        return False
-
-
-def instala() -> None:
-    """Instalar el lector de PDF en la carpeta de LIV. Necesita internet."""
-    lugar.PAQUETES.mkdir(parents=True, exist_ok=True)
-    try:
-        hecho = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "--upgrade", "--quiet",
-             "--disable-pip-version-check", "--target", str(lugar.PAQUETES), PAQUETE],
-            capture_output=True, timeout=900)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Fallo(f"No se ha podido lanzar la instalacion ({type(exc).__name__}).",
-                    "INSTALA_FALLO", 500) from exc
-    if hecho.returncode or not pdf_listo():
-        dicho = " ".join((hecho.stderr or b"").decode("utf-8", "replace").split())[-300:]
-        raise Fallo("La instalacion del lector de PDF ha fallado. " + dicho, "INSTALA_FALLO", 502)
+    return paquetes.hay("pypdf")
 
 
 def _lector(ruta: Path):

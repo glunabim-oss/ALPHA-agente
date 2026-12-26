@@ -871,7 +871,7 @@ con el mismo formato que usa la aplicación de escritorio de Claude:
                            "C:\\Proyectos"]}
   }}
 
-y vuelve a abrir LIV. La primera vez instala el cliente de conectores.
+y vuelve a abrir LIV.
 - Muchos conectores se lanzan con "npx" y necesitan tener Node.js instalado.
 - Lo que un conector puede CAMBIAR te pide permiso en pantalla, enseñándote
   exactamente qué va a mandar. Lo que solo lee, no pregunta. Si te fías del

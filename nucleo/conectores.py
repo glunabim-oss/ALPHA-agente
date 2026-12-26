@@ -32,16 +32,13 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-import subprocess
-import sys
 import threading
 import time
 
-from . import lugar, nube
+from . import lugar, paquetes
 from .errores import Fallo
 from .herramientas import Herramienta
 
-PAQUETE = "mcp>=2,<3"      # la 2 cambio nombres respecto a la 1: no vale cualquiera
 ARRANQUE = 25              # segundos que se espera a los conectores al abrir
 LLAMADA = 120              # segundos por llamada a una herramienta
 POR_SERVIDOR = 40          # herramientas que se toman de cada servidor
@@ -64,28 +61,7 @@ def configurados() -> dict:
 
 
 def paquete_listo() -> bool:
-    nube.paquete_listo()                          # pone la carpeta de paquetes en el camino
-    from importlib.util import find_spec
-    try:
-        return find_spec("mcp") is not None and find_spec("mcp.client") is not None
-    except (ImportError, ValueError):
-        return False
-
-
-def instala() -> None:
-    """Instalar el cliente de MCP en la carpeta de LIV. Solo si hay conectores."""
-    lugar.PAQUETES.mkdir(parents=True, exist_ok=True)
-    try:
-        hecho = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "--upgrade", "--quiet",
-             "--disable-pip-version-check", "--target", str(lugar.PAQUETES), PAQUETE],
-            capture_output=True, timeout=900)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Fallo(f"No se ha podido lanzar la instalacion ({type(exc).__name__}).",
-                    "INSTALA_FALLO", 500) from exc
-    if hecho.returncode or not paquete_listo():
-        dicho = " ".join((hecho.stderr or b"").decode("utf-8", "replace").split())[-300:]
-        raise Fallo("La instalacion del cliente de MCP ha fallado. " + dicho, "INSTALA_FALLO", 502)
+    return paquetes.hay("mcp")
 
 
 def _nombre(servidor: str, herramienta: str) -> str:
@@ -137,7 +113,7 @@ class Conectores:
                 try:
                     if not instalar:
                         raise Fallo("Falta el cliente de MCP.", "SIN_MCP", 409)
-                    instala()
+                    paquetes.asegura("mcp")
                 except Fallo as fallo:
                     self.servidores = {n: {"estado": "fallo", "porque": str(fallo), "tools": [],
                                            "cliente": None, "conf": c} for n, c in conf.items()}

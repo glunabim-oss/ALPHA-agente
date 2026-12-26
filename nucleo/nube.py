@@ -6,15 +6,11 @@ que cada fallo sale con su motivo y con lo que hay que hacer.
 """
 from __future__ import annotations
 
-import importlib
-import importlib.util
 import os
-import subprocess
-import sys
 import threading
 import time
 
-from . import lugar
+from . import lugar, paquetes
 from .errores import Fallo
 
 # Precio oficial por millon de tokens: (entrada, salida, lectura de cache,
@@ -37,14 +33,6 @@ _CLIENTE = None
 
 # ───── El paquete ─────────────────────────────────────────────────────────
 
-def _con_carpeta() -> None:
-    """Poner la carpeta de paquetes de LIV a la vista, una sola vez."""
-    carpeta = str(lugar.PAQUETES)
-    if lugar.PAQUETES.is_dir() and carpeta not in sys.path:
-        sys.path.insert(0, carpeta)
-        importlib.invalidate_caches()
-
-
 def calienta() -> None:
     """Cargar el paquete de Claude al abrir: tarda uno o dos segundos, y si no
     los paga la primera frase. No llama a Claude ni gasta nada."""
@@ -58,15 +46,11 @@ def calienta() -> None:
 
 def paquete_listo() -> bool:
     """Si el paquete de Claude se puede cargar. Mira, no carga."""
-    _con_carpeta()
-    try:
-        return importlib.util.find_spec("anthropic") is not None
-    except (ImportError, ValueError):
-        return False
+    return paquetes.hay("anthropic")
 
 
 def _sdk():
-    _con_carpeta()
+    paquetes.al_camino()
     try:
         import anthropic
     except ImportError as exc:
@@ -74,25 +58,6 @@ def _sdk():
                     "INICIAR_LIV.cmd con internet: lo instala solo.",
                     "SIN_PAQUETE", 409) from exc
     return anthropic
-
-
-def instala() -> dict:
-    """Instalar el paquete de Claude en la carpeta de LIV. Necesita internet."""
-    lugar.PAQUETES.mkdir(parents=True, exist_ok=True)
-    orden = [sys.executable, "-m", "pip", "install", "--upgrade", "--quiet",
-             "--disable-pip-version-check", "--target", str(lugar.PAQUETES), "anthropic"]
-    try:
-        hecho = subprocess.run(orden, capture_output=True, timeout=900)
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise Fallo(f"No se ha podido lanzar la instalacion ({type(exc).__name__}).",
-                    "INSTALA_FALLO", 500) from exc
-    if hecho.returncode:
-        dicho = " ".join((hecho.stderr or b"").decode("utf-8", "replace").split())[-300:]
-        raise Fallo("La instalacion del paquete de Claude ha fallado. " + dicho,
-                    "INSTALA_FALLO", 502)
-    if not paquete_listo():
-        raise Fallo("El paquete se instalo pero no se deja cargar.", "INSTALA_FALLO", 500)
-    return {"version": _sdk().__version__, "donde": str(lugar.PAQUETES)}
 
 
 # ───── La clave ───────────────────────────────────────────────────────────

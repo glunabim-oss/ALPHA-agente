@@ -1,45 +1,22 @@
-"""Lo que hace falta antes de abrir LIV: el paquete de Claude, instalado una vez."""
+"""Lo que hace falta antes de abrir LIV: sus paquetes, instalados una vez y comprobados.
+
+Se hace aqui, en un proceso aparte y antes de abrir, para que con LIV abierta no haya que instalar
+nada. Si lo que hay no carga (una instalacion a medias), se instala de nuevo en otra carpeta.
+"""
 import subprocess
 import sys
 
-from . import nube
+from . import paquetes
 from .errores import Fallo
 
-
-def conectores_listos() -> None:
-    """El cliente de MCP, solo si has configurado algun conector. Si falla, LIV abre igual."""
-    from . import conectores
-    if not conectores.configurados() or conectores.paquete_listo():
-        return
-    print("Instalando el cliente de conectores (MCP). Es una sola vez...", flush=True)
-    try:
-        conectores.instala()
-        print("Listo: conectores.", flush=True)
-    except Fallo as fallo:
-        print(f"No se ha podido instalar: {fallo} [{fallo.code}]. LIV abre sin conectores.",
-              flush=True)
-
-
-def lector_listo() -> None:
-    """El lector de PDF. Si no se puede instalar, LIV abre igual: solo no lee PDF."""
-    from . import documentos
-    if documentos.pdf_listo():
-        return
-    print("Instalando el lector de PDF. Es una sola vez...", flush=True)
-    try:
-        documentos.instala()
-        print("Listo: lector de PDF.", flush=True)
-    except Fallo as fallo:
-        print(f"No se ha podido instalar: {fallo} [{fallo.code}]. LIV abre sin leer PDF.",
-              flush=True)
+SIN = {"pypdf": "leer PDF", "mcp": "conectar programas"}
 
 
 def main() -> int:
-    if nube.paquete_listo():
-        lector_listo()
-        conectores_listos()
+    if paquetes.listos():
+        paquetes.limpia()
         return 0
-    print("Instalando el paquete de Claude. Es una sola vez y necesita internet...", flush=True)
+    print("Preparando lo que LIV necesita. Tarda un minuto, es una sola vez y hace falta internet...", flush=True)
     try:
         # Algunos Python vienen sin pip: se le pide que se lo ponga.
         con_pip = subprocess.run([sys.executable, "-m", "pip", "--version"],
@@ -47,16 +24,19 @@ def main() -> int:
         if not con_pip:
             subprocess.run([sys.executable, "-m", "ensurepip", "--default-pip"],
                            capture_output=True, timeout=300)
-        hecho = nube.instala()
-    except Fallo as fallo:
-        print(f"No se ha podido: {fallo} [{fallo.code}]", flush=True)
-        return 1
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        print(f"No se ha podido lanzar la instalacion ({type(exc).__name__}).", flush=True)
-        return 1
-    print(f"Listo: paquete de Claude {hecho['version']}.", flush=True)
-    lector_listo()
-    conectores_listos()
+        versiones = paquetes.instala()
+    except (Fallo, OSError, subprocess.TimeoutExpired) as exc:
+        dicho = f"{exc} [{exc.code}]" if isinstance(exc, Fallo) else f"No se ha podido lanzar ({type(exc).__name__})."
+        print(dicho, flush=True)
+        if not paquetes.abre_sin("anthropic"):
+            print("Sin el paquete de Claude, LIV no puede abrir.", flush=True)
+            return 1
+        faltan = [que for nombre, que in SIN.items() if not paquetes.abre_sin(nombre)]
+        print("LIV abre igual, pero todavia no podra " + " ni ".join(faltan or ["actualizarse"])
+              + ". Lo intentara otra vez la proxima.", flush=True)
+        return 0
+    print("Listo: " + ", ".join(f"{n} {v}" for n, v in versiones.items()) + ".", flush=True)
+    paquetes.limpia()
     return 0
 
 

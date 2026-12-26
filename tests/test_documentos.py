@@ -21,7 +21,7 @@ import zlib
 from pathlib import Path
 from unittest import mock
 
-from nucleo import agente, comprobar, documentos, encargos, fluida, herramientas, pc, prepara
+from nucleo import agente, comprobar, documentos, encargos, fluida, herramientas, lugar, pc
 from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
 
@@ -481,50 +481,13 @@ class ManosTests(unittest.TestCase):
 
 
 class InstalarTests(unittest.TestCase):
-    def test_the_reader_is_installed_once_and_a_failure_does_not_stop_liv(self):
-        with mock.patch.object(documentos, "pdf_listo", return_value=True), mock.patch.object(documentos, "instala") as instala:
-            prepara.lector_listo()
-            instala.assert_not_called()
-        with mock.patch.object(documentos, "pdf_listo", return_value=False), mock.patch.object(documentos, "instala") as instala, \
-                mock.patch("builtins.print") as dicho:
-            prepara.lector_listo()
-            instala.assert_called_once()
-            self.assertIn("Listo: lector de PDF.", [c.args[0] for c in dicho.call_args_list])
-        with mock.patch.object(documentos, "pdf_listo", return_value=False), \
-                mock.patch.object(documentos, "instala", side_effect=Fallo("sin internet", "INSTALA_FALLO", 502)), \
-                mock.patch("builtins.print") as dicho:
-            prepara.lector_listo()                                    # no levanta nada
-            self.assertIn("LIV abre sin leer PDF.", dicho.call_args_list[-1].args[0])
-
-    def test_opening_liv_gets_the_reader_whether_or_not_claude_was_already_there(self):
-        for ya_estaba in (True, False):
-            with mock.patch.object(prepara.nube, "paquete_listo", return_value=ya_estaba), \
-                    mock.patch.object(prepara.nube, "instala", return_value={"version": "1"}), \
-                    mock.patch.object(prepara, "lector_listo") as lector, mock.patch.object(prepara, "conectores_listos"), \
-                    mock.patch.object(prepara.subprocess, "run"), mock.patch("builtins.print"):
-                self.assertEqual(prepara.main(), 0)
-                lector.assert_called_once()
-
-    def test_the_install_asks_pip_for_the_reader_into_livs_own_folder(self):
-        casa_de_prueba(self)
-        hecho = mock.Mock(returncode=0, stderr=b"")
-        with mock.patch.object(documentos.subprocess, "run", return_value=hecho) as corre, \
-                mock.patch.object(documentos, "pdf_listo", return_value=True):
-            documentos.instala()
-        orden = corre.call_args.args[0]
-        self.assertEqual(orden[1:4], ["-m", "pip", "install"])
-        self.assertEqual((orden[-3], orden[-2], orden[-1]), ("--target", str(documentos.lugar.PAQUETES), "pypdf>=5,<8"))
-        with mock.patch.object(documentos.subprocess, "run", return_value=mock.Mock(returncode=1, stderr=b"No matching distribution")), \
-                mock.patch.object(documentos, "pdf_listo", return_value=False):
-            self.assertIn("No matching distribution", falla(self, "INSTALA_FALLO", documentos.instala))
-
     @CON_LECTOR
     def test_the_self_check_reads_a_real_pdf(self):
         casa_de_prueba(self)
         bien, dicho = comprobar.lector()
         self.assertTrue(bien, dicho)
         self.assertTrue(dicho.startswith("pypdf "))
-        self.assertEqual(list(documentos.lugar.CAPTURAS.glob("*.pdf")), [], "no deja el PDF de prueba")
+        self.assertEqual(list(lugar.CAPTURAS.glob("*.pdf")), [], "no deja el PDF de prueba")
         with mock.patch.object(documentos, "pdf_listo", return_value=False):
             self.assertEqual(comprobar.lector(), (False, "No esta instalado. Abre INICIAR_LIV.cmd con internet: lo instala solo."))
         self.assertIn("Lector de PDF", [nombre for nombre, _ in comprobar.PASOS])
