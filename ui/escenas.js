@@ -4,7 +4,8 @@
    calendario, el correo, los contactos, los archivos, tu PC, o la conversacion entera.
 
    No habla con el servidor: el puente le presta las manos.
-     LivEscenas.arranca({escena, di, escribe, calla, cita, ponCorreo, refresca, tarea, contacto})   una vez, al abrir
+     LivEscenas.arranca({escena, di, escribe, calla, cita, ponCorreo, refresca, tarea, contacto,
+                         imagen, suelta, adjunto, carpeta})   una vez, al abrir
      LivEscenas.pon(nombre)     cambiar de escena: ella, agenda, correo, contactos, archivos, pc, charla
      LivEscenas.paso(ev)        un paso de LIV: si tiene tema, se ensena su panel
      LivEscenas.pinta(datos)    lo que trae el tablero: la ficha de tu dia y las cuentas de las pestanas
@@ -13,7 +14,8 @@
 
    Lo que pinta del correo lo ha escrito otra gente: entra siempre como texto
    (textContent), nunca como pagina. Igual el nombre de quien te escribe, al proponerlo
-   como contacto. */
+   como contacto. De sus imagenes solo se pintan las que vienen dentro del propio correo
+   (ninguna se va a buscar a internet), y un adjunto solo se guarda o se abre con un clic. */
 const LivEscenas = (() => {
 const $ = id => document.getElementById(id);
 const crea = (tag, clase, texto) => {
@@ -37,6 +39,7 @@ let manos = null, escena = 'ella';
 function pon(nombre){
   if(!ESCENAS.includes(nombre)) return false;
   const cambia = nombre !== escena;
+  if(cambia) cierra_visor();
   escena = nombre;
   document.body.dataset.escena = nombre;
   for(const b of document.querySelectorAll('#temas [data-escena]'))
@@ -48,7 +51,8 @@ function pon(nombre){
   else if(cambia && nombre !== 'ella') manos.refresca();
   return true;
 }
-const vuelve = () => escena !== 'ella' && pon('ella');
+// Con una imagen abierta en grande, volver es cerrarla.
+const vuelve = () => cierra_visor() || (escena !== 'ella' && pon('ella'));
 const cual = () => escena;
 
 // Un paso de LIV. Si es de un tema con panel, se ensena, y se vuelve a pedir lo que ese
@@ -161,7 +165,10 @@ function pinta_dia(){
 }
 
 /* ---------- el correo ---------- */
-const buzon = {vista:null, dice:'', cae:false, pedido:0};
+const buzon = {vista:null, dice:'', cae:false, pedido:0, guardado:null, aviso:null};
+// Las imagenes del correo que se ve: la direccion (blob:) de cada una, y las que no se dejan pintar.
+const fotos = {llave:'', urls:{}, rotas:{}, cola:Promise.resolve()};
+const visor = {i:-1};                             // cual se ve grande; -1, ninguna
 const siglas = nombre => {
   const partes = String(nombre || '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean);
   return ((partes[0] || '·')[0] + (partes.length > 1 ? partes[partes.length - 1][0] : '')).toUpperCase();
@@ -195,6 +202,9 @@ function pinta_correo(){
   const v = buzon.vista, cuenta = v && v.cuenta, lista = v && v.lista, abierto = v && v.abierto;
   const escribe = v && v.remitente;               // quien escribe el correo abierto, y si ya es un contacto
   const sin_cuenta = !!cuenta && !cuenta.puesta;
+  // Otro correo a la vista, o ninguno: lo que se pinto del anterior se suelta.
+  const llave = abierto ? abierto.n + '|' + abierto.carpeta : '';
+  if(llave !== fotos.llave){ suelta_fotos(); fotos.llave = llave; buzon.guardado = null; cierra_visor(); }
   $('correoDe').textContent = cuenta && cuenta.puesta ? cuenta.direccion : '';
   $('correoPon').hidden = !sin_cuenta;
   $('correoRefresca').hidden = sin_cuenta;
@@ -230,11 +240,59 @@ function pinta_correo(){
   if(abierto.para){ const para = crea('p', 'quien'); para.append(crea('b', '', 'Para '), abierto.para); cabeza.append(para); }
   cabeza.append(crea('p', 'quien', mayuscula(abierto.fecha) + ' · n.º ' + abierto.n + ' de «' + abierto.carpeta + '»'));
   const partes = [cabeza];
-  if(abierto.adjuntos && abierto.adjuntos.length){
+  const adjuntos = abierto.adjuntos || [], imagenes = abierto.imagenes || [];
+  if(adjuntos.length){
+    // Cada adjunto, con sus dos botones. Lo que puede ejecutar cosas (o viene vacio) no los lleva.
     const fila = crea('div', 'adjuntos');
-    for(const a of abierto.adjuntos) fila.append(crea('span', 'adjunto', a.nombre + ' · ' + a.peso));
+    for(const a of adjuntos){
+      const uno = crea('div', 'adjunto');
+      uno.title = a.nombre + ' · ' + a.peso;
+      uno.append(crea('span', 'que', a.nombre), crea('em', '', a.peso));
+      if(a.guarda){
+        const abre = boton('', 'Abrir'), guarda = boton('', 'Guardar');
+        abre.title = 'Guardarlo en Documentos\\LIV\\Adjuntos y abrirlo con el programa de tu PC';
+        guarda.title = 'Guardarlo en Documentos\\LIV\\Adjuntos';
+        abre.onclick = () => toma_pieza({adjunto:a.i, abre:true}, a.nombre);
+        guarda.onclick = () => toma_pieza({adjunto:a.i}, a.nombre);
+        uno.append(abre, guarda);
+      }else{
+        const no = crea('span', 'no', 'no se abre desde aquí');
+        no.title = 'LIV no guarda ni abre este archivo: viene vacío o es de los que pueden ejecutar cosas. Si te fías de quien lo manda, bájalo con tu programa de correo.';
+        uno.append(no);
+      }
+      fila.append(uno);
+    }
+    if(adjuntos.filter(a => a.guarda).length > 1){
+      const todos = boton('', 'Guardar todos');
+      todos.title = 'Guardar todos los adjuntos en Documentos\\LIV\\Adjuntos';
+      todos.onclick = guarda_todos;
+      fila.append(todos);
+    }
     partes.push(fila);
   }
+  if(imagenes.length){
+    // Las imagenes que el correo trae dentro (pegadas en el texto o adjuntas). Ninguna se pide a internet.
+    const tira = crea('div', 'fotos');
+    tira.setAttribute('aria-label', 'Imágenes del correo');
+    imagenes.forEach((f, i) => {
+      const marco = boton('foto', ''), img = crea('img');
+      marco.title = f.nombre + ' · ' + f.peso + (f.ancho ? ' · ' + f.ancho + ' × ' + f.alto : '') + '. Clic: verla grande.';
+      img.alt = f.nombre;
+      img.draggable = false;
+      marco.append(img);
+      marco.onclick = () => abre_visor(i);
+      tira.append(marco);
+      pon_foto(img, marco, abierto, f.k);
+    });
+    if(abierto.mas_imagenes) tira.append(crea('span', 'no', 'y ' + abierto.mas_imagenes + ' más, entre los adjuntos'));
+    partes.push(tira);
+  }
+  if(adjuntos.length || imagenes.length){
+    // Donde queda lo que se guarda: se dice aqui, sin volver a pintar el correo.
+    buzon.aviso = crea('div', 'guardado');
+    pinta_guardado();
+    partes.push(buzon.aviso);
+  }else buzon.aviso = null;
   // El texto del correo: tal cual, como texto. Nada de lo que traiga se interpreta.
   partes.push(crea('p', 'carta-texto', abierto.texto || '(el correo no trae texto)'));
   if(abierto.cortado) partes.push(crea('p', 'callado', 'El correo es más largo: aquí está el principio.'));
@@ -244,11 +302,6 @@ function pinta_correo(){
   resume.onclick = () => manos.di('Resúmeme ' + cual_es);
   responde.onclick = () => manos.escribe('Responde a ' + cual_es + ' diciendo que ');
   hacer.append(lee, resume, responde);
-  if(abierto.adjuntos && abierto.adjuntos.length){
-    const guarda = boton('', 'Guardar adjuntos');
-    guarda.onclick = () => manos.di('Guarda los adjuntos de ' + cual_es);
-    hacer.append(guarda);
-  }
   if(escribe && escribe.n){
     // Ya es un contacto: a su ficha.
     const ficha = boton('', 'Ver su ficha');
@@ -267,6 +320,120 @@ function pinta_correo(){
   }
   partes.push(hacer);
   hoja.replaceChildren(...partes);
+}
+
+// Lo que se ha guardado o abierto, y donde. Se escribe en su sitio sin repintar el correo entero.
+function pinta_guardado(){
+  const en = buzon.aviso, g = buzon.guardado;
+  if(!en) return;
+  en.hidden = !g;
+  en.classList.toggle('cae', !!(g && g.cae));
+  if(!g){ en.replaceChildren(); return; }
+  const partes = [crea('span', '', g.texto)];
+  if(g.carpeta){
+    const abre = boton('', 'Abrir carpeta');
+    abre.title = g.carpeta;
+    abre.onclick = async () => {
+      try{ await manos.carpeta(); }
+      catch(e){ di_guardado(en_llano(e, 'No he podido abrir la carpeta.'), true); }
+    };
+    partes.push(abre);
+  }
+  en.replaceChildren(...partes);
+}
+function di_guardado(texto, cae, carpeta){
+  buzon.guardado = {texto, cae:!!cae, carpeta:carpeta || ''};
+  pinta_guardado();
+  if(visor.i >= 0) pinta_visor();
+}
+// Un clic en «Abrir» o en «Guardar»: el archivo va a Documentos\LIV\Adjuntos y, si se pide, se abre.
+async function toma_pieza(pide, nombre){
+  const abierto = buzon.vista && buzon.vista.abierto, llave = fotos.llave;
+  if(!abierto) return;
+  di_guardado((pide.abre ? 'Abriendo «' : 'Guardando «') + nombre + '»…');
+  let hecho;
+  try{ hecho = await manos.adjunto({n:abierto.n, carpeta:abierto.carpeta, ...pide}); }
+  catch(e){ if(fotos.llave === llave) di_guardado(en_llano(e, 'No he podido guardarlo.'), true); return; }
+  if(fotos.llave !== llave || !hecho) return;
+  di_guardado((hecho.abierto ? 'Abierto' : hecho.estaba ? 'Ya estaba guardado' : 'Guardado') + ': «' + hecho.nombre + '», en ' + hecho.carpeta + '.',
+              false, hecho.carpeta);
+}
+async function guarda_todos(){
+  const abierto = buzon.vista && buzon.vista.abierto, llave = fotos.llave;
+  if(!abierto) return;
+  const los = (abierto.adjuntos || []).filter(a => a.guarda), mal = [];
+  let bien = 0, donde = '';
+  di_guardado('Guardando ' + los.length + ' archivos…');
+  for(const a of los){
+    try{ const hecho = await manos.adjunto({n:abierto.n, carpeta:abierto.carpeta, adjunto:a.i}); bien++; donde = hecho.carpeta; }
+    catch(e){ mal.push(a.nombre); }
+    if(fotos.llave !== llave) return;
+  }
+  di_guardado((bien ? 'Guardados ' + bien + (bien === 1 ? ' archivo' : ' archivos') + ' en ' + donde + '.' : '')
+              + (mal.length ? (bien ? ' ' : '') + 'No he podido con: ' + mal.join(', ') + '.' : ''), !bien, donde);
+}
+
+// Las imagenes. Se piden de una en una y se guardan mientras se vea ese correo; al cambiar, se sueltan.
+function suelta_fotos(){
+  for(const k of Object.keys(fotos.urls)) manos.suelta(fotos.urls[k]);
+  fotos.urls = {}; fotos.rotas = {};
+}
+function pon_foto(img, marco, cual, k){
+  const llave = fotos.llave;
+  const rota = () => {
+    fotos.rotas[k] = true;
+    marco.classList.toggle('rota', true);
+    marco.title = 'Esta imagen no se puede mostrar.';
+    if(visor.i >= 0) pinta_visor();
+  };
+  img.onerror = rota;
+  if(fotos.rotas[k]){ rota(); return; }
+  if(fotos.urls[k]){ img.src = fotos.urls[k]; return; }
+  fotos.cola = fotos.cola.then(async () => {
+    if(fotos.llave !== llave) return;                    // ya se ve otro correo
+    if(!fotos.urls[k] && !fotos.rotas[k]){
+      let url;
+      try{ url = await manos.imagen({n:cual.n, carpeta:cual.carpeta, k}); }
+      catch(e){ if(fotos.llave === llave) rota(); return; }
+      if(fotos.llave !== llave){ manos.suelta(url); return; }
+      fotos.urls[k] = url;
+    }
+    if(fotos.rotas[k]){ rota(); return; }
+    img.src = fotos.urls[k];
+    if(visor.i >= 0) pinta_visor();
+  });
+}
+// La imagen en grande, encima de todo. Las flechas pasan a la de al lado.
+const las_fotos = () => (buzon.vista && buzon.vista.abierto && buzon.vista.abierto.imagenes) || [];
+function abre_visor(i){
+  const lista = las_fotos();
+  if(!lista.length) return;
+  visor.i = ((i % lista.length) + lista.length) % lista.length;
+  if(buzon.guardado && !buzon.guardado.cae){ buzon.guardado = null; pinta_guardado(); }
+  pinta_visor();
+}
+function pinta_visor(){
+  const lista = las_fotos(), f = lista[visor.i], caja = $('visor'), img = $('visorFoto');
+  if(!f){ cierra_visor(); return; }
+  caja.hidden = false;
+  $('visorNombre').textContent = f.nombre + (lista.length > 1 ? ' · ' + (visor.i + 1) + ' de ' + lista.length : '');
+  $('visorAntes').hidden = $('visorDespues').hidden = lista.length < 2;
+  const url = fotos.urls[f.k], rota = !!fotos.rotas[f.k];
+  caja.classList.toggle('rota', rota);
+  img.hidden = rota || !url;
+  img.alt = f.nombre;
+  if(url && !rota && img.src !== url) img.src = url;
+  $('visorDice').textContent = (buzon.guardado && buzon.guardado.texto) || (rota ? '' : url ? '' : 'Cargando la imagen…');
+}
+function cierra_visor(){
+  const estaba = visor.i >= 0;
+  visor.i = -1;
+  $('visor').hidden = true;
+  return estaba;
+}
+function del_visor(pide){
+  const f = las_fotos()[visor.i];
+  if(f) toma_pieza({foto:f.k, ...pide}, f.nombre);
 }
 
 /* ---------- los contactos ---------- */
@@ -438,6 +605,8 @@ function escribir(abre){
 }
 const ESCRIBE_EN = ['INPUT', 'TEXTAREA', 'SELECT'];
 function tecla(e){
+  // Con una imagen en grande, las flechas pasan a la de al lado.
+  if(visor.i >= 0 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')){ abre_visor(visor.i + (e.key === 'ArrowLeft' ? -1 : 1)); return; }
   // Ponerse a escribir abre la barra: no hace falta buscar el boton.
   const en = e.target && e.target.tagName;
   if(e.key && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && !ESCRIBE_EN.includes(en)) escribir(true);
@@ -455,6 +624,13 @@ function arranca(m){
   $('mesHoy').onclick = () => mueve(0);
   $('correoRefresca').onclick = () => trae_correo({refresca:true});
   $('correoPon').onclick = () => manos.ponCorreo();
+  $('visorCierra').onclick = cierra_visor;
+  $('visorAntes').onclick = () => abre_visor(visor.i - 1);
+  $('visorDespues').onclick = () => abre_visor(visor.i + 1);
+  $('visorGuarda').onclick = () => del_visor({});
+  $('visorAbre').onclick = () => del_visor({abre:true});
+  $('visor').onclick = e => { if(e.target === $('visor') || e.target === $('visorLienzo')) cierra_visor(); };
+  $('visorFoto').onerror = () => { const f = las_fotos()[visor.i]; if(f){ fotos.rotas[f.k] = true; pinta_visor(); } };
   $('genteBusca').oninput = () => { gente.busca = String($('genteBusca').value || ''); pinta_contactos(); };
   $('personaNueva').onclick = () => { elige(0); $('pNombre').focus(); };
   $('persona').onsubmit = guarda_persona;
@@ -476,5 +652,5 @@ function arranca(m){
 }
 
 return Object.freeze({arranca, pon, paso, pinta, vuelve, cual, escribir,
-                      _:{siglas, llego, mes, buzon, fila_tarea, gente}});
+                      _:{siglas, llego, mes, buzon, fila_tarea, gente, fotos, visor}});
 })();

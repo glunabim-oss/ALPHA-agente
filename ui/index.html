@@ -154,6 +154,8 @@
           <p class="callado" id="correoDice" hidden></p>
           <button type="button" class="mas" id="correoPon" hidden>Poner mi correo</button>
           <ul id="correos"></ul>
+          <!-- Lo que adjuntas al proximo correo: lo pinta el puente. -->
+          <div class="lleva" id="correoLleva" hidden></div>
         </section>
         <article class="panel lectura" id="abierto" aria-live="polite"></article>
       </div>
@@ -318,5 +320,19 @@
     <button type="button" data-escena="pc" aria-pressed="false">Tu PC</button>
     <button type="button" data-escena="charla" aria-pressed="false">Conversación</button>
   </nav>
+
+  <!-- Una imagen del correo, grande. Se cierra con Esc, con su boton o tocando fuera. -->
+  <div class="visor" id="visor" role="dialog" aria-modal="true" aria-label="Imagen del correo" hidden>
+    <div class="visor-barra">
+      <span id="visorNombre"></span>
+      <span id="visorDice" aria-live="polite"></span>
+      <button type="button" id="visorAntes" title="La anterior (flecha izquierda)" aria-label="Imagen anterior">‹</button>
+      <button type="button" id="visorDespues" title="La siguiente (flecha derecha)" aria-label="Imagen siguiente">›</button>
+      <button type="button" id="visorAbre" title="Guardarla y abrirla con el programa de tu PC">Abrir en el PC</button>
+      <button type="button" id="visorGuarda" title="Guardarla en Documentos\LIV\Adjuntos">Guardar</button>
+      <button type="button" id="visorCierra" title="Cerrar (Esc)">Cerrar</button>
+    </div>
+    <div class="visor-lienzo" id="visorLienzo"><img id="visorFoto" alt="" hidden></div>
+  </div>
 </body>
 </html>

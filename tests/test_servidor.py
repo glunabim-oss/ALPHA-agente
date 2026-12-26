@@ -1,7 +1,11 @@
 """La puerta, por HTTP de verdad: quién entra, qué se sirve y cómo se cuenta un turno."""
 import datetime
+import email
+import email.policy
 import json
 import re
+import shutil
+import tempfile
 import threading
 import time
 import unittest
@@ -10,10 +14,10 @@ from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 
-from nucleo import (agenda, agente, avisos, correo, diario, encargos, fluida, lugar, nube, pc, rutinas, servidor,
-                    tablero, tiempo)
+from nucleo import (agenda, agente, archivos, avisos, correo, diario, encargos, fluida, lugar, nube, pc, rutinas,
+                    servidor, tablero, tiempo)
 from nucleo.errores import Fallo
-from tests.apoyo import Red, casa_de_prueba, respuesta
+from tests.apoyo import Red, casa_de_prueba, png, respuesta
 from tests.test_tiempo import REAL
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -65,10 +69,12 @@ class Caso(unittest.TestCase):
         self.addCleanup(self.servidor.server_close)
         self.addCleanup(self.servidor.shutdown)
 
-    def pide(self, ruta, dato=None, llave=True, audio=None, origen=None, metodo="POST"):
+    def pide(self, ruta, dato=None, llave=True, audio=None, origen=None, metodo="POST", archivo=None, mas=None):
         cabeceras = {"X-Liv": self.liv.clave} if llave else {}
-        cuerpo = audio if audio is not None else json.dumps(dato or {}).encode("utf-8")
-        cabeceras["Content-Type"] = "audio/wav" if audio is not None else "application/json"
+        cuerpo = audio if audio is not None else archivo if archivo is not None else json.dumps(dato or {}).encode("utf-8")
+        cabeceras["Content-Type"] = ("audio/wav" if audio is not None else "application/octet-stream" if archivo is not None
+                                     else "application/json")
+        cabeceras.update(mas or {})
         if origen:
             cabeceras["Origin"] = origen
         with closing(HTTPConnection("127.0.0.1", self.servidor.server_port, timeout=10)) as c:
@@ -686,10 +692,11 @@ class CorreoTests(Caso):
 
     def test_the_account_is_checked_saved_and_shown_without_its_password(self):
         codigo, _, crudo = self.pide("/api/estado")
-        self.assertEqual(json.loads(crudo)["correo"], {"puesta": False, "direccion": "", "proveedor": ""})
+        self.assertEqual(json.loads(crudo)["correo"], {"puesta": False, "direccion": "", "proveedor": "", "firma": None})
         codigo, _, crudo = self.pide("/api/correo_pon", {"direccion": "ana@gmail.com", "clave": self.CLAVE, "nombre": "Ana Ruiz"})
         self.assertEqual(codigo, 200, crudo)
-        self.assertEqual(json.loads(crudo)["correo"], {"puesta": True, "direccion": "ana@gmail.com", "proveedor": "Gmail"})
+        self.assertEqual(json.loads(crudo)["correo"], {"puesta": True, "direccion": "ana@gmail.com", "proveedor": "Gmail",
+                                                       "firma": None})
         self.assertEqual(self.s.salida.entradas, [("ana@gmail.com", "abcdefghijklmnop")], "se entró de verdad a enviar")
         for respuesta_ in (crudo, self.pide("/api/estado")[2]):
             for secreto in (self.CLAVE, "abcdefghijklmnop", "secreto"):
@@ -720,6 +727,177 @@ class CorreoTests(Caso):
         codigo, _, _ = self.pide("/api/correo_quita", llave=False)
         self.assertEqual(codigo, 403)
         self.assertEqual(self.s.buzon.entradas, [])
+
+
+class PiezasDelCorreoTests(Caso):
+    """Lo que la ventana hace con un correo sin pasar por el modelo: pintar sus imágenes, guardar y abrir
+    sus adjuntos, poner lo que se adjunta al escribir y la imagen de la firma."""
+    ENTRADA = "Bandeja de entrada"
+
+    def setUp(self):
+        super().setUp()
+        from tests import buzon
+        from tests.test_adjuntos import con_fotos
+        self.s = buzon.Servidores(self)
+        for nombre, valor in (("_abre_imap", self.s.abre_imap), ("_abre_smtp", self.s.abre_smtp)):
+            parche = mock.patch.object(correo, nombre, valor)
+            parche.start()
+            self.addCleanup(parche.stop)
+        self.casa = Path(tempfile.mkdtemp(prefix="liv-casa-")).resolve()
+        self.addCleanup(shutil.rmtree, self.casa, True)
+        (self.casa / "Documents").mkdir()
+        self.lanzado = []
+        for parche in (mock.patch.object(archivos, "casa", return_value=self.casa),
+                       mock.patch.object(pc, "carpeta", side_effect=lambda n: self.casa / "Documents"),
+                       mock.patch.object(pc, "_lanza", side_effect=lambda destino, nombre: self.lanzado.append(destino))):
+            parche.start()
+            self.addCleanup(parche.stop)
+        correo.pon("ana@prueba.test", "clave de app", "Ana Ruiz", "imap.prueba.test", "smtp.prueba.test")
+        self.s.buzon.pon(con_fotos())
+        self.donde = self.casa / "Documents" / "LIV" / "Adjuntos"
+
+    def abre_el_correo(self, *respuestas):
+        self.abre(*respuestas)
+        codigo, vista = self.dice("escena", {"cual": "correo", "abre": 1, "carpeta": self.ENTRADA})
+        self.assertEqual(codigo, 200, vista)
+        return vista["abierto"]
+
+    def test_the_open_mail_tells_the_window_its_pictures_and_serves_them_as_what_they_are(self):
+        abierto = self.abre_el_correo()
+        self.assertEqual([(f["k"], f["nombre"], f["adjunto"]) for f in abierto["imagenes"]],
+                         [(0, "image001.png", 0), (1, "fachada norte.jpg", 1), (2, "sin tipo.dat", 4)])
+        self.assertNotIn("parte", json.dumps(abierto), "a la ventana van datos, no las tripas del correo")
+        codigo, cabeceras, cuerpo = self.pide("/api/correo_imagen", {"n": 1, "carpeta": self.ENTRADA, "k": 0})
+        self.assertEqual((codigo, cabeceras["Content-Type"], cuerpo), (200, "image/png", png(800, 600)))
+        # Como todo lo que sale por la puerta: sin adivinar de qué es, sin guardarse y con la norma puesta.
+        self.assertEqual((cabeceras["X-Content-Type-Options"], cabeceras["Cache-Control"]), ("nosniff", "no-store"))
+        self.assertIn("default-src 'self'", cabeceras["Content-Security-Policy"])
+        codigo, cabeceras, cuerpo = self.pide("/api/correo_imagen", {"n": 1, "carpeta": self.ENTRADA, "k": 2})
+        self.assertEqual((codigo, cabeceras["Content-Type"]), (200, "image/png"), "dice ser un archivo cualquiera y es un PNG")
+        for mala in (3, -1, "x", None):
+            codigo, dicho = self.dice("correo_imagen", {"n": 1, "carpeta": self.ENTRADA, "k": mala})
+            self.assertEqual((codigo, dicho["codigo"]), (404, "IMAGEN_NADA"), mala)
+        self.assertEqual(self.pide("/api/correo_imagen", {"n": 1, "carpeta": self.ENTRADA, "k": 0}, llave=False)[0], 403)
+        self.assertEqual(self.pide("/api/correo_imagen", {"n": 1, "carpeta": self.ENTRADA, "k": 0},
+                                   origen="http://malo.test")[0], 403)
+
+    def test_the_window_may_paint_its_own_pictures_and_none_from_outside(self):
+        self.abre()
+        norma = self.pide("/", metodo="GET")[1]["Content-Security-Policy"]
+        reglas = {r.split()[0]: r.split()[1:] for r in norma.split(";") if r.strip()}
+        self.assertEqual(reglas["img-src"], ["'self'", "blob:"])
+        self.assertEqual(reglas["default-src"], ["'self'"])
+        for nombre, valores in reglas.items():
+            if nombre != "connect-src":
+                self.assertFalse([v for v in valores if "http" in v or "*" in v or v == "data:"], nombre)
+
+    def test_a_click_saves_an_attachment_and_another_opens_it(self):
+        self.abre_el_correo()
+        codigo, hecho = self.dice("correo_adjunto", {"n": 1, "carpeta": self.ENTRADA, "adjunto": 2})
+        self.assertEqual((codigo, hecho["nombre"], hecho["abierto"]), (200, "plano.pdf", False))
+        self.assertEqual(Path(hecho["ruta"]).read_bytes(), b"%PDF-1.4 plano")
+        self.assertEqual(Path(hecho["ruta"]).parent, self.donde)
+        self.assertEqual(self.lanzado, [])
+        codigo, hecho = self.dice("correo_adjunto", {"n": 1, "carpeta": self.ENTRADA, "adjunto": 2, "abre": True})
+        self.assertEqual((hecho["estaba"], hecho["abierto"], self.lanzado), (True, True, [str(self.donde / "plano.pdf")]))
+        # Una imagen pegada en el texto se guarda por su número de imagen.
+        codigo, hecho = self.dice("correo_adjunto", {"n": 1, "carpeta": self.ENTRADA, "foto": 0})
+        self.assertEqual((codigo, hecho["nombre"]), (200, "image001.png"))
+        # Lo guardado sale en el panel de archivos, como lo que guarda LIV.
+        self.assertIn("plano.pdf", json.dumps(tablero.vivo(True), ensure_ascii=False))
+        codigo, dicho = self.dice("correo_adjunto", {"n": 1, "carpeta": self.ENTRADA, "adjunto": 9})
+        self.assertEqual((codigo, dicho["codigo"]), (404, "ADJUNTO_NADA"))
+        codigo, dicho = self.dice("correo_carpeta")
+        self.assertEqual((codigo, dicho["carpeta"], self.lanzado[-1]), (200, str(self.donde), str(self.donde)))
+        self.assertEqual(self.pide("/api/correo_adjunto", {"n": 1, "carpeta": self.ENTRADA, "adjunto": 2}, llave=False)[0], 403)
+        self.assertEqual(self.pide("/api/correo_carpeta", llave=False)[0], 403)
+
+    def test_what_can_run_is_refused_at_the_door_too(self):
+        from tests import buzon
+        self.s.buzon.pon(buzon.correo(("Juan Pérez", "juan@acme.test"), "Programa", "Ahí va.", adjuntos=[("visor.exe", b"MZ")]))
+        self.abre()
+        codigo, dicho = self.dice("correo_adjunto", {"n": 2, "carpeta": self.ENTRADA, "adjunto": 1, "abre": True})
+        self.assertEqual((codigo, dicho["codigo"]), (403, "ADJUNTO_PELIGRO"))
+        self.assertEqual((self.lanzado, self.donde.exists()), ([], False))
+
+    def test_files_to_attach_come_in_as_bytes_with_their_name_in_a_header(self):
+        self.abre()
+        self.assertEqual(self.dice("correo_bandeja")[1]["archivos"], [])
+        codigo, _, crudo = self.pide("/api/correo_bandeja", archivo=b"%PDF-1.4 plano",
+                                     mas={"X-Nombre": "plano%20planta%202%20%E2%80%94%20climatizaci%C3%B3n.pdf"})
+        self.assertEqual(codigo, 200, crudo)
+        self.assertEqual(json.loads(crudo)["archivos"], [{"n": 1, "nombre": "plano planta 2 — climatización.pdf", "peso": "1 KB"}])
+        self.pide("/api/correo_bandeja", archivo=b"x", mas={"X-Nombre": "..%2F..%2Fsecreto%5Cnotas.txt"})
+        self.pide("/api/correo_bandeja", archivo=b"y")
+        self.assertEqual([a["nombre"] for a in self.dice("correo_bandeja")[1]["archivos"]],
+                         ["plano planta 2 — climatización.pdf", "notas.txt", "adjunto"])
+        self.assertEqual([a["n"] for a in self.dice("correo_bandeja", {"quita": 2})[1]["archivos"]], [1, 3])
+        self.assertEqual(self.dice("correo_bandeja", {"todos": True})[1]["archivos"], [])
+        codigo, dicho = self.dice("correo_bandeja", {})
+        self.assertEqual((codigo, dicho["archivos"], dicho["caben"]), (200, [], "20,0 MB"))
+        codigo, _, crudo = self.pide("/api/correo_bandeja", archivo=b"")
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (422, "ADJUNTO_VACIO"))
+        self.assertEqual(self.pide("/api/correo_bandeja", archivo=b"x", llave=False)[0], 403)
+        self.assertEqual(self.dice("correo_bandeja")[1]["archivos"], [])
+
+    def test_a_file_bigger_than_a_request_but_not_than_a_mail_fits_only_through_that_door(self):
+        self.abre()
+        grande = bytes(servidor.CABE + 1000)
+        codigo, _, crudo = self.pide("/api/correo_bandeja", archivo=grande, mas={"X-Nombre": "planos.zip"})
+        self.assertEqual((codigo, json.loads(crudo)["archivos"][0]["peso"]), (200, "8,0 MB"))
+        # Lo que no cabe se rechaza por lo que anuncia, antes de leerlo: por las demás puertas, lo de siempre.
+        def anuncia(ruta, largo):
+            with closing(HTTPConnection("127.0.0.1", self.servidor.server_port, timeout=10)) as c:
+                c.putrequest("POST", ruta)
+                c.putheader("X-Liv", self.liv.clave)
+                c.putheader("Content-Type", "application/octet-stream")
+                c.putheader("Content-Length", str(largo))
+                c.endheaders()
+                return c.getresponse().status
+        self.assertEqual(anuncia("/api/correo_firma", len(grande)), 413)
+        self.assertEqual(anuncia("/api/turno", len(grande)), 413)
+        self.assertEqual(anuncia("/api/correo_bandeja", servidor.SUBE + 1), 413)
+        self.assertEqual(len(self.dice("correo_bandeja")[1]["archivos"]), 1)
+
+    def test_the_signature_image_is_set_seen_resized_and_removed_through_the_door(self):
+        self.abre()
+        logo = png(640, 200)
+        codigo, _, crudo = self.pide("/api/correo_firma", archivo=logo)
+        self.assertEqual(codigo, 200, crudo)
+        self.assertEqual(json.loads(crudo)["correo"]["firma"], {"ancho": 640, "alto": 200, "muestra": 320, "peso": "1 KB"})
+        codigo, cabeceras, cuerpo = self.pide("/api/correo_firma_ve")
+        self.assertEqual((codigo, cabeceras["Content-Type"], cuerpo), (200, "image/png", logo))
+        self.assertEqual(self.dice("correo_firma", {"ancho": 200})[1]["correo"]["firma"]["muestra"], 200)
+        self.assertEqual(self.dice("estado")[1]["correo"]["firma"]["muestra"], 200)
+        codigo, _, crudo = self.pide("/api/correo_firma", archivo=b"<html>no soy una imagen</html>")
+        self.assertEqual((codigo, json.loads(crudo)["codigo"]), (415, "FIRMA_TIPO"))
+        self.assertEqual(self.dice("estado")[1]["correo"]["firma"]["ancho"], 640, "la que había sigue puesta")
+        self.assertIsNone(self.dice("correo_firma", {"quita": True})[1]["correo"]["firma"])
+        self.assertEqual(self.dice("correo_firma_ve")[0], 404)
+        self.assertEqual(self.pide("/api/correo_firma", archivo=logo, llave=False)[0], 403)
+        self.assertEqual(self.pide("/api/correo_firma_ve", llave=False)[0], 403)
+
+    def test_the_mail_she_approves_says_it_takes_her_files_and_takes_them(self):
+        pide = {"para": "luis@prueba.test", "asunto": "Planos", "texto": "Hola Luis:\n\nAhí van.\n\nAna"}
+        self.abre(respuesta([{"type": "tool_use", "id": "toolu_1", "name": "enviar_correo", "input": pide}], "tool_use"),
+                  respuesta([{"type": "text", "text": "Te pido aprobar el correo a Luis."}]),
+                  respuesta([{"type": "text", "text": "Enviado."}]))
+        self.pide("/api/correo_bandeja", archivo=b"%PDF-1.4 plano", mas={"X-Nombre": "plano.pdf"})
+        sucesos = self.turno(dato={"texto": "mándale los planos a Luis"})
+        (permiso,) = [s for s in sucesos if s["t"] == "permiso"]
+        self.assertEqual((permiso["bandeja"], permiso["tema"]), (True, "correo"))
+        self.assertNotIn("plano.pdf", permiso["detalle"], "lo que ella puso lo enseña la ventana, vivo")
+        # Mientras espera el clic puede poner otro y quitar el primero: sale lo que hay al aprobar.
+        self.pide("/api/correo_bandeja", archivo=b"notas", mas={"X-Nombre": "notas.txt"})
+        self.dice("correo_bandeja", {"quita": 1})
+        sucesos = self.turno("/api/permiso", dato={"n": permiso["n"], "si": True})
+        (hecho,) = [s for s in sucesos if s["t"] == "accion"]
+        self.assertEqual((hecho["ok"], hecho["bandeja"]), (True, True))
+        llego = email.message_from_bytes(self.s.salida.enviados[-1]["crudo"], policy=email.policy.default)
+        self.assertEqual([a.get_filename() for a in llego.iter_attachments()], ["notas.txt"])
+        self.assertEqual(self.dice("correo_bandeja")[1]["archivos"], [])
+        self.assertIn("Lleva lo que ella puso en la ventana para adjuntar: notas.txt.",
+                      json.dumps(self.red.pedidos[2]["messages"][-1], ensure_ascii=False))
 
 
 class TiemposTests(Caso):

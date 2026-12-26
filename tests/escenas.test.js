@@ -38,7 +38,8 @@ class El{
 
 // `contesta` hace de servidor: recibe lo pedido a /api/escena y devuelve lo que la prueba quiera.
 // `guarda` hace lo mismo con /api/contacto. Los relojes no corren solos: los mueve `pasaTiempo`.
-function abre(contesta=()=>null,guarda=()=>null){
+// `piezas` hace de lo demás del correo: {imagen, adjunto, carpeta}, cada una lo que devuelve (o un Error).
+function abre(contesta=()=>null,guarda=()=>null,piezas={}){
   const ids=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([,id])=>[id,new El()]));
   for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
   // Los botones que la página trae escritos: los que cambian de escena y las frases a un clic.
@@ -55,7 +56,15 @@ function abre(contesta=()=>null,guarda=()=>null){
     di:f=>hecho.push(['di',f]),escribe:t=>hecho.push(['escribe',t]),calla:()=>hecho.push(['calla']),
     cita:n=>hecho.push(['cita',n]),ponCorreo:()=>hecho.push(['ponCorreo']),refresca:()=>hecho.push(['refresca']),
     tarea:d=>hecho.push(['tarea',plano(d)]),
-    contacto:async dato=>{hecho.push(['contacto',plano(dato)]);const r=await guarda(plano(dato));if(r instanceof Error)throw r;return r}};
+    contacto:async dato=>{hecho.push(['contacto',plano(dato)]);const r=await guarda(plano(dato));if(r instanceof Error)throw r;return r},
+    // Una imagen del correo llega como una dirección de la propia ventana (blob:), nunca de fuera.
+    imagen:async dato=>{hecho.push(['imagen',plano(dato)]);const r=piezas.imagen?await piezas.imagen(plano(dato)):'blob:foto-'+dato.k;if(r instanceof Error)throw r;return r},
+    suelta:url=>hecho.push(['suelta',url]),
+    adjunto:async dato=>{
+      hecho.push(['adjunto',plano(dato)]);
+      const r=piezas.adjunto?await piezas.adjunto(plano(dato)):{nombre:'planos.pdf',ruta:DONDE+'\\planos.pdf',carpeta:DONDE,peso:'1,2 MB',estaba:false,abierto:!!dato.abre};
+      if(r instanceof Error)throw r;return r},
+    carpeta:async()=>{hecho.push(['carpeta']);const r=piezas.carpeta?await piezas.carpeta():{carpeta:DONDE};if(r instanceof Error)throw r;return r}};
   const caja={
     document:{getElementById:id=>ids[id],createElement:tag=>new El(tag),body,
       // Como en la página de verdad, <body> también lleva data-escena: solo los botones cambian de escena.
@@ -76,6 +85,7 @@ function abre(contesta=()=>null,guarda=()=>null){
   const pasaTiempo=()=>{for(const r of relojes.splice(0))if(r.fn)r.fn()};
   return {E,ids,hecho,pedido,body,espera,pestana,deEscena,deFrase,tecla,clic,relojes,pasaTiempo};
 }
+const DONDE='C:\\Users\\ana\\Documents\\LIV\\Adjuntos';
 const dos=n=>String(n).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+dos(d.getMonth()+1)+'-'+dos(d.getDate());
 const HOY=new Date();
@@ -251,18 +261,22 @@ test('El correo pide el buzón y pinta la bandeja: quién, asunto y cuándo, y l
 
 test('Un clic en un correo lo pide por su número y su carpeta, y se lee ahí con sus botones',async()=>{
   const lista=LISTA([CORREO(2,'Juan Pérez','Reunión de obra',{leido:false})]);
-  const v=abre(d=>({cuenta:CUENTA,lista,abierto:d.abre?ABIERTO({adjuntos:[{nombre:'planos.pdf',peso:'1,2 MB'}]}):null}));
+  const v=abre(d=>({cuenta:CUENTA,lista,abierto:d.abre?ABIERTO({adjuntos:[{i:1,nombre:'planos.pdf',peso:'1,2 MB',guarda:true}]}):null}));
   v.E.pon('correo');await v.espera();
   v.ids.correos.children[0].onclick();
   assert.equal(v.ids.correoDice.textContent,'Abriendo el correo…');
   await v.espera();
   assert.deepEqual(v.pedido.at(-1),{cual:'correo',abre:2,carpeta:'Bandeja de entrada'});
   assert.equal(v.ids.correos.children[0].className,'carta nueva elegida');
-  const [sobre,adjuntos,texto,hacer]=v.ids.abierto.children;
+  const [sobre,adjuntos,guardado,texto,hacer]=v.ids.abierto.children;
   assert.match(sobre.textContent,/^Reunión de obraDe Juan Pérez <juan@acme\.test>Para Ana Ruiz/);
-  assert.equal(adjuntos.textContent,'planos.pdf · 1,2 MB');
+  // El adjunto, con su nombre, su peso y sus dos botones: guardarlo y abrirlo son un clic, no una frase.
+  assert.deepEqual(adjuntos.children.map(a=>a.children.map(k=>[k.tag,k.textContent])),
+    [[['span','planos.pdf'],['em','1,2 MB'],['button','Abrir'],['button','Guardar']]]);
+  assert.equal(guardado.className,'guardado');
+  assert.equal(guardado.hidden,true,'aún no se ha guardado nada');
   assert.equal(texto.textContent,'Hola Ana:\n\n¿El jueves a las 10?');
-  assert.deepEqual(hacer.children.map(b=>b.textContent),['Léemelo','Resúmelo','Responder','Guardar adjuntos']);
+  assert.deepEqual(hacer.children.map(b=>b.textContent),['Léemelo','Resúmelo','Responder']);
   hacer.children[0].onclick();
   assert.deepEqual(v.hecho.at(-1),['di','Léeme el correo n.º 2 de «Bandeja de entrada»']);
   hacer.children[1].onclick();
@@ -270,8 +284,193 @@ test('Un clic en un correo lo pide por su número y su carpeta, y se lee ahí co
   // Responder no manda nada: deja la frase empezada para que digas qué contestar.
   hacer.children[2].onclick();
   assert.deepEqual(v.hecho.at(-1),['escribe','Responde a el correo n.º 2 de «Bandeja de entrada» diciendo que ']);
-  hacer.children[3].onclick();
-  assert.deepEqual(v.hecho.at(-1),['di','Guarda los adjuntos de el correo n.º 2 de «Bandeja de entrada»']);
+});
+
+// ───── Los adjuntos y las imágenes de un correo ─────
+const FOTOS=[{k:0,nombre:'image001.png',ancho:800,alto:600,peso:'12 KB',adjunto:0},
+             {k:1,nombre:'fachada norte.jpg',ancho:1600,alto:1200,peso:'3 KB',adjunto:1},
+             {k:2,nombre:'detalle.jpg',ancho:0,alto:0,peso:'5 KB',adjunto:2}];
+const ADJUNTOS=[{i:1,nombre:'fachada norte.jpg',peso:'3 KB',guarda:true},{i:2,nombre:'detalle.jpg',peso:'5 KB',guarda:true},
+                {i:3,nombre:'plano.pdf',peso:'1 KB',guarda:true},{i:4,nombre:'visor.exe',peso:'1 KB',guarda:false}];
+// Un buzón de dos correos: el n.º 2 trae imágenes y adjuntos; el n.º 1, nada. Lo abierto sigue abierto al refrescar.
+function conFotos(piezas={},mas={}){
+  let abierto=null;
+  const v=abre(d=>{
+    if(d.abre)abierto=d.abre===2?ABIERTO({imagenes:FOTOS,mas_imagenes:0,adjuntos:ADJUNTOS,...mas}):ABIERTO({n:1,asunto:'Otro',imagenes:[],adjuntos:[]});
+    return {cuenta:CUENTA,lista:LISTA([CORREO(2,'Juan Pérez','Fotos de la obra'),CORREO(1,'María López','Otro')]),abierto};
+  },()=>null,piezas);
+  const abreEl=async i=>{v.ids.correos.children[i].onclick();await v.espera();await v.espera()};
+  const parte=clase=>v.ids.abierto.children.find(k=>k.className.split(' ')[0]===clase);
+  return {v,abreEl,parte,imagenes:()=>v.hecho.filter(h=>h[0]==='imagen').map(h=>h[1].k)};
+}
+
+test('Las imágenes de un correo se ven en su tira: se piden al PC de una en una y solo una vez',async()=>{
+  const {v,abreEl,parte,imagenes}=conFotos();
+  v.E.pon('correo');await v.espera();
+  await abreEl(0);
+  assert.deepEqual(v.ids.abierto.children.map(k=>k.className),['sobre','adjuntos','fotos','guardado','carta-texto','hacer']);
+  const tira=parte('fotos');
+  assert.deepEqual(tira.children.map(b=>[b.tag,b.className,b.children[0].tag,b.children[0].alt,b.children[0].src]),
+    [['button','foto','img','image001.png','blob:foto-0'],['button','foto','img','fachada norte.jpg','blob:foto-1'],
+     ['button','foto','img','detalle.jpg','blob:foto-2']]);
+  assert.equal(tira.children[0].title,'image001.png · 12 KB · 800 × 600. Clic: verla grande.');
+  assert.equal(tira.children[2].title,'detalle.jpg · 5 KB. Clic: verla grande.','sin medidas no se inventan');
+  assert.deepEqual(plano(v.hecho.filter(h=>h[0]==='imagen')[0]),['imagen',{n:2,carpeta:'Bandeja de entrada',k:0}]);
+  assert.deepEqual(imagenes(),[0,1,2]);
+  // Volver a pintar el mismo correo (un «Actualizar», un paso de LIV) no las pide otra vez.
+  v.ids.correoRefresca.onclick();await v.espera();await v.espera();
+  v.E.paso({tema:'correo'});await v.espera();await v.espera();
+  assert.deepEqual(imagenes(),[0,1,2]);
+  assert.deepEqual(parte('fotos').children.map(b=>b.children[0].src),['blob:foto-0','blob:foto-1','blob:foto-2']);
+  assert.equal(v.hecho.filter(h=>h[0]==='suelta').length,0);
+});
+
+test('Al abrir otro correo, las imágenes del anterior se sueltan; una que llega tarde no se pinta',async()=>{
+  let suelta=null;
+  const {v,abreEl,parte,imagenes}=conFotos({imagen:d=>d.k===1?new Promise(r=>{suelta=()=>r('blob:tarde')}):'blob:foto-'+d.k});
+  v.E.pon('correo');await v.espera();
+  await abreEl(0);
+  assert.deepEqual(imagenes(),[0,1],'la tercera espera a que llegue la segunda');
+  const vieja=parte('fotos').children[1].children[0];
+  await abreEl(1);
+  assert.deepEqual(v.hecho.filter(h=>h[0]==='suelta').map(h=>h[1]),['blob:foto-0']);
+  assert.equal(parte('fotos'),undefined,'el otro correo no trae imágenes');
+  suelta();await v.espera();await v.espera();
+  assert.equal(vieja.src,undefined,'se pintó en un correo que ya no se ve');
+  assert.deepEqual(v.hecho.filter(h=>h[0]==='suelta').map(h=>h[1]),['blob:foto-0','blob:tarde']);
+  assert.deepEqual(imagenes(),[0,1],'y lo que quedaba por pedir de aquel correo no se pide');
+});
+
+test('Un clic en una imagen la enseña grande; las flechas pasan a la de al lado y Esc la cierra sin salir del correo',async()=>{
+  const {v,abreEl,parte}=conFotos();
+  v.E.pon('correo');await v.espera();
+  await abreEl(0);
+  assert.equal(v.ids.visor.hidden,true);
+  parte('fotos').children[1].onclick();
+  assert.equal(v.ids.visor.hidden,false);
+  assert.equal(v.ids.visorNombre.textContent,'fachada norte.jpg · 2 de 3');
+  assert.deepEqual([v.ids.visorFoto.src,v.ids.visorFoto.alt,v.ids.visorFoto.hidden],['blob:foto-1','fachada norte.jpg',false]);
+  v.tecla('ArrowRight');
+  assert.equal(v.ids.visorNombre.textContent,'detalle.jpg · 3 de 3');
+  v.tecla('ArrowRight');
+  assert.equal(v.ids.visorNombre.textContent,'image001.png · 1 de 3','da la vuelta');
+  v.ids.visorAntes.onclick();
+  assert.equal(v.ids.visorFoto.src,'blob:foto-2');
+  // Volver (Esc) cierra la imagen y dice que había de dónde volver; el correo sigue a la vista.
+  assert.equal(v.E.vuelve(),true);
+  assert.deepEqual([v.ids.visor.hidden,v.E.cual()],[true,'correo']);
+  assert.equal(v.E.vuelve(),true);
+  assert.equal(v.E.cual(),'ella');
+  // Con una sola imagen no hay flechas; y cambiar de panel con una abierta la cierra.
+  v.E.pon('correo');await v.espera();
+  parte('fotos').children[0].onclick();
+  v.ids.visor.onclick({target:v.ids.visorNombre});
+  assert.equal(v.ids.visor.hidden,false,'un clic en la barra no la cierra');
+  v.ids.visor.onclick({target:v.ids.visor});
+  assert.equal(v.ids.visor.hidden,true,'tocar fuera de la imagen sí');
+  parte('fotos').children[0].onclick();
+  v.E.pon('agenda');
+  assert.equal(v.ids.visor.hidden,true);
+});
+
+test('Desde la imagen grande se guarda o se abre en el PC, y dice dónde ha quedado',async()=>{
+  const {v,abreEl,parte}=conFotos({adjunto:d=>({nombre:'image001.png',ruta:DONDE+'\\image001.png',carpeta:DONDE,peso:'12 KB',estaba:false,abierto:!!d.abre})});
+  v.E.pon('correo');await v.espera();
+  await abreEl(0);
+  parte('fotos').children[0].onclick();
+  v.ids.visorGuarda.onclick();
+  assert.equal(v.ids.visorDice.textContent,'Guardando «image001.png»…');
+  await v.espera();
+  assert.deepEqual(plano(v.hecho.at(-1)),['adjunto',{n:2,carpeta:'Bandeja de entrada',foto:0}]);
+  assert.equal(v.ids.visorDice.textContent,'Guardado: «image001.png», en '+DONDE+'.');
+  v.ids.visorAbre.onclick();await v.espera();
+  assert.deepEqual(plano(v.hecho.at(-1)),['adjunto',{n:2,carpeta:'Bandeja de entrada',foto:0,abre:true}]);
+  assert.equal(v.ids.visorDice.textContent,'Abierto: «image001.png», en '+DONDE+'.');
+  // Lo mismo queda dicho en el correo, para cuando se cierre la imagen.
+  assert.match(parte('guardado').textContent,/^Abierto: «image001\.png»/);
+});
+
+test('Una imagen que no se deja pintar lo dice, y las demás se ven',async()=>{
+  const {v,abreEl,parte}=conFotos({imagen:d=>d.k===1?Object.assign(new Error('Esa imagen no está. [IMAGEN_NADA]'),{codigo:'IMAGEN_NADA'}):'blob:foto-'+d.k});
+  v.E.pon('correo');await v.espera();
+  await abreEl(0);
+  const [una,rota,otra]=parte('fotos').children;
+  assert.deepEqual([una.children[0].src,rota.children[0].src,otra.children[0].src],['blob:foto-0',undefined,'blob:foto-2']);
+  assert.equal(rota.classList.contains('rota'),true);
+  assert.equal(rota.title,'Esta imagen no se puede mostrar.');
+  rota.onclick();
+  assert.deepEqual([v.ids.visor.hidden,v.ids.visorFoto.hidden,v.ids.visor.classList.contains('rota')],[false,true,true]);
+  v.tecla('ArrowRight');
+  assert.deepEqual([v.ids.visorFoto.hidden,v.ids.visor.classList.contains('rota'),v.ids.visorFoto.src],[false,false,'blob:foto-2']);
+  // Y si lo que llega no es una imagen de verdad, el navegador lo dice y se marca igual.
+  una.children[0].onerror();
+  assert.equal(una.classList.contains('rota'),true);
+});
+
+test('Un adjunto se guarda o se abre con un clic, y se dice dónde queda; la carpeta se abre con otro',async()=>{
+  const {v,abreEl,parte}=conFotos({adjunto:d=>({nombre:'plano.pdf',ruta:DONDE+'\\plano.pdf',carpeta:DONDE,peso:'1 KB',estaba:d.adjunto===3&&!d.abre,abierto:!!d.abre})});
+  v.E.pon('correo');await v.espera();
+  await abreEl(0);
+  const fila=parte('adjuntos');
+  assert.deepEqual(fila.children.map(a=>a.tag==='button'?a.textContent:a.children.map(k=>k.textContent).join('|')),
+    ['fachada norte.jpg|3 KB|Abrir|Guardar','detalle.jpg|5 KB|Abrir|Guardar','plano.pdf|1 KB|Abrir|Guardar',
+     'visor.exe|1 KB|no se abre desde aquí','Guardar todos']);
+  // Lo que puede ejecutar cosas no lleva botones, y dice por qué.
+  assert.match(fila.children[3].children[2].title,/pueden ejecutar cosas/);
+  const [,,abrir,guardar]=fila.children[2].children;
+  guardar.onclick();
+  assert.equal(parte('guardado').textContent,'Guardando «plano.pdf»…');
+  await v.espera();
+  assert.deepEqual(plano(v.hecho.at(-1)),['adjunto',{n:2,carpeta:'Bandeja de entrada',adjunto:3}]);
+  assert.deepEqual([parte('guardado').hidden,parte('guardado').children[0].textContent],[false,'Ya estaba guardado: «plano.pdf», en '+DONDE+'.']);
+  abrir.onclick();await v.espera();
+  assert.deepEqual(plano(v.hecho.at(-1)),['adjunto',{n:2,carpeta:'Bandeja de entrada',adjunto:3,abre:true}]);
+  assert.equal(parte('guardado').children[0].textContent,'Abierto: «plano.pdf», en '+DONDE+'.');
+  const carpeta=parte('guardado').children[1];
+  assert.deepEqual([carpeta.tag,carpeta.textContent,carpeta.title],['button','Abrir carpeta',DONDE]);
+  await carpeta.onclick();
+  assert.deepEqual(v.hecho.at(-1),['carpeta']);
+  // No se ha pintado el correo otra vez para decirlo: las imágenes siguen siendo las mismas piezas.
+  assert.equal(v.hecho.filter(h=>h[0]==='imagen').length,3);
+  // «Guardar todos» pide cada uno de los que se pueden guardar, y ninguno de los que no.
+  fila.children[4].onclick();await v.espera();await v.espera();
+  assert.deepEqual(v.hecho.filter(h=>h[0]==='adjunto').slice(-3).map(h=>h[1].adjunto),[1,2,3]);
+  assert.equal(parte('guardado').children[0].textContent,'Guardados 3 archivos en '+DONDE+'.');
+});
+
+test('Si guardar o abrir falla se dice en llano, y lo dicho no se queda para el siguiente correo',async()=>{
+  const {v,abreEl,parte}=conFotos({adjunto:()=>Object.assign(new Error('Eso solo funciona en Windows. [SOLO_WINDOWS]'),{codigo:'SOLO_WINDOWS'}),
+                                    carpeta:()=>new Error('No encuentro la carpeta. [NO_ESTA]')},{imagenes:[]});
+  v.E.pon('correo');await v.espera();
+  await abreEl(0);
+  parte('adjuntos').children[0].children[2].onclick();await v.espera();
+  assert.equal(parte('guardado').textContent,'Eso solo funciona en Windows.');
+  assert.equal(parte('guardado').classList.contains('cae'),true);
+  parte('adjuntos').children.at(-1).onclick();await v.espera();await v.espera();
+  assert.equal(parte('guardado').textContent,'No he podido con: fachada norte.jpg, detalle.jpg, plano.pdf.');
+  await abreEl(1);
+  assert.equal(parte('guardado'),undefined,'un correo sin adjuntos ni imágenes no tiene dónde decirlo');
+  await abreEl(0);
+  assert.equal(parte('guardado').hidden,true);
+});
+
+test('Los nombres de las imágenes y los adjuntos entran como texto, y la ventana no crea más que sus piezas',async()=>{
+  const MALO='<img src=x onerror="alert(1)"><script>alert(2)</script>';
+  const {v,abreEl,parte}=conFotos({},{imagenes:[{k:0,nombre:MALO,ancho:10,alto:10,peso:'1 KB',adjunto:1}],mas_imagenes:4,
+                                       adjuntos:[{i:1,nombre:MALO,peso:'1 KB',guarda:true},{i:2,nombre:MALO,peso:'1 KB',guarda:false}]});
+  v.E.pon('correo');await v.espera();
+  await abreEl(0);
+  assert.deepEqual([...new Set(v.ids.abierto.etiquetas)].sort(),['#text','b','button','div','em','h4','img','p','span']);
+  const imagen=parte('fotos').children[0].children[0];
+  assert.deepEqual([imagen.alt,imagen.src,imagen.children.length],[MALO,'blob:foto-0',0]);
+  assert.equal(parte('fotos').children[1].textContent,'y 4 más, entre los adjuntos');
+  assert.equal(parte('adjuntos').children[0].children[0].textContent,MALO);
+  parte('fotos').children[0].onclick();
+  assert.equal(v.ids.visorNombre.textContent,MALO,'una sola imagen: sin «1 de 1»');
+  assert.equal(v.ids.visorAntes.hidden&&v.ids.visorDespues.hidden,true);
+  // La dirección de una imagen la pone la ventana: del correo no sale ninguna.
+  const puestas=[...ui('escenas.js').matchAll(/\.src\s*=(?!=)\s*([^;]+);/g)].map(m=>m[1]);
+  assert.deepEqual([...new Set(puestas)].sort(),['fotos.urls[k]','url']);
 });
 
 test('Lo que trae un correo entra como texto: ni su asunto ni su cuerpo crean nada en la página',async()=>{
@@ -282,7 +481,7 @@ test('Lo que trae un correo entra como texto: ni su asunto ni su cuerpo crean na
   v.ids.correos.children[0].onclick();await v.espera();
   const etiquetas=[...v.ids.correos.etiquetas,...v.ids.abierto.etiquetas];
   assert.deepEqual([...new Set(etiquetas)].sort(),['#text','b','button','div','em','h4','li','p','span'],'solo las piezas de la ventana');
-  assert.equal(v.ids.abierto.children[2].textContent,MALO,'el cuerpo, tal cual, como texto');
+  assert.equal(v.ids.abierto.children[3].textContent,MALO,'el cuerpo, tal cual, como texto');
   assert.ok(v.ids.correos.children[0].textContent.includes(MALO));
   assert.doesNotMatch(ui('escenas.js'),/innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });

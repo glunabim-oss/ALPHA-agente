@@ -31,6 +31,7 @@ class El{
   replaceChildren(...kids){this._texto='';this.children=[];this.append(...kids)}
   setAttribute(){}
   focus(){}
+  click(){this.clics=(this.clics||0)+1}
   get childElementCount(){return this.children.length}
   get firstElementChild(){return this.children[0]}
 }
@@ -59,10 +60,11 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   // Lo que la página trae oculto, oculto; y lo que el guion crea con id, encontrable.
   for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
   const busca=(en,id)=>{for(const k of en.children){if(typeof k==='string')continue;if(k.id===id)return k;const d=busca(k,id);if(d)return d}return null};
-  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[], tablero=[], escenas=[];
+  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[], tablero=[], escenas=[], cabeceras=[];
   let manos=null;
   const todas={estado:()=>({...ESTADO,...estado}),pulso:()=>({llamada:false,avisos:[]}),calla:()=>({}),
-    voz_consumo:()=>CONSUMO,fluida_apunta:()=>({apuntado:true}),fluida_dicho:()=>({apuntado:true}),tablero:()=>PANELES,...rutas};
+    voz_consumo:()=>CONSUMO,fluida_apunta:()=>({apuntado:true}),fluida_dicho:()=>({apuntado:true}),tablero:()=>PANELES,
+    correo_bandeja:()=>LLEVA(),...rutas};
   const caja={
     document:{getElementById:id=>ids[id]||busca(ids.hablado,id),createElement:tag=>new El(tag),body:new El('body'),
       addEventListener:(tipo,fn)=>{teclas.push([tipo,fn])}},
@@ -88,6 +90,7 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
       assert.equal(opciones.headers['X-Liv'],llave.slice(1),'sin la llave de la ventana');
       const cuerpo=typeof opciones.body==='string'?JSON.parse(opciones.body):opciones.body;
       llamadas.push([ruta,cuerpo]);
+      cabeceras.push([ruta,{...opciones.headers}]);
       assert.ok(ruta in todas,'la ventana llamó a '+ruta+', que esta prueba no esperaba');
       let sale;
       try{sale=await todas[ruta](cuerpo)}
@@ -111,13 +114,18 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   const lineas=()=>ids.hablado.children.map(k=>[[k.className,...k.nombres].join(' ').trim(),k.textContent]);
   const escribe=async t=>{ids.dicho.value=t;await ids.barra.onsubmit({preventDefault(){}})};
   const tecla=key=>{for(const [tipo,fn] of teclas)if(tipo==='keydown')fn({key})};
-  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,tablero,escenas,manos:()=>manos,
+  // Lo que se suelta sobre la ventana, y lo demás que la página oye en el documento.
+  const pasa=(tipo,ev)=>{for(const [t,fn] of teclas)if(t===tipo)fn(ev)};
+  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,tablero,escenas,manos:()=>manos,cabeceras,pasa,
           escena:cual=>escenas.filter(c=>c[0]===cual).map(c=>c[1]===undefined?undefined:JSON.parse(JSON.stringify(c[1]))),
           // Lo que el puente manda a un panel. Pasado por JSON: nace en otro mundo (el de la VM) y no se compararia bien.
           panel:cual=>tablero.filter(c=>c[0]===cual).map(c=>c[1]===undefined?undefined:JSON.parse(JSON.stringify(c[1]))),
           ver:()=>({...caja.__.ver()}),llamo:r=>llamadas.filter(c=>c[0]===r)};
 }
 const wav=()=>new Blob(['RIFF'],{type:'audio/wav'});
+// Lo que hay puesto para adjuntar, como lo cuenta el servidor.
+const LLEVA=(archivos=[],mas={})=>({archivos,pesan:archivos.length?'3 KB':'',caben:'20,0 MB',usado:archivos.length*1500,tope:20*1024*1024,cuantos:10,
+  sello:'s'+archivos.length,nota:archivos.length?'[La persona ha puesto en la ventana archivos para adjuntar al próximo correo: '+archivos.map(a=>a.nombre).join(', ')+'.]':'',...mas});
 const PANELES={sistema:{cpu:23},pendientes:[],accesos:[{nombre:'Descargas',clase:'carpeta'}],ventanas:null,archivos:[],encargos:[],rutinas:[]};
 const FIN={t:'fin',usd:0.01,mes:1.51,segundos:1.2};
 
@@ -2505,6 +2513,342 @@ test('Con la cuenta puesta enseña cuál es y deja quitarla de este PC',async()=
   assert.match(v.lineas().at(-1)[1],/Cuenta de correo quitada de este PC/);
   v.ids.correo.onclick();
   assert.equal(campos(v.ids.hablado.children.at(-1)).length,5,'quitada la cuenta, vuelve a pedirla');
+});
+
+// ───── Adjuntar archivos a un correo ────────────────────────────────
+const CON_CORREO={correo:{puesta:true,direccion:'ana@prueba.test',proveedor:'Hostinger',firma:null}};
+const PLANO={name:'plano planta 2 — climatización.pdf',size:1200,type:'application/pdf'};
+const NOTAS={name:'notas.txt',size:300,type:'text/plain'};
+// Un buzón de mentira que guarda lo que se le sube, como el de verdad.
+function bandejaViva(){
+  const puestos=[];let n=0;
+  const cuenta=()=>LLEVA(puestos.map(p=>({n:p.n,nombre:p.nombre,peso:'1 KB'})));
+  return {puestos,ruta:(cuerpo)=>{
+    if(cuerpo&&cuerpo.name)puestos.push({n:++n,nombre:cuerpo.name});
+    else if(cuerpo&&cuerpo.todos)puestos.length=0;
+    else if(cuerpo&&cuerpo.quita!==undefined)puestos.splice(puestos.findIndex(p=>p.n===cuerpo.quita),1);
+    return cuenta();
+  }};
+}
+const tira=caja=>({
+  nombres:caja.children.filter(k=>k.className==='lleva-uno').map(k=>k.children[0].textContent),
+  quita:i=>caja.children.filter(k=>k.className==='lleva-uno')[i].children[1],
+  pon:caja.children.find(k=>k.className==='lleva-pon'),
+  elige:caja.children.find(k=>k.tag==='input'),
+  nota:(caja.children.find(k=>k.className==='lleva-nota')||{}).textContent,
+  sube:(caja.children.find(k=>k.className==='lleva-sube')||{}).textContent,
+  rotulo:(caja.children.find(k=>k.tag==='b')||{}).textContent});
+const elige=async(caja,...archivos)=>{const campo=tira(caja).elige;campo.files=archivos;campo.onchange();await espera()};
+
+test('Sin correo puesto el panel no ofrece adjuntar; con él, sí, y pregunta al abrir qué había puesto',async()=>{
+  let v=await abre();
+  assert.equal(v.ids.correoLleva.hidden,true);
+  assert.equal(v.llamo('correo_bandeja').length,0);
+  v=await abre({correo_bandeja:()=>LLEVA([{n:1,nombre:'de antes.pdf',peso:'2 KB'}])},{estado:CON_CORREO});
+  assert.deepEqual(v.llamo('correo_bandeja'),[['correo_bandeja',{}]]);
+  const t=tira(v.ids.correoLleva);
+  assert.equal(v.ids.correoLleva.hidden,false);
+  assert.deepEqual([t.rotulo,t.nombres,t.pon.textContent],['Para el próximo correo',['de antes.pdf · 2 KB'],'Añadir otro']);
+  assert.match(t.nota,/^1 archivo · 3 KB de 20,0 MB\. Dime a quién se lo mando/);
+});
+
+test('Un archivo elegido sube tal cual, con su nombre en una cabecera, y se ve en la tira; el aspa lo quita',async()=>{
+  const b=bandejaViva();
+  const v=await abre({correo_bandeja:b.ruta},{estado:CON_CORREO});
+  let t=tira(v.ids.correoLleva);
+  assert.deepEqual([t.rotulo,t.nombres,t.pon.textContent,t.nota],[undefined,[],'Adjuntar archivos','O suéltalos aquí. Irán en el próximo correo que me pidas enviar.']);
+  assert.deepEqual([t.elige.type,t.elige.multiple,t.elige.hidden],['file',true,true]);
+  // El botón abre el selector de archivos del sistema.
+  t.pon.onclick();
+  assert.equal(t.elige.clics,1);
+  await elige(v.ids.correoLleva,PLANO,NOTAS);
+  const subidas=v.llamo('correo_bandeja').filter(c=>c[1]&&c[1].name);
+  assert.deepEqual(subidas.map(c=>c[1]),[PLANO,NOTAS],'el archivo va entero, sin pasar por texto');
+  const cab=v.cabeceras.filter(c=>c[0]==='correo_bandeja').slice(-2).map(c=>c[1]);
+  assert.deepEqual(cab.map(c=>[c['Content-Type'],decodeURIComponent(c['X-Nombre'])]),
+    [['application/octet-stream',PLANO.name],['application/octet-stream','notas.txt']]);
+  assert.match(cab[0]['X-Nombre'],/^[\x21-\x7e]+$/,'una cabecera no lleva tildes ni rayas: va codificado');
+  t=tira(v.ids.correoLleva);
+  assert.deepEqual(t.nombres,[PLANO.name+' · 1 KB','notas.txt · 1 KB']);
+  assert.deepEqual([t.rotulo,t.pon.textContent,t.sube],['Para el próximo correo','Añadir otro',undefined]);
+  assert.equal(t.elige.value,'','el mismo archivo se puede volver a elegir');
+  await t.quita(0).onclick();
+  assert.deepEqual(v.llamo('correo_bandeja').at(-1)[1],{quita:1});
+  assert.deepEqual(tira(v.ids.correoLleva).nombres,['notas.txt · 1 KB']);
+  // Con más de uno se pueden quitar todos de una vez.
+  await elige(v.ids.correoLleva,PLANO);
+  const todos=v.ids.correoLleva.children.find(k=>k.textContent==='Quitar todos');
+  await todos.onclick();
+  assert.deepEqual(v.llamo('correo_bandeja').at(-1)[1],{todos:true});
+  assert.deepEqual(tira(v.ids.correoLleva).nombres,[]);
+});
+
+test('Lo que no cabe se dice sin mandarlo, y lo que el buzón rechaza se dice con su motivo',async()=>{
+  const b=bandejaViva();
+  const v=await abre({correo_bandeja:c=>{
+    if(c&&c.name==='vacio.pdf')throw Object.assign(Error('«vacio.pdf» está vacío: no hay nada que adjuntar.'),{codigo:'ADJUNTO_VACIO'});
+    return b.ruta(c);
+  }},{estado:CON_CORREO});
+  const antes=v.llamo('correo_bandeja').length;
+  await elige(v.ids.correoLleva,{name:'obra entera.zip',size:31*1024*1024,type:'application/zip'});
+  assert.equal(v.llamo('correo_bandeja').length,antes,'se mandaron 31 MB para que el buzón dijera que no');
+  assert.equal(v.ids.aviso.textContent,'No se ha adjuntado: «obra entera.zip» pesa 31,0 MB, y por correo caben 20,0 MB entre todos los adjuntos.');
+  await elige(v.ids.correoLleva,{name:'vacio.pdf',size:0,type:'application/pdf'},PLANO);
+  assert.equal(v.ids.aviso.textContent,'No se ha adjuntado: «vacio.pdf» está vacío: no hay nada que adjuntar.');
+  assert.deepEqual(tira(v.ids.correoLleva).nombres,[PLANO.name+' · 1 KB'],'el que sí vale se adjunta igual');
+  assert.equal(tira(v.ids.correoLleva).sube,undefined,'no se queda «subiendo»');
+});
+
+const PIDE_CORREO={t:'permiso',n:4,ve:'enviar correo · luis@prueba.test',tema:'correo',bandeja:true,
+  detalle:'De: Ana Ruiz <ana@prueba.test>\nPara: luis@prueba.test\nAsunto: Planos\n\nAhí van.'};
+test('El correo que espera tu clic enseña lo que adjuntas, deja poner y quitar, y no se aprueba a medio subir',async()=>{
+  const b=bandejaViva();
+  let sube=null;
+  const v=await abre({correo_bandeja:c=>c&&c.name==='lento.pdf'?new Promise(r=>{sube=()=>r(b.ruta(c))}):b.ruta(c),
+    turno:()=>[{t:'pides',d:'mándale los planos a Luis'},PIDE_CORREO,FIN],
+    permiso:()=>[{t:'accion',ve:'enviar correo · luis@prueba.test',ok:true,tema:'correo',bandeja:true},FIN]},{estado:CON_CORREO});
+  await elige(v.ids.correoLleva,PLANO);
+  await v.escribe('mándale los planos a Luis');
+  const caja=v.ids.hablado.children.find(k=>k.className==='permiso');
+  assert.deepEqual(caja.children.map(k=>k.tag+(k.className?'.'+k.className:'')),['p','pre','div.lleva','button','button']);
+  const suya=caja.children[2], si=boton(caja,'hazlo');
+  assert.deepEqual([tira(suya).rotulo,tira(suya).nombres,tira(suya).nota],['Tus adjuntos',[PLANO.name+' · 1 KB'],'Salen con este correo.']);
+  assert.equal(si.disabled,false);
+  // Lo que se pone o se quita aquí se ve también en el panel de correo: es la misma bandeja.
+  await elige(suya,NOTAS);
+  assert.deepEqual(tira(caja.children[2]).nombres,[PLANO.name+' · 1 KB','notas.txt · 1 KB']);
+  assert.deepEqual(tira(v.ids.correoLleva).nombres,[PLANO.name+' · 1 KB','notas.txt · 1 KB']);
+  await tira(caja.children[2]).quita(0).onclick();
+  assert.deepEqual(tira(caja.children[2]).nombres,['notas.txt · 1 KB']);
+  // Mientras sube un archivo, aprobar espera: lo que apruebas es lo que sale.
+  const campo=tira(caja.children[2]).elige;
+  campo.files=[{name:'lento.pdf',size:900,type:'application/pdf'}];campo.onchange();
+  await espera();
+  assert.equal(tira(caja.children[2]).sube,'subiendo un archivo…');
+  assert.equal(si.disabled,true);
+  await si.onclick();
+  assert.equal(v.llamo('permiso').length,0,'se aprobó con un adjunto a medio subir');
+  assert.match(v.ids.aviso.textContent,/Espera a que termine de subir/);
+  sube();await espera();
+  assert.equal(si.disabled,false);
+  assert.deepEqual(tira(caja.children[2]).nombres,['notas.txt · 1 KB','lento.pdf · 1 KB']);
+  // Aprobado: el correo se los lleva, y la ventana vuelve a mirar qué queda puesto.
+  b.puestos.length=0;
+  const miradas=v.llamo('correo_bandeja').length;
+  await si.onclick();
+  await espera();
+  assert.deepEqual(v.llamo('permiso').at(-1)[1],{n:4,si:true});
+  assert.deepEqual(v.llamo('correo_bandeja').slice(miradas).map(c=>c[1]),[{}]);
+  assert.deepEqual(tira(v.ids.correoLleva).nombres,[]);
+  assert.ok(!v.ids.hablado.children.includes(caja));
+});
+
+test('Un permiso que no es de un correo no lleva adjuntos, y sin adjuntos el correo lo dice',async()=>{
+  const v=await abre({turno:()=>[{t:'permiso',n:1,ve:'ejecutar · dir',detalle:'dir'},PIDE_CORREO,FIN]},{estado:CON_CORREO});
+  await v.escribe('haz dos cosas');
+  const [orden,correo]=v.ids.hablado.children.filter(k=>k.className==='permiso');
+  assert.ok(!orden.children.some(k=>k.className==='lleva'));
+  const suya=correo.children.find(k=>k.className==='lleva');
+  assert.deepEqual([tira(suya).nombres,tira(suya).pon.textContent,tira(suya).nota],[[],'Adjuntar archivos','Ninguno. Puedes adjuntar archivos antes de aprobar.']);
+});
+
+const suelto=(archivos,mas={})=>{
+  const ev={prevenido:0,preventDefault(){ev.prevenido++},
+    dataTransfer:{types:['Files'],dropEffect:'',files:archivos,
+      items:archivos.map(a=>({kind:'file',getAsFile:()=>a.carpeta?null:a,webkitGetAsEntry:()=>({isDirectory:!!a.carpeta,name:a.name})}))},...mas};
+  return ev;
+};
+test('Soltar archivos en el panel de correo los adjunta; en otro sitio no hacen nada, y nunca sacan a LIV de su ventana',async()=>{
+  const b=bandejaViva();
+  const v=await abre({correo_bandeja:b.ruta},{estado:CON_CORREO});
+  // En el panel principal: no se adjunta, pero el navegador tampoco abre el archivo en lugar de LIV.
+  let ev=suelto([PLANO]);
+  v.pasa('dragover',ev);
+  assert.deepEqual([ev.prevenido,ev.dataTransfer.dropEffect,v.caja.document.body.nombres.has('soltar')],[1,'none',false]);
+  ev=suelto([PLANO]);
+  v.pasa('drop',ev);await espera();
+  assert.equal(ev.prevenido,1);
+  assert.deepEqual(b.puestos,[]);
+  assert.equal(v.ids.aviso.textContent,'Para adjuntar un archivo a un correo, suéltalo en el panel de Correo.');
+  // En el panel de correo: se marca dónde caen, y al soltar, suben.
+  v.caja.escena='correo';
+  ev=suelto([PLANO]);
+  v.pasa('dragover',ev);
+  assert.deepEqual([ev.dataTransfer.dropEffect,v.caja.document.body.nombres.has('soltar')],['copy',true]);
+  v.pasa('dragleave',{relatedTarget:null});
+  assert.equal(v.caja.document.body.nombres.has('soltar'),false);
+  ev=suelto([PLANO,{name:'Proyecto',carpeta:true},NOTAS]);
+  v.pasa('drop',ev);await espera();
+  assert.deepEqual(b.puestos.map(p=>p.nombre),[PLANO.name,'notas.txt']);
+  assert.equal(v.ids.aviso.textContent,'Una carpeta no se puede adjuntar: comprímela en un ZIP y suelta el ZIP.');
+  // Lo que se arrastra y no son archivos (un texto seleccionado) no es cosa de LIV.
+  ev=suelto([],{});ev.dataTransfer.types=['text/plain'];
+  v.pasa('dragover',ev);v.pasa('drop',ev);
+  assert.equal(ev.prevenido,0);
+});
+
+test('Con un correo esperando tu clic, soltar archivos en cualquier parte los adjunta a ese correo',async()=>{
+  const b=bandejaViva();
+  const v=await abre({correo_bandeja:b.ruta,turno:()=>[PIDE_CORREO,FIN]},{estado:CON_CORREO});
+  await v.escribe('escribe a Luis');
+  v.pasa('drop',suelto([NOTAS]));await espera();
+  assert.deepEqual(b.puestos.map(p=>p.nombre),['notas.txt']);
+  const caja=v.ids.hablado.children.find(k=>k.className==='permiso');
+  assert.deepEqual(tira(caja.children.find(k=>k.className==='lleva')).nombres,['notas.txt · 1 KB']);
+});
+
+test('Sin correo puesto, soltar un archivo dice qué falta y no sube nada',async()=>{
+  const v=await abre();
+  v.caja.escena='correo';
+  const ev=suelto([PLANO]);
+  v.pasa('drop',ev);await espera();
+  assert.equal(ev.prevenido,1);
+  assert.equal(v.llamo('correo_bandeja').length,0);
+  assert.equal(v.ids.aviso.textContent,'Para adjuntar archivos, pon antes tu correo: botón «correo».');
+});
+
+test('Fluida: al agente de voz se le dice cómo se llama lo que adjuntas, al cambiar y al empezar; el correo aprobado vuelve a mirar',async()=>{
+  const b=bandejaViva();
+  const {v,a}=await fluida({correo_bandeja:b.ruta,
+    fluida_mano:()=>({ok:true,ve:'enviar correo · luis@prueba.test',dice:'NO ESTÁ HECHO.',permiso:9,detalle:'Para: luis@prueba.test',tema:'correo',bandeja:true}),
+    fluida_decide:()=>{b.puestos.length=0;return {ok:true,ve:'enviar correo · luis@prueba.test',dice:'Enviado.',hecho:true,tema:'correo',bandeja:true,nota:'[Nota de LIV: aprobado.]'}}},
+    agentes(),CON_CORREO);
+  // Puesto antes de hablar: se le cuenta al abrir la conversación, después de la nota de la hora.
+  await elige(v.ids.correoLleva,PLANO);
+  v.ids.mic.onclick();
+  await espera();
+  assert.equal(a.sesion.notas.length,2);
+  assert.match(a.sesion.notas[1],/archivos para adjuntar al próximo correo: plano planta 2 — climatización\.pdf/);
+  // Con la conversación abierta: cada cambio, una vez, y sin lo que el archivo dice.
+  await elige(v.ids.correoLleva,NOTAS);
+  assert.equal(a.sesion.notas.length,3);
+  assert.match(a.sesion.notas[2],/climatización\.pdf, notas\.txt/);
+  await tira(v.ids.correoLleva).quita(0).onclick();
+  await tira(v.ids.correoLleva).quita(0).onclick();
+  assert.equal(a.sesion.notas.at(-1),'[La persona ya no tiene archivos puestos para adjuntar.]');
+  // El correo que el agente pide enviar enseña la bandeja y, aprobado, la ventana mira qué queda.
+  await elige(v.ids.correoLleva,PLANO);
+  await a.opciones.clientTools.abrir({para:'luis@prueba.test'});
+  const caja=v.ids.hablado.children.find(k=>k.className==='permiso');
+  assert.deepEqual(tira(caja.children.find(k=>k.className==='lleva')).nombres,[PLANO.name+' · 1 KB']);
+  await boton(caja,'hazlo').onclick();
+  await espera();
+  assert.deepEqual(tira(v.ids.correoLleva).nombres,[]);
+});
+
+// ───── La imagen de la firma ────────────────────────────────────────
+const FIRMA={ancho:640,alto:200,muestra:320,peso:'18 KB'};
+const conFirma=firma=>({...ESTADO,correo:{...CON_CORREO.correo,firma}});
+// Un navegador de mentira para rehacer la imagen: `mide` es lo que mide la que se elige; `pesa`, lo que
+// pesaría cada intento (PNG y JPG) según el ancho al que se pinte; `hueca`, si tiene partes transparentes.
+function lienzos(c,{mide=[1920,600],pesa=()=>({png:40000,jpg:30000}),hueca=false,rota=false}={}){
+  const hechos=[];
+  c.createImageBitmap=async archivo=>{if(rota)throw Error('no es una imagen');return {width:mide[0],height:mide[1],de:archivo}};
+  const crea=c.document.createElement;
+  c.document.createElement=tag=>{
+    const e=crea(tag);
+    if(tag!=='canvas')return e;
+    e.getContext=()=>({drawImage:(...a)=>hechos.push(['pinta',a[3],a[4]]),
+      getImageData:()=>({data:hueca?[0,0,0,0,9,9,9,255]:[9,9,9,255,9,9,9,255]})});
+    e.toBlob=(listo,tipo,calidad)=>{
+      const cual=tipo==='image/png'?'png':'jpg', cuanto=pesa(e.width)[cual];
+      hechos.push([cual,e.width,e.height,calidad]);
+      listo(cuanto?new Blob([new Uint8Array(cuanto)],{type:tipo}):null);
+    };
+    return e;
+  };
+  return hechos;
+}
+const cajaFirma=v=>{v.ids.correo.onclick();return v.ids.hablado.children.at(-1).children.find(k=>k.className==='firma')};
+const eligeFirma=async(firma,archivo)=>{const campo=firma.children.find(k=>k.tag==='input');campo.files=[archivo];await campo.onchange();await espera()};
+
+test('La caja del correo ofrece poner una imagen de firma: se rehace más pequeña, sube, y se ve con sus tallas',async()=>{
+  let hechos, subida=null;
+  const v=await abre({correo_firma:c=>{
+      if(c instanceof Blob){subida=c;return conFirma(FIRMA)}
+      if(c.ancho)return conFirma({...FIRMA,muestra:c.ancho});
+      return conFirma(null);
+    },correo_firma_ve:()=>new Blob(['PNG'],{type:'image/png'})},
+    {estado:CON_CORREO,prepara:c=>{hechos=lienzos(c);c.URL={createObjectURL:b=>'blob:firma-'+b.size,revokeObjectURL:u=>hechos.push(['suelta',u])}}});
+  let firma=cajaFirma(v);
+  assert.match(firma.children[0].textContent,/^Firma: sin imagen\. Puedes poner una/);
+  assert.deepEqual(firma.children.filter(k=>k.tag==='button').map(b=>b.textContent),['poner imagen de firma']);
+  const campo=firma.children.find(k=>k.tag==='input');
+  assert.deepEqual([campo.type,campo.hidden,campo.multiple],['file',true,undefined]);
+  firma.children.find(k=>k.tag==='button').onclick();
+  assert.equal(campo.clics,1);
+  const foto={name:'logo.png',size:5*1024*1024,type:'image/png'};
+  await eligeFirma(firma,foto);
+  // Una imagen de 1920 de ancho se pinta a 960: viaja en cada correo. Sin transparencias, lo que menos pese.
+  assert.deepEqual(hechos.filter(h=>h[0]!=='suelta'),[['pinta',960,300],['png',960,300,undefined],['jpg',960,300,.9]]);
+  assert.deepEqual([subida.type,subida.size],['image/jpeg',30000]);
+  assert.equal(v.cabeceras.filter(c=>c[0]==='correo_firma')[0][1]['Content-Type'],'application/octet-stream');
+  // Ya puesta: se ve, dice a qué ancho va y ofrece las tallas que la imagen da de sí.
+  assert.match(firma.children[0].textContent,/^Firma: esta imagen va al pie de cada correo que envío por ti, a 320 píxeles de ancho \(18 KB\)/);
+  const [,img,tallas]=firma.children;
+  assert.deepEqual([img.tag,img.alt,img.width,img.src],['img','Tu imagen de firma',320,'blob:firma-3']);
+  assert.deepEqual(tallas.children.map(b=>[b.textContent,b.className,b.title]),
+    [['pequeña','','160 píxeles de ancho'],['mediana','anchoactivo','320 píxeles de ancho'],['grande','','480 píxeles de ancho']]);
+  assert.deepEqual(firma.children.filter(k=>k.tag==='button').map(b=>b.textContent),['cambiar la imagen','quitar la imagen']);
+  await tallas.children[2].onclick();await espera();
+  assert.deepEqual(v.llamo('correo_firma').at(-1)[1],{ancho:480});
+  assert.equal(firma.children[1].width,480);
+  assert.equal(firma.children[2].children[2].className,'anchoactivo');
+  await boton(firma,'quitar la imagen').onclick();await espera();
+  assert.deepEqual(v.llamo('correo_firma').at(-1)[1],{quita:true});
+  assert.match(firma.children[0].textContent,/^Firma: sin imagen/);
+  assert.ok(hechos.some(h=>h[0]==='suelta'),'la imagen que se enseñaba se suelta');
+});
+
+test('Una firma con transparencias va en PNG; si pesa demasiado se achica hasta que quepa, y si no hay manera se dice',async()=>{
+  let hechos, subida=null;
+  const rutas={correo_firma:c=>{subida=c;return conFirma(FIRMA)},correo_firma_ve:()=>new Blob(['x'])};
+  let v=await abre(rutas,{estado:CON_CORREO,prepara:c=>{hechos=lienzos(c,{hueca:true,mide:[800,400],pesa:ancho=>({png:ancho>500?2*1024*1024:90000,jpg:1000})})}});
+  let firma=cajaFirma(v);
+  await eligeFirma(firma,{name:'firma.png',size:300000,type:'image/png'});
+  // A 800 y a 600 el PNG pasa de 1 MB; a 450 cabe. Con transparencias no se prueba el JPG, que las pintaría de negro.
+  assert.deepEqual(hechos.filter(h=>h[0]!=='pinta').map(h=>[h[0],h[1]]),[['png',800],['png',600],['png',450]]);
+  assert.deepEqual([subida.type,subida.size],['image/png',90000]);
+  subida=null;
+  v=await abre(rutas,{estado:CON_CORREO,prepara:c=>{hechos=lienzos(c,{pesa:()=>({png:3*1024*1024,jpg:2*1024*1024})})}});
+  firma=cajaFirma(v);
+  await eligeFirma(firma,{name:'cartel.png',size:9000000,type:'image/png'});
+  assert.equal(subida,null);
+  assert.equal(firma.children[0].textContent,'No se ha puesto: No he podido dejar esa imagen en menos de 1 MB. Prueba con una más pequeña.');
+  assert.equal(hechos.filter(h=>h[0]==='png').length,6,'lo intenta unas cuantas veces, no para siempre');
+});
+
+test('Un GIF pequeño pasa tal cual; lo que no es una imagen se dice, y lo que el PC rechaza también',async()=>{
+  let hechos, subidas=[];
+  const rutas={correo_firma:c=>{
+    subidas.push(c);
+    if(c.name==='rara.gif')throw Object.assign(Error('Esa imagen no vale de firma.'),{codigo:'FIRMA_TIPO'});
+    return conFirma(FIRMA);
+  },correo_firma_ve:()=>new Blob(['x'])};
+  let v=await abre(rutas,{estado:CON_CORREO,prepara:c=>{hechos=lienzos(c)}});
+  let firma=cajaFirma(v);
+  const gif={name:'firma.gif',size:20000,type:'image/gif'};
+  await eligeFirma(firma,gif);
+  assert.deepEqual([subidas[0],hechos.length],[gif,0],'un GIF que se mueve no se repinta');
+  await eligeFirma(firma,{name:'rara.gif',size:100,type:'image/gif'});
+  assert.equal(firma.children[0].textContent,'No se ha puesto: Esa imagen no vale de firma.');
+  assert.equal(firma.children[1].tag,'img','la que había sigue puesta');
+  v=await abre(rutas,{estado:CON_CORREO,prepara:c=>{hechos=lienzos(c,{rota:true})}});
+  firma=cajaFirma(v);
+  subidas=[];
+  await eligeFirma(firma,{name:'contrato.pdf',size:5000,type:'application/pdf'});
+  assert.deepEqual(subidas,[]);
+  assert.equal(firma.children[0].textContent,'No se ha puesto: Eso no es una imagen que pueda usar de firma. Vale un PNG o un JPG.');
+});
+
+test('Con una firma ya puesta, la caja la enseña al abrirse; una imagen pequeña no ofrece tallas que la estiren',async()=>{
+  const v=await abre({correo_firma_ve:()=>new Blob(['12345'])},{estado:{correo:{...CON_CORREO.correo,firma:{ancho:200,alto:80,muestra:200,peso:'4 KB'}}},
+    prepara:c=>{c.URL={createObjectURL:b=>'blob:firma-'+b.size,revokeObjectURL(){}}}});
+  const firma=cajaFirma(v);
+  await espera();
+  assert.equal(v.llamo('correo_firma_ve').length,1);
+  assert.deepEqual([firma.children[1].src,firma.children[1].width],['blob:firma-5',200]);
+  assert.deepEqual(firma.children[2].children.map(b=>[b.textContent,b.title]),[['pequeña','160 píxeles de ancho']]);
 });
 
 // ───── La voz de LIV, puesta de fábrica ─────────────────────────────

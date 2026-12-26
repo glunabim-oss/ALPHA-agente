@@ -635,11 +635,90 @@ li.tarea .proy{
 .sobre h4{font-size:21px;font-weight:700;letter-spacing:-.01em;line-height:1.25;color:var(--texto);margin-bottom:4px}
 .quien{font-size:13.5px;line-height:1.5;color:var(--suave);overflow-wrap:anywhere}
 .quien b{font-weight:600;color:var(--apagado)}
-.adjuntos{display:flex;flex-wrap:wrap;gap:8px}
-.adjunto{font-size:13px;color:var(--suave);padding:5px 12px;border-radius:999px;background:var(--hueco);border:1px solid var(--borde)}
+.adjuntos{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none}
+.adjunto{
+  display:flex;align-items:center;gap:8px;max-width:100%;padding:4px 5px 4px 13px;
+  font-size:13px;color:var(--suave);border-radius:999px;background:var(--hueco);border:1px solid var(--borde);
+}
+.adjunto .que{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--texto)}
+.adjunto em{flex:none;font-style:normal;color:var(--apagado);white-space:nowrap}
+.adjunto .no{flex:none;padding-right:8px;color:var(--apagado);white-space:nowrap}
+.adjunto button,.adjuntos>button,.guardado button{
+  flex:none;min-height:28px;padding:0 12px;border:1px solid var(--borde-vivo);border-radius:999px;background:var(--tarjeta);cursor:pointer;
+  font-size:12.5px;font-weight:600;color:var(--enlace);white-space:nowrap;transition:border-color .2s,color .2s;
+}
+.adjunto button:hover,.adjuntos>button:hover,.guardado button:hover{border-color:var(--acento-claro);color:var(--texto)}
+/* Donde ha quedado lo que se acaba de guardar o abrir. */
+.guardado{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:13.5px;line-height:1.5;color:var(--suave);overflow-wrap:anywhere}
+.guardado.cae{color:var(--aviso)}
+/* Las imagenes del correo: una tira que se recorre de lado, para que el texto no baje. Un clic la ensena grande. */
+.fotos{flex:none;display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+.foto{
+  flex:none;width:148px;height:108px;padding:0;overflow:hidden;cursor:zoom-in;
+  border:1px solid var(--borde);border-radius:12px;background:var(--hueco);transition:border-color .2s,transform .2s;
+}
+.foto:hover{border-color:var(--acento-claro);transform:translateY(-1px)}
+.foto img{display:block;width:100%;height:100%;object-fit:cover}
+.foto.rota{cursor:default}
+.foto.rota img{display:none}
+.foto.rota::after{
+  content:"no se puede mostrar";display:flex;align-items:center;justify-content:center;height:100%;padding:0 10px;
+  font-size:12px;line-height:1.4;color:var(--apagado);text-align:center;
+}
+.fotos .no{flex:none;align-self:center;padding:0 6px;font-size:12.5px;color:var(--apagado)}
+/* Una imagen del correo, grande: encima de todo. */
+.visor{
+  position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;gap:14px;padding:16px 22px 22px;
+  background:rgba(8,24,52,.97);
+}
+.visor-barra{flex:none;display:flex;align-items:center;gap:10px;min-width:0;color:#fff;font-size:14px}
+#visorNombre{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#visorDice{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:#cfe2f6}
+.visor-barra button{
+  flex:none;min-height:38px;padding:0 16px;border:1px solid rgba(255,255,255,.35);border-radius:10px;cursor:pointer;
+  background:rgba(255,255,255,.08);color:#fff;font-size:14px;font-weight:600;transition:background .2s;
+}
+.visor-barra button:hover{background:rgba(255,255,255,.22)}
+.visor-lienzo{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.visor-lienzo img{max-width:100%;max-height:100%;border-radius:8px;background:#fff}
+.visor.rota .visor-lienzo::after{content:"Esta imagen no se puede mostrar.";color:#cfe2f6;font-size:15px}
+/* Lo que adjuntas al proximo correo: en el panel de correo y en la caja que pide permiso para enviarlo. */
+.lleva{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.bandeja .lleva{flex:none;margin-top:10px;padding-top:12px;border-top:1px solid var(--borde)}
+.permiso .lleva{flex:1 1 100%;margin:0 0 4px}
+.lleva b{flex:1 1 100%;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--rotulo)}
+.lleva-uno{
+  display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:3px 4px 3px 12px;
+  font-size:13px;color:var(--texto);border-radius:999px;background:var(--hueco);border:1px solid var(--borde);
+}
+.lleva-uno span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lleva .lleva-uno button,.permiso .lleva .lleva-uno button{
+  flex:none;width:24px;min-height:24px;padding:0;border:0;border-radius:50%;box-shadow:none;cursor:pointer;
+  background:transparent;color:var(--apagado);font-size:12px;font-weight:400;
+}
+.lleva .lleva-uno button:hover,.permiso .lleva .lleva-uno button:hover{background:var(--alza);color:var(--texto);filter:none}
+.lleva .lleva-pon,.permiso .lleva .lleva-pon{
+  min-height:32px;padding:0 14px;border:1px solid var(--borde-vivo);border-radius:999px;box-shadow:none;cursor:pointer;
+  background:var(--tarjeta);color:var(--enlace);font-size:13px;font-weight:600;transition:border-color .2s,color .2s;
+}
+.lleva .lleva-pon:hover,.permiso .lleva .lleva-pon:hover{background:var(--tarjeta);border-color:var(--acento-claro);color:var(--texto);filter:none}
+.lleva-sube{font-size:13px;color:var(--apagado)}
+.lleva-nota{flex:1 1 100%;font-size:12.5px;line-height:1.5;color:var(--apagado)}
+/* Con archivos en el aire, se marca donde caen. */
+body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(--acento);outline-offset:6px;border-radius:10px}
+/* La imagen de la firma, en la caja de la cuenta de correo. */
+.llave .firma{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-top:12px;border-top:1px solid var(--borde)}
+.llave .firma img{flex:none;max-width:100%;height:auto;border:1px solid var(--borde);border-radius:8px;background:#fff}
+.llave .anchos{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px}
+.llave .anchos button.anchoactivo{border-color:var(--acento);color:var(--texto);font-weight:600}
 /* El texto del correo, tal cual llega: como texto, con sus saltos de linea. */
 .carta-texto{flex:1;font-size:15.5px;line-height:1.65;color:var(--texto);white-space:pre-wrap;overflow-wrap:anywhere;max-width:76ch}
 .hacer{display:flex;flex-wrap:wrap;gap:10px;padding-top:6px}
+/* Lo que se hace con el correo abierto se queda a la vista aunque el correo sea largo o traiga muchas fotos. */
+.lectura>.hacer{
+  position:sticky;bottom:-20px;z-index:1;margin:0 -24px -20px;padding:16px 24px 20px;
+  background:linear-gradient(to bottom,rgba(255,255,255,0),var(--tarjeta) 14px);
+}
 .hacer button{
   min-height:44px;padding:0 18px;border:1px solid var(--borde-vivo);border-radius:12px;background:var(--tarjeta);cursor:pointer;
   font-size:14.5px;color:var(--suave);transition:border-color .2s,color .2s;

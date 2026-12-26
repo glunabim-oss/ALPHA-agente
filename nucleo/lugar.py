@@ -34,6 +34,7 @@ TURNOS = AGENTE / "turnos.jsonl"
 DIARIO = AGENTE / "diario.jsonl"          # lo hablado, para recordarlo otro dia
 RUTINAS = AGENTE / "rutinas.json"         # lo que hace sola a su hora, y las carpetas que vigila
 CORREO = AGENTE / "correo.json"           # la cuenta de correo; la contrasena va cifrada por Windows
+FIRMA = AGENTE / "firma.json"             # la imagen que va al pie de los correos: cual es y a que ancho
 AGENDA = AGENTE / "agenda.json"           # las citas de la persona
 TAREAS = AGENTE / "tareas.json"           # lo que tiene pendiente de hacer
 CONTACTOS = AGENTE / "contactos.json"     # la gente con la que trabaja: su correo y su telefono

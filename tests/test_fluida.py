@@ -1005,7 +1005,7 @@ class PuertaTests(CasoServidor):
         self.assertEqual(donde[0], "'self'")
         self.assertTrue(all(d.endswith(".elevenlabs.io") for d in donde[1:]), donde)
         self.assertNotIn("unsafe", norma)
-        self.assertNotIn("blob:", norma.replace("media-src blob:", ""))
+        self.assertNotIn("blob:", norma.replace("media-src blob:", "").replace("img-src 'self' blob:", ""))
 
 
 if __name__ == "__main__":

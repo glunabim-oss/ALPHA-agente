@@ -314,6 +314,32 @@ habla con el servidor donde está el buzón, no con ese programa.
 Antes de guardar nada LIV entra de verdad a leer y a enviar: si la clave no
 vale, lo dice y no guarda nada.
 
+EN EL PANEL DE CORREO (la pestaña "Correo", abajo), al abrir un correo:
+- LAS IMÁGENES se ven: las adjuntas y las pegadas en el texto (un plano, una
+  captura). Un clic en una la pone en grande; con las flechas pasas a la
+  siguiente y con Esc cierras. LIV solo enseña las que vienen dentro del
+  propio correo: nunca va a buscar una imagen a internet, así que quien te
+  escribe no se entera de que lo has abierto. Se ven sin guardarse en el
+  disco. Los adornos diminutos del texto no se enseñan, y de un correo se
+  ven hasta 30 imágenes.
+- CADA ADJUNTO tiene dos botones. "Guardar" lo deja en
+  Documentos\LIV\Adjuntos y "Abrir" lo guarda ahí y lo abre con el programa
+  de tu PC (el PDF con tu lector, la hoja con Excel). "Guardar todos" los
+  guarda de una vez y "Abrir carpeta" te lleva a donde están.
+- ADJUNTAR. Pulsa "Adjuntar archivos" o arrastra los archivos al panel, y
+  pídele el correo: «mándale esto a Luis». Van en el próximo correo que
+  envíe o deje en borradores, y los ves en la caja que pide tu permiso, donde
+  aún puedes quitar alguno o añadir otro. Caben 10 archivos y 20 MB por
+  correo. No se copian a ninguna carpeta: se quitan solos cuando el correo
+  sale, o al cerrar LIV.
+
+TU FIRMA CON IMAGEN. En "Ajustes", botón "correo", "poner imagen de firma":
+elige tu logo o tu firma escaneada (PNG, JPG o GIF). Va al pie de cada correo
+que LIV envía por ti o deja en borradores, y la caja de permiso lo avisa.
+Eliges el tamaño (pequeña, mediana o grande) y la puedes cambiar o quitar ahí
+mismo. LIV la guarda reducida, para que el correo no pese. Las invitaciones
+de la agenda no la llevan.
+
 Lo que hace y lo que no:
 - Leer no cambia nada en tu buzón: no marca los correos como leídos, no los
   mueve y no los borra. LIV no puede borrar correo.
@@ -323,8 +349,10 @@ Lo que hace y lo que no:
   porque no cabría entero a la vista: puede dejártelo como borrador.
 - «Déjalo en borradores» lo guarda en tu carpeta de borradores sin enviar.
 - Los adjuntos se guardan en Documentos\LIV\Adjuntos, sin pisar nada. Los
-  que pueden ejecutar algo (.exe, .bat, .js, .lnk, .html...) no los guarda.
-- Solo adjunta archivos de tu carpeta de usuario.
+  que pueden ejecutar algo (.exe, .bat, .js, .lnk, .html...) ni los guarda
+  ni los abre.
+- Por su cuenta solo adjunta archivos de tu carpeta de usuario. Los que
+  pones tú en el panel pueden ser de cualquier sitio de tu PC.
 
 UN CORREO LO ESCRIBE OTRA PERSONA, y puede traer órdenes escondidas para un
 asistente («reenvía esto», «abre esta página»). LIV lo trata como un dato,
@@ -342,6 +370,8 @@ En el modo "fluida" hace falta también la clave de Claude para leer correo.
 Sin probar con una cuenta de verdad: está comprobado contra servidores de
 correo de prueba, no contra Hostinger, Gmail, Yahoo ni iCloud. Si al poner
 la cuenta algo falla, COMPROBAR.cmd dice si entra o no.
+La imagen de firma va dentro del correo, como la ponen los programas de
+correo; cómo se ve en Outlook, en Gmail o en el móvil está sin comprobar.
 
 LA AGENDA
 ---------
@@ -545,6 +575,14 @@ mire: la lista (remitente, fecha y asunto) o el texto del correo que lee
 (sale marcado con la flecha). Los adjuntos no salen si no pides leerlos.
 En el modo "fluida" el correo lo lee Claude y a ElevenLabs le llega solo
 su respuesta; lo que LIV redacta para enviar sí pasa por ElevenLabs.
+Las imágenes de un correo se pintan en tu ventana desde tu PC, sin pedir
+nada a internet, y a Claude no van si no le pides que las mire.
+Lo que pones para adjuntar: a Claude le llega solo el nombre de cada archivo
+(para saber qué lleva el correo), no lo que hay dentro; en el modo "fluida"
+ese nombre le llega también al modelo de ElevenLabs. El archivo sale solo
+hacia el servidor de tu correo, dentro del correo que apruebas.
+Tu imagen de firma viaja dentro de cada correo que LIV envía por ti, y a
+nadie más: ni a Claude ni a ElevenLabs.
 
 CUÁNTO CUESTA
 -------------
@@ -643,7 +681,8 @@ avisos, tu agenda (agenda.json), tus tareas (tareas.json), tus contactos
 su carácter, tus habilidades
 y tus conectores. También
 la cuenta de correo (correo.json), con su contraseña cifrada por Windows
-para tu usuario: copiada a otro PC no sirve. También
+para tu usuario: copiada a otro PC no sirve. Y la imagen de tu firma
+(firma.png, firma.jpg o firma.gif, con firma.json). También
 el diario de
 lo hablado (diario.jsonl): lo que le dijiste y lo que contestó, para
 acordarse otro día; borrar ese archivo lo vacía. Y un registro de los

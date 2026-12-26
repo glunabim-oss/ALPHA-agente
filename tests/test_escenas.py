@@ -235,7 +235,8 @@ class CorreoALaVistaTests(CasoCorreo):
         correo.quita()
         self.buzon.pedido.clear()
         self.assertEqual(escenas.datos({"cual": "correo", "refresca": True}),
-                         {"cuenta": {"puesta": False, "direccion": "", "proveedor": ""}, "lista": None, "abierto": None})
+                         {"cuenta": {"puesta": False, "direccion": "", "proveedor": "", "firma": None}, "lista": None,
+                          "abierto": None})
         self.assertEqual(self.buzon.pedido, [])
 
 

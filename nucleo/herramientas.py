@@ -669,9 +669,17 @@ def tema(nombre) -> str:
     return _TEMA.get(str(nombre or ""), "")
 
 
+# Las que escriben un correo: llevan lo que la persona ha puesto en la ventana para adjuntar. Sus
+# sucesos lo dicen, para que la ventana ensene esos archivos al pedir permiso y los vuelva a mirar despues.
+CON_BANDEJA = ("enviar_correo", "guardar_borrador")
+
+
 def con_tema(suceso: dict, mano) -> dict:
     """Ese suceso, con el tema de la herramienta si lo tiene. Sin tema, tal cual."""
-    de_que = tema(getattr(mano, "nombre", ""))
+    nombre = getattr(mano, "nombre", "")
+    de_que = tema(nombre)
+    if nombre in CON_BANDEJA:
+        suceso = {**suceso, "bandeja": True}
     return {**suceso, "tema": de_que} if de_que else suceso
 
 

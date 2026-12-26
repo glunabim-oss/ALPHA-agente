@@ -22,7 +22,7 @@ from collections import deque
 
 from . import herramientas as caja
 from . import diario as _diario
-from . import habilidades, lugar, memoria, nube, personalidad, vozpro
+from . import correo, habilidades, lugar, memoria, nube, personalidad, vozpro
 from .errores import Fallo
 from .habla import MARCAS, sin_marcas
 
@@ -233,6 +233,7 @@ class Agente:
             sistema += A_FONDO
         self.sistema = sistema
         self.ajeno = False                        # nada de fuera leido todavia en esta conversacion
+        self.bandeja = correo.SIN_NADA            # de lo que hay para adjuntar, aun no se le ha contado nada
         propios = {h.nombre for h in self.base}
         try:
             de_fuera = tuple(h for h in (self.extra() if self.extra else ())
@@ -334,6 +335,12 @@ class Agente:
             self.nueva()
         empezo = time.monotonic()
         notas, self.notas = self.notas, []
+        # Lo que la persona ha puesto en la ventana para adjuntar, si ha cambiado desde la ultima vez
+        # que se le conto: se mira ahora y no al ponerlo, porque un correo aprobado ya se lo ha llevado.
+        sello = correo.bandeja()["sello"] if self.lleva_diario else self.bandeja    # solo a quien habla con ella
+        if sello != self.bandeja:
+            self.bandeja = sello
+            notas.append(correo.nota_bandeja() or "[La persona ya no tiene archivos puestos para adjuntar.]")
         texto = "\n".join([ahora_dicho()] + notas + [dicho])
         bloque = {"type": "text", "text": texto}
         # Para poder volver atras si el turno falla.

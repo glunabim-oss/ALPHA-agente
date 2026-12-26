@@ -16,6 +16,7 @@ import secrets
 import socket
 import threading
 import time
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -52,10 +53,11 @@ ARCHIVOS = {
 }
 # La ventana solo habla con este servidor y, en la conversacion fluida, con ElevenLabs.
 NORMA = ("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
-         "form-action 'none'; media-src blob:; object-src 'none'; "
+         "form-action 'none'; media-src blob:; img-src 'self' blob:; object-src 'none'; "
          "connect-src 'self' https://api.elevenlabs.io wss://api.elevenlabs.io "
          "https://livekit.rtc.elevenlabs.io wss://livekit.rtc.elevenlabs.io")
 CABE = 8 * 1024 * 1024     # lo mas que se acepta en una peticion
+SUBE = correo.ENVIA + 4096 # ...salvo un archivo para adjuntar a un correo: lo que cabe en un correo
 MICROS = ("granted", "prompt", "denied")       # lo que un navegador dice de un permiso
 GUARDA = 40                # audios que se tienen listos a la vez
 
@@ -323,7 +325,7 @@ class Puerta(BaseHTTPRequestHandler):
             largo = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             largo = -1
-        if not 0 <= largo <= CABE:
+        if not 0 <= largo <= (SUBE if self.path == "/api/correo_bandeja" else CABE):
             self.close_connection = True
             raise Fallo("Eso es demasiado grande.", "GRANDE", 413)
         return self.rfile.read(largo) if largo else b""
@@ -338,8 +340,10 @@ class Puerta(BaseHTTPRequestHandler):
         if origen and origen != f"http://127.0.0.1:{self.server.server_port}":
             raise Fallo("Esa peticion no viene de la ventana de LIV.", "ORIGEN", 403)
         ruta = self.path[len("/api/"):]
-        sonido = (self.headers.get("Content-Type") or "").startswith(("audio/", "application/octet"))
-        if sonido:
+        # Un cuerpo que no es JSON sino bytes tal cual: lo dicho al microfono, un archivo para adjuntar
+        # o la imagen de la firma.
+        en_bytes = (self.headers.get("Content-Type") or "").startswith(("audio/", "application/octet"))
+        if en_bytes:
             dato = {}
         else:
             try:
@@ -350,7 +354,7 @@ class Puerta(BaseHTTPRequestHandler):
                 raise Fallo("Peticion ilegible.", "ILEGIBLE", 400)
         a = self.liv
         if ruta == "turno":
-            self._turno(cuerpo if sonido else None, str(dato.get("texto") or ""))
+            self._turno(cuerpo if en_bytes else None, str(dato.get("texto") or ""))
         elif ruta == "permiso":
             self._fluye(lambda emite: a.agente().decide(dato.get("n"), bool(dato.get("si")), emite))
         elif ruta == "voz":
@@ -524,6 +528,41 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "correo_quita":
             correo.quita()
             self._responde(_json(a.estado()))
+        elif ruta == "correo_imagen":
+            # Una imagen del correo que se esta viendo, para pintarla. Va a la ventana y no al modelo;
+            # de que clase es se mira en sus bytes, y no se guarda en ningun sitio.
+            imagen, clase = correo.imagen(dato.get("n"), str(dato.get("carpeta") or ""), dato.get("k"))
+            self._responde(imagen, clase)
+        elif ruta == "correo_adjunto":
+            # Un clic de la persona sobre un adjunto: guardarlo y, si lo pide, abrirlo con el programa del PC.
+            self._responde(_json(correo.guarda_pieza(dato.get("n"), str(dato.get("carpeta") or ""), dato.get("adjunto"),
+                                                     dato.get("foto"), bool(dato.get("abre")), tablero.anota_archivo)))
+        elif ruta == "correo_carpeta":
+            self._responde(_json(correo.abre_carpeta()))
+        elif ruta == "correo_bandeja":
+            # Lo que la persona adjunta al proximo correo. Con un archivo en el cuerpo, se pone (su nombre
+            # viene en una cabecera); con `quita`, se quita ese; con `todos`, todos; sin nada, se dice que hay.
+            if en_bytes:
+                correo.adjunta(urllib.parse.unquote(self.headers.get("X-Nombre") or ""), cuerpo)
+            elif dato.get("todos"):
+                correo.desadjunta()
+            elif dato.get("quita") is not None:
+                correo.desadjunta(dato.get("quita"))
+            # Con la nota que se le da al modelo (los nombres): en la conversacion fluida la pasa la ventana.
+            self._responde(_json({**correo.bandeja(), "nota": correo.nota_bandeja()}))
+        elif ruta == "correo_firma":
+            # La imagen que va al pie de los correos. Con la imagen en el cuerpo, se pone; con `ancho`,
+            # se cambia a que ancho se ensena; con `quita`, se quita.
+            if en_bytes:
+                correo.pon_firma(cuerpo)
+            elif dato.get("quita"):
+                correo.quita_firma()
+            elif dato.get("ancho") is not None:
+                correo.ajusta_firma(dato.get("ancho"))
+            self._responde(_json(a.estado()))
+        elif ruta == "correo_firma_ve":
+            imagen, clase = correo.firma_imagen()
+            self._responde(imagen, clase)
         elif ruta == "modelo":
             a.agente().cambia(str(dato.get("modelo") or ""), str(dato.get("esfuerzo") or ""))
             self._responde(_json(a.estado()))

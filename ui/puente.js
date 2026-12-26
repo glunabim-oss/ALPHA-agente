@@ -22,11 +22,13 @@ let parrafo=null, callada=false;
 let pista=Promise.resolve(), sonando=null, salida=null, avisoReloj=null;
 
 // ───── Hablar con el servidor ─────────────────────
-async function pide(ruta,cuerpo={},audio=false){
+// `audio` dice que el cuerpo son bytes tal cual: `true` es lo dicho al micrófono; un texto, la clase de lo que va
+// (un archivo para adjuntar, la imagen de la firma). `mas`, cabeceras de más.
+async function pide(ruta,cuerpo={},audio=false,mas={}){
   let r;
   try{
     r=await fetch('/api/'+ruta,{method:'POST',
-      headers:{'X-Liv':llave,'Content-Type':audio?'audio/wav':'application/json'},
+      headers:{'X-Liv':llave,'Content-Type':audio===true?'audio/wav':audio||'application/json',...mas},
       body:audio?cuerpo:JSON.stringify(cuerpo)});
   }catch(e){throw Error('LIV no contesta. Si la cerraste, vuelve a abrir INICIAR_LIV.cmd.')}
   if(!r.ok){
@@ -416,9 +418,242 @@ function pideLlave(motivo=''){
 // La cuenta se pone aquí, nunca hablando: la contraseña no pasa por Claude ni por
 // el micrófono. Va de esta ventana a LIV, que entra de verdad antes de guardarla.
 const CORREOS_SABIDOS=/@(gmail\.com|googlemail\.com|yahoo\.[a-z.]+|ymail\.com|rocketmail\.com|icloud\.com|me\.com|mac\.com)$/i;
+// ───── Lo que adjuntas al próximo correo ──────────────────────────────
+// Los archivos los pones tú, aquí: con el botón o soltándolos en el panel de correo. Van en el próximo correo
+// que apruebes (o que LIV deje en borradores) y solo en ese. El modelo sabe cómo se llaman; no los abre ni los pone.
+let lleva={archivos:[],pesan:'',caben:'',sello:'',nota:''}, subiendo=0;
+const tirasVivas=new Set();            // cada sitio donde se ven: el panel de correo y la caja de permiso de un correo
+const SIN_ADJUNTOS='[La persona ya no tiene archivos puestos para adjuntar.]';
+const correoPuesto=()=>!!(estado&&estado.correo&&estado.correo.puesta);
+const pesoDe=n=>n>=1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB';
+const sinCodigo=e=>String((e&&e.message)||e).replace(/\s*\[[A-Z][A-Z0-9_]+\]$/,'');
+function pintaLleva(){for(const pinta of [...tirasVivas])pinta()}
+async function miraLleva(){
+  try{lleva=await dame('correo_bandeja',{})}catch(e){}
+  pintaLleva();
+}
+// En la conversación fluida, al agente de voz se le dice qué hay puesto (los nombres). Al de Claude se lo cuenta
+// LIV al empezar su turno.
+function cuentaLleva(){if(sesion){try{sesion.sendContextualUpdate(lleva.nota||SIN_ADJUNTOS)}catch(e){}}}
+async function adjunta(lista){
+  const archivos=[...(lista||[])];
+  if(!archivos.length)return;
+  if(!correoPuesto()){aviso('Para adjuntar archivos, pon antes tu correo: botón «correo».');return}
+  const mal=[];
+  subiendo+=archivos.length;pintaLleva();
+  for(const a of archivos){
+    const nombre=a.name||'adjunto';
+    try{
+      // Lo que no cabe se dice sin mandarlo: un archivo enorme tardaría en subir para nada.
+      if(lleva.tope&&a.size>lleva.tope-(lleva.usado||0))throw Error('«'+nombre+'» pesa '+pesoDe(a.size)+', y por correo caben '+lleva.caben+' entre todos los adjuntos.');
+      lleva=await(await pide('correo_bandeja',a,'application/octet-stream',{'X-Nombre':encodeURIComponent(nombre)})).json();
+    }catch(e){mal.push(sinCodigo(e))}
+    subiendo--;pintaLleva();
+  }
+  if(mal.length)aviso('No se ha adjuntado: '+mal.join(' '),true);
+  cuentaLleva();
+}
+async function quitaLleva(n){
+  try{lleva=await dame('correo_bandeja',n===undefined?{todos:true}:{quita:n})}catch(e){fallo(e);return}
+  pintaLleva();cuentaLleva();
+}
+// Una tira con lo que hay puesto, que se pinta sola cada vez que cambia. Devuelve cómo dejar de pintarla.
+function tiraLleva(caja,{en='panel',alPintar=()=>{}}={}){
+  const elige=document.createElement('input');
+  elige.type='file';elige.multiple=true;elige.hidden=true;
+  elige.setAttribute('aria-label','Archivos para adjuntar');
+  elige.onchange=()=>{const elegidos=[...(elige.files||[])];elige.value='';adjunta(elegidos)};
+  let vista=false;
+  const pinta=()=>{
+    // Una caja que ya no está en la ventana (se decidió, o se borró la conversación) deja de pintarse.
+    if(caja.isConnected)vista=true;
+    else if(vista&&caja.isConnected===false){tirasVivas.delete(pinta);return}
+    const hay=lleva.archivos.length, panel=en==='panel';
+    if(panel)caja.hidden=!correoPuesto();
+    const partes=[];
+    if(hay||!panel){
+      const rotulo=document.createElement('b');
+      rotulo.textContent=panel?'Para el próximo correo':'Tus adjuntos';
+      partes.push(rotulo);
+    }
+    for(const a of lleva.archivos){
+      const uno=document.createElement('span'), nombre=document.createElement('span'), fuera=document.createElement('button');
+      uno.className='lleva-uno';
+      uno.title=a.nombre+' · '+a.peso;
+      nombre.textContent=a.nombre+' · '+a.peso;
+      fuera.type='button';fuera.textContent='✕';fuera.title='No adjuntar «'+a.nombre+'»';
+      fuera.setAttribute('aria-label','No adjuntar '+a.nombre);
+      fuera.onclick=()=>quitaLleva(a.n);
+      uno.append(nombre,fuera);
+      partes.push(uno);
+    }
+    if(subiendo){
+      const sube=document.createElement('span');
+      sube.className='lleva-sube';sube.textContent=subiendo===1?'subiendo un archivo…':'subiendo '+subiendo+' archivos…';
+      partes.push(sube);
+    }
+    const pon=document.createElement('button');
+    pon.type='button';pon.className='lleva-pon';pon.textContent=hay?'Añadir otro':'Adjuntar archivos';
+    pon.title='Elegir archivos de tu PC para adjuntar. También puedes soltarlos aquí.';
+    pon.onclick=()=>elige.click();
+    partes.push(pon);
+    if(panel&&hay>1){
+      const todos=document.createElement('button');
+      todos.type='button';todos.className='lleva-pon';todos.textContent='Quitar todos';
+      todos.onclick=()=>quitaLleva();
+      partes.push(todos);
+    }
+    const nota=document.createElement('span');
+    nota.className='lleva-nota';
+    nota.textContent=panel
+      ?(hay?(hay===1?'1 archivo':hay+' archivos')+' · '+lleva.pesan+' de '+lleva.caben+'. Dime a quién se lo mando: irán en ese correo.'
+           :'O suéltalos aquí. Irán en el próximo correo que me pidas enviar.')
+      :(hay?'Salen con este correo.':'Ninguno. Puedes adjuntar archivos antes de aprobar.');
+    partes.push(nota,elige);
+    caja.replaceChildren(...partes);
+    alPintar();
+  };
+  tirasVivas.add(pinta);
+  pinta();
+  return ()=>{tirasVivas.delete(pinta)};
+}
+// Soltar archivos en la ventana: en el panel de correo, o con un correo esperando tu clic, se adjuntan. En cualquier
+// otro sitio no hacen nada; sin esto el navegador abriría el archivo y LIV desaparecería de su ventana.
+const traeArchivos=e=>!!(e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files'));
+// ¿Hay un correo esperando tu clic? Su caja de permiso lleva la tira de adjuntos.
+const esperaUnCorreo=()=>[...$('hablado').children].some(c=>c.className==='permiso'&&[...c.children].some(k=>k.className==='lleva'));
+const aceptaSueltos=()=>correoPuesto()&&(LivEscenas.cual()==='correo'||esperaUnCorreo());
+function sobreLaVentana(e){
+  if(!traeArchivos(e))return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect=aceptaSueltos()?'copy':'none';
+  document.body.classList.toggle('soltar',aceptaSueltos());
+}
+function sueltaEnLaVentana(e){
+  if(!traeArchivos(e))return;
+  e.preventDefault();
+  document.body.classList.remove('soltar');
+  if(!aceptaSueltos()){
+    aviso(correoPuesto()?'Para adjuntar un archivo a un correo, suéltalo en el panel de Correo.':'Para adjuntar archivos, pon antes tu correo: botón «correo».');
+    return;
+  }
+  const archivos=[];
+  let carpetas=0;
+  const cosas=[...(e.dataTransfer.items||[])];
+  for(const cosa of cosas){
+    if(cosa.kind!=='file')continue;
+    const entrada=cosa.webkitGetAsEntry?cosa.webkitGetAsEntry():null;
+    if(entrada&&entrada.isDirectory){carpetas++;continue}
+    const a=cosa.getAsFile();
+    if(a)archivos.push(a);
+  }
+  if(!cosas.length)archivos.push(...(e.dataTransfer.files||[]));
+  if(carpetas)aviso('Una carpeta no se puede adjuntar: comprímela en un ZIP y suelta el ZIP.',true);
+  adjunta(archivos);
+}
+
+// ───── La imagen de la firma ──────────────────────────────────────────
+// Se rehace aquí antes de guardarla: más pequeña (viaja en cada correo) y sin los datos que una foto lleva
+// escondidos (dónde y con qué se hizo). Un GIF pequeño pasa tal cual, por si se mueve.
+const FIRMA_PESO=1024*1024, FIRMA_ANCHO=960, FIRMA_TALLAS=[['pequeña',160],['mediana',320],['grande',480]];
+async function paraFirma(archivo){
+  if(archivo.type==='image/gif'&&archivo.size<=FIRMA_PESO)return archivo;
+  let dibujo;
+  try{dibujo=await createImageBitmap(archivo)}
+  catch(e){throw Error('Eso no es una imagen que pueda usar de firma. Vale un PNG o un JPG.')}
+  const pinta=(lienzo,tipo,calidad)=>new Promise(listo=>lienzo.toBlob(listo,tipo,calidad));
+  let escala=Math.min(1,FIRMA_ANCHO/dibujo.width);
+  for(let vuelta=0;vuelta<6;vuelta++,escala*=.75){
+    const lienzo=document.createElement('canvas');
+    lienzo.width=Math.max(1,Math.round(dibujo.width*escala));
+    lienzo.height=Math.max(1,Math.round(dibujo.height*escala));
+    const pincel=lienzo.getContext('2d');
+    pincel.drawImage(dibujo,0,0,lienzo.width,lienzo.height);
+    // ¿Tiene partes transparentes? Entonces PNG; si no, lo que menos pese entre PNG y JPG.
+    const puntos=pincel.getImageData(0,0,lienzo.width,lienzo.height).data;
+    let hueca=false;
+    for(let i=3;i<puntos.length;i+=4)if(puntos[i]<250){hueca=true;break}
+    const png=await pinta(lienzo,'image/png');
+    let mejor=png;
+    if(!hueca){
+      const jpg=await pinta(lienzo,'image/jpeg',.9);
+      if(jpg&&(!png||jpg.size<png.size))mejor=jpg;
+    }
+    if(mejor&&mejor.size<=FIRMA_PESO)return mejor;
+  }
+  throw Error('No he podido dejar esa imagen en menos de 1 MB. Prueba con una más pequeña.');
+}
+let firmaVista='';                     // la dirección (blob:) de la imagen de firma que se está enseñando
+function sueltaFirmaVista(){if(firmaVista){try{URL.revokeObjectURL(firmaVista)}catch(e){}firmaVista=''}}
+function cajaFirma(){
+  const caja=document.createElement('div');
+  caja.className='firma';
+  const elige=document.createElement('input');
+  elige.type='file';elige.accept='image/png,image/jpeg,image/gif,image/webp,image/bmp';elige.hidden=true;
+  elige.setAttribute('aria-label','Imagen de firma');
+  let vez=0;
+  const pinta=async(dicho='')=>{
+    const mio=++vez, f=estado.correo&&estado.correo.firma;
+    const dice=document.createElement('p'), pon=document.createElement('button');
+    pon.type='button';pon.textContent=f?'cambiar la imagen':'poner imagen de firma';
+    pon.onclick=()=>elige.click();
+    if(!f){
+      sueltaFirmaVista();
+      dice.textContent=dicho||'Firma: sin imagen. Puedes poner una —tu logo, tu firma escaneada— y la pondré al pie de cada correo que envíe por ti.';
+      caja.replaceChildren(dice,pon,elige);
+      return;
+    }
+    dice.textContent=dicho||'Firma: esta imagen va al pie de cada correo que envío por ti, a '+f.muestra+' píxeles de ancho ('+f.peso+'). Se guarda en este PC.';
+    const img=document.createElement('img');
+    img.alt='Tu imagen de firma';img.width=f.muestra;
+    const tallas=document.createElement('div');
+    tallas.className='anchos';
+    // Solo las tallas que la imagen da de sí: no se estira.
+    for(const [nombre,ancho] of FIRMA_TALLAS.filter(([,ancho],i)=>ancho<=f.ancho||i===0)){
+      const b=document.createElement('button'), queda=Math.min(ancho,f.ancho);
+      b.type='button';b.textContent=nombre;b.title=queda+' píxeles de ancho';
+      if(f.muestra===queda)b.className='anchoactivo';
+      b.onclick=async()=>{
+        try{estado=await dame('correo_firma',{ancho:queda})}catch(err){fallo(err)}
+        pinta();
+      };
+      tallas.append(b);
+    }
+    const quita=document.createElement('button');
+    quita.type='button';quita.textContent='quitar la imagen';
+    quita.onclick=async()=>{
+      try{estado=await dame('correo_firma',{quita:true})}catch(err){fallo(err)}
+      pinta();
+    };
+    caja.replaceChildren(dice,img,tallas,pon,quita,elige);
+    try{
+      const blob=await(await pide('correo_firma_ve',{})).blob();
+      if(mio!==vez)return;
+      sueltaFirmaVista();
+      firmaVista=URL.createObjectURL(blob);
+      img.src=firmaVista;
+    }catch(err){if(mio===vez)dice.textContent='La imagen de la firma no se puede leer: ponla otra vez.'}
+  };
+  elige.onchange=async()=>{
+    const archivo=elige.files&&elige.files[0];
+    elige.value='';
+    if(!archivo)return;
+    await pinta('Preparando la imagen…');
+    let dicho='';
+    try{
+      const lista=await paraFirma(archivo);
+      estado=await(await pide('correo_firma',lista,'application/octet-stream')).json();
+    }catch(err){dicho='No se ha puesto: '+sinCodigo(err)}
+    pinta(dicho);
+  };
+  pinta();
+  return caja;
+}
+
 function pideCorreo(){
   const vieja=$('buzon');
   if(vieja)vieja.remove();
+  sueltaFirmaVista();
   const puesto=estado.correo&&estado.correo.puesta;
   const caja=document.createElement('form');
   caja.className='llave';caja.id='buzon';
@@ -435,11 +670,11 @@ function pideCorreo(){
     quita.type='button';quita.textContent='quitar la cuenta';
     quita.onclick=async()=>{
       quita.disabled=true;
-      try{estado=await dame('correo_quita');cierra();pintaEstado();di('Cuenta de correo quitada de este PC.','hace')}
+      try{estado=await dame('correo_quita');cierra();pintaEstado();miraLleva();di('Cuenta de correo quitada de este PC.','hace')}
       catch(err){fallo(err)}
       finally{quita.disabled=false}
     };
-    caja.append(texto,quita,deja);
+    caja.append(texto,cajaFirma(),quita,deja);
     $('hablado').append(caja);
     document.body.classList.add('hablando');
     return;
@@ -484,6 +719,7 @@ function pideCorreo(){
       clave.value='';
       cierra();aviso();pintaEstado();
       di('Correo puesto: he entrado a leer y a enviar. Ya puedes preguntarme qué correo tienes.','hace');
+      miraLleva();
     }catch(err){fallo(err)}
     finally{boton.disabled=false;boton.textContent='entrar y guardar'}
   };
@@ -1013,6 +1249,7 @@ function pasa(ev){
       const linea=di(ev.ve+(ev.ok?'':' · '+(ev.dice||'falló')),'hace');
       if(!ev.ok)linea.classList.add('falla');
       if(ev.sale)linea.classList.add('sale');
+      if(ev.bandeja)miraLleva();                       // un correo se ha llevado lo que adjuntaste
       LivTablero.paso(ev);
       LivEscenas.paso(ev);                             // si el paso es de un tema, se enseña su panel
       parrafo=null;
@@ -1045,9 +1282,19 @@ function permiso(ev,alDecidir){
     orden.textContent=ev.detalle;
     partes.push(orden);
   }
+  let sueltaTira=()=>{};
+  if(ev.bandeja){
+    // Un correo: lo que tú adjuntas se ve aquí, vivo, y sale con él. Mientras sube un archivo no se puede aprobar.
+    const tira=document.createElement('div');
+    tira.className='lleva';
+    partes.push(tira);
+    sueltaTira=tiraLleva(tira,{en:'permiso',alPintar:()=>{si.disabled=subiendo>0}});
+  }
   const decide=async quiere=>{
     if(!alDecidir&&ocupada){aviso('Espera a que termine lo que estoy haciendo.');return}
+    if(quiere&&ev.bandeja&&subiendo){aviso('Espera a que termine de subir lo que adjuntas.');return}
     si.disabled=no.disabled=true;
+    sueltaTira();
     caja.remove();
     LivTablero.paso({decide:quiere});
     if(alDecidir)await alDecidir(quiere);else await turno('permiso',{n:ev.n,si:quiere});
@@ -1281,6 +1528,7 @@ function cargaAgentes(){
   });
 }
 function hechoFluido(r){
+  if(r.bandeja)miraLleva();                            // un correo se ha llevado lo que adjuntaste
   LivTablero.paso(r);
   LivEscenas.paso(r);
   const linea=di(r.ve+(r.ok?'':' · '+(r.dice||'falló')),'hace');
@@ -1297,7 +1545,7 @@ function manoFluida(nombre){
       // No se hace: espera tu clic con la orden a la vista. Al decidir, se le cuenta al agente.
       LivTablero.paso({ve:r.ve,espera:true});
       LivEscenas.paso(r);
-      permiso({ve:r.ve,detalle:r.detalle},async quiere=>{
+      permiso({ve:r.ve,detalle:r.detalle,bandeja:r.bandeja},async quiere=>{
         let d;
         try{d=await dame('fluida_decide',{n:r.permiso,si:quiere})}catch(e){fallo(e);return}
         hechoFluido(d);
@@ -1454,6 +1702,7 @@ async function conversaFluida(){
     if(cerrada){try{abierta.endSession()}catch(e){}return}
     sesion=abierta;viva=true;empezoFluida=performance.now();marcha=nuevaMarcha(via);
     if(dado.nota){try{sesion.sendContextualUpdate(dado.nota)}catch(e){}}
+    if(lleva.nota){try{sesion.sendContextualUpdate(lleva.nota)}catch(e){}}    // lo que ya tenías puesto para adjuntar
     pon('escuchando');
     bocaReloj=setInterval(oyeLaConversacion,50);
   }catch(e){
@@ -1500,6 +1749,9 @@ $('mic').onclick=()=>{viva?cuelga():conversa()};
 $('nucleo').onclick=()=>{callaYa()};
 // Esc la calla; si no había nada que callar, vuelve con ella desde el panel que se esté viendo.
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!callaYa())LivEscenas.vuelve()});
+document.addEventListener('dragover',sobreLaVentana);
+document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('soltar')});
+document.addEventListener('drop',sueltaEnLaVentana);
 
 // ───── Conversar escribiendo ─────────────────────
 $('barra').onsubmit=async e=>{
@@ -1651,6 +1903,11 @@ const MANOS={
   escribe:texto=>{LivEscenas.escribir(true);$('dicho').value=texto;$('dicho').focus()},
   calla:()=>callaYa(),
   ponCorreo:()=>{if(estado){LivEscenas.pon('ella');pideCorreo()}},
+  // Las imágenes y los adjuntos del correo que se ve. Van del PC a la ventana; no pasan por el modelo.
+  imagen:async cuerpo=>URL.createObjectURL(await(await pide('correo_imagen',cuerpo)).blob()),
+  suelta:url=>{try{URL.revokeObjectURL(url)}catch(e){}},
+  adjunto:cuerpo=>dame('correo_adjunto',cuerpo),
+  carpeta:()=>dame('correo_carpeta'),
   refresca:()=>vigila(),
 };
 async function arranca(){
@@ -1661,6 +1918,8 @@ async function arranca(){
   try{estado=await dame('estado')}
   catch(e){fallo(e);return}
   pintaEstado();
+  tiraLleva($('correoLleva'));
+  if(correoPuesto())miraLleva();
   pon('reposo');
   miraMicro();
   setInterval(late,PULSO);
