@@ -767,11 +767,7 @@ def carpetas(ruta=None) -> dict:
         sitio = pc.carpeta(nombre)
         if sitio is not None:
             atajos.append({"nombre": rotulo, "ruta": str(sitio.resolve())})
-    try:
-        nubes = sorted(h for h in casa.iterdir() if h.name.lower().startswith("onedrive") and h.is_dir())
-    except OSError:
-        nubes = []
-    atajos += [{"nombre": nube.name, "ruta": str(nube)} for nube in nubes[:3]]
+    atajos += [{"nombre": nube.name, "ruta": str(nube)} for nube in pc.nubes()[:3]]
     return {"ruta": str(actual), "nombre": migas[-1]["nombre"], "migas": migas,
             "sube": str(actual.parent) if actual != casa else "",
             "carpetas": [{"nombre": nombre, "ruta": str(actual / nombre)} for nombre in hijos[:CARPETAS]],

@@ -227,6 +227,24 @@ def paneles():
     return not falta, " · ".join(partes) + (f" · NO SE PUDO MEDIR: {', '.join(falta)}" if falta else "")
 
 
+def carpetas():
+    """Si LIV llega a tus carpetas y a OneDrive. Ni nombres ni rutas van al informe."""
+    suyas, documentos = pc.nubes(), pc.carpeta("documentos")
+    if documentos is None:
+        dicho = "no encuentro Documentos"
+    elif any(nube in documentos.resolve().parents for nube in suyas):
+        dicho = "Documentos esta en OneDrive"
+    else:
+        dicho = "Documentos esta en este PC"
+    if suyas:
+        dicho += f" · OneDrive: {len(suyas)} dentro de tu carpeta de usuario, LIV entra"
+    elif pc.nube_fuera():
+        return False, dicho + " · OneDrive esta fuera de tu carpeta de usuario: LIV no entra ahi"
+    else:
+        dicho += " · no hay OneDrive"
+    return documentos is not None, dicho
+
+
 def el_tiempo():
     """El panel del tiempo. Solo pregunta si hay ciudad puesta, y la ciudad no va al informe."""
     donde = tiempo.sitio()
@@ -348,6 +366,7 @@ PASOS = (
     ("Claude ve la pantalla", mira),
     ("Teclas de medios", teclas),
     ("Paneles de la ventana", paneles),
+    ("Tus carpetas", carpetas),
     ("El tiempo", el_tiempo),
     ("El correo", el_correo),
     ("Programas conectados", conexiones),

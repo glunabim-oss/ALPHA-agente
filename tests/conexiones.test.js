@@ -169,6 +169,16 @@ test('Los scripts están apagados y solo los enciende la persona, donde los hay'
   assert.equal(v.ids.xScriptsSi.checked,false,'manda lo que dice este PC, no la casilla');
 });
 
+test('Si parte de GELA está solo en la nube se dice, esté conectada o no',async()=>{
+  const aviso='Parte de GELA está solo en la nube.';
+  const v=await abre(PANEL({gela:{estado:'lista',falta:'',carpeta:'/casa/GELA',aviso}}));
+  v.elige('GELA');
+  assert.equal(v.ids.xContesta.textContent,aviso);
+  assert.equal(v.ids.xContesta.hidden,false);
+  v.elige('Monday');
+  assert.equal(v.ids.xContesta.hidden,true);
+});
+
 test('La carpeta de GELA se elige andando por las tuyas',async()=>{
   const v=await abre();
   v.elige('GELA');

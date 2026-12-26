@@ -1,14 +1,37 @@
 """La comprobación de una pasada: que no se pare, que no mienta y que pida bien."""
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
-from nucleo import comprobar, nube
+from nucleo import comprobar, nube, pc
 from nucleo.errores import Fallo
 from tests.apoyo import Red, casa_de_prueba, respuesta
 
 
 def T(texto):
     return {"type": "text", "text": texto}
+
+
+class CarpetasTests(unittest.TestCase):
+    def test_it_says_whether_she_reaches_onedrive_without_names_or_paths(self):
+        casa = Path(tempfile.mkdtemp(prefix="liv-casa-")).resolve()
+        self.addCleanup(shutil.rmtree, casa, True)
+        nube_suya = casa / "OneDrive - Estudio"
+        (nube_suya / "Documentos").mkdir(parents=True)
+        with mock.patch.object(pc, "carpeta", return_value=nube_suya / "Documentos"), \
+                mock.patch.object(pc, "nubes", return_value=[nube_suya]):
+            bien, dicho = comprobar.carpetas()
+        self.assertTrue(bien)
+        self.assertIn("en OneDrive", dicho)
+        self.assertNotIn("Estudio", dicho)
+        self.assertNotIn(str(casa), dicho)
+        with mock.patch.object(pc, "carpeta", return_value=casa), mock.patch.object(pc, "nubes", return_value=[]), \
+                mock.patch.object(pc, "nube_fuera", return_value=nube_suya):
+            bien, dicho = comprobar.carpetas()
+        self.assertFalse(bien)
+        self.assertIn("fuera de tu carpeta de usuario", dicho)
 
 
 class NoSeParaTests(unittest.TestCase):

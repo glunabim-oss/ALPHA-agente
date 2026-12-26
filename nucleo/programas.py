@@ -32,7 +32,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import enlaces, google, llaves, lugar, proyectos
+from . import enlaces, google, llaves, lugar, pc, proyectos
 from .errores import Fallo
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -334,6 +334,18 @@ def puente(carpeta: Path) -> Path | None:
         if hay:
             return hay[0]
     return None
+
+
+def _a_medias(carpeta: Path) -> bool:
+    """Si parte del motor esta solo en la nube: el primer calculo esperaria a que baje, o no podria."""
+    for sitio in (carpeta / "gela-mc", carpeta / "gela-mc" / "engine", carpeta / "gela-mc" / "liv"):
+        try:
+            with os.scandir(sitio) as dentro:
+                if any(a.is_file() and pc.sin_bajar(a.path) for a in dentro):
+                    return True
+        except OSError:
+            continue
+    return False
 
 
 def _gela() -> tuple[Path | None, str]:
@@ -871,6 +883,9 @@ def _fila(p: Programa) -> dict:
         fila["programa"] = _instalado(p.id)
     if p.id == "gela":
         fila["carpeta"] = str(dato.get("carpeta") or "")
+        if fila["carpeta"] and que != "carpeta" and _a_medias(Path(fila["carpeta"])):
+            fila["aviso"] = ("Parte de GELA está solo en la nube, sin bajar a este PC. En el Explorador, botón derecho en "
+                             "su carpeta y «Mantener siempre en este dispositivo».")
     if p.id == "blender" and dato.get("complemento") is False:
         fila["complemento"] = False
     return {**fila, "estado": estado, "dice": dicho, "falta": que, "pagina": p.pagina, "revisada": p.revisada,

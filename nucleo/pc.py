@@ -44,15 +44,96 @@ CARPETAS = {
 }
 
 
+# Donde las apunta Windows. Es lo que manda: OneDrive, otro idioma o una mudanza cambian el sitio, y la
+# carpeta de antes puede seguir en el disco, vacia.
+_REGISTRO = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+_APUNTADAS = {"escritorio": "Desktop", "documentos": "Personal", "descargas": "{374DE290-123F-4565-9164-39C4925E467B}",
+              "imagenes": "My Pictures", "musica": "My Music", "videos": "My Video"}
+# Un archivo de OneDrive que se ve en la carpeta pero no se ha bajado: Windows lo marca con uno de estos.
+_SIN_BAJAR = 0x1000 | 0x40000 | 0x400000
+
+
+def _segun_windows(clave: str) -> Path | None:
+    if not WINDOWS or clave not in _APUNTADAS:
+        return None
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _REGISTRO) as llave:
+            dicho, _tipo = winreg.QueryValueEx(llave, _APUNTADAS[clave])
+    except OSError:
+        return None
+    return Path(os.path.expandvars(str(dicho)))
+
+
+def _en_casa(sitio: Path) -> bool:
+    """Si es una carpeta que existe y esta dentro de la de usuario."""
+    try:
+        return sitio.is_dir() and Path.home().resolve() in sitio.resolve().parents
+    except (OSError, RuntimeError):
+        return False
+
+
+def _nubes_dichas() -> list[Path]:
+    """Donde dice OneDrive que tiene su carpeta: la personal y la de empresa."""
+    return [Path(os.environ[n]) for n in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer") if os.environ.get(n)]
+
+
+def nubes() -> list[Path]:
+    """Tus carpetas de OneDrive, las que estan dentro de tu carpeta de usuario: «OneDrive», «OneDrive - Empresa»…"""
+    try:
+        halladas = sorted(h for h in Path.home().iterdir() if h.name.lower().startswith("onedrive"))
+    except OSError:
+        halladas = []
+    out: list[Path] = []
+    for sitio in _nubes_dichas() + halladas:
+        if _en_casa(sitio) and sitio.resolve() not in out:
+            out.append(sitio.resolve())
+    return out
+
+
+def nube_fuera(ruta: Path | None = None) -> Path | None:
+    """La carpeta de OneDrive que se ha puesto fuera de la de usuario, donde LIV no entra. Con una ruta,
+    solo si esa ruta esta en ella."""
+    for sitio in _nubes_dichas():
+        try:
+            real = sitio.resolve()
+            if real.is_dir() and not _en_casa(sitio) and (ruta is None or real == ruta or real in ruta.parents):
+                return real
+        except (OSError, RuntimeError):
+            continue
+    return None
+
+
+def sin_bajar(ruta) -> bool:
+    """Si un archivo esta solo en la nube: se ve en la carpeta, pero lo de dentro no esta en este PC."""
+    try:
+        return bool(getattr(os.stat(ruta), "st_file_attributes", 0) & _SIN_BAJAR)
+    except OSError:
+        return False
+
+
+def clave_de(nombre: str) -> str:
+    """Como se busca una carpeta por su nombre dicho: «la carpeta de mis documentos» es «documentos»."""
+    clave = plano(nombre).removeprefix("la ").removeprefix("carpeta de ").removeprefix("carpeta ")
+    for sobra in ("mis ", "mi ", "el ", "la ", "las "):
+        clave = clave.removeprefix(sobra)
+    return "onedrive" if clave in ("one drive", "nube") else clave
+
+
 def carpeta(nombre: str) -> Path | None:
     """La carpeta conocida que se llama asi, si existe."""
-    clave = plano(nombre).removeprefix("carpeta de ").removeprefix("carpeta ")
-    clave = clave.removeprefix("mis ").removeprefix("el ").removeprefix("la ").removeprefix("las ")
+    clave = clave_de(nombre)
     casa = Path.home()
     if clave in ("personal", "usuario", "inicio", "casa"):
         return casa
+    if clave.startswith("onedrive"):
+        suyas = nubes() if clave == "onedrive" else [n for n in nubes() if plano(n.name) == clave]
+        return suyas[0] if suyas else None           # dicho a secas, la que Windows da por principal
+    apuntada = _segun_windows(clave)
+    if apuntada is not None and _en_casa(apuntada):
+        return apuntada
     for sub in CARPETAS.get(clave, ()):
-        for base in (casa, casa / "OneDrive"):
+        for base in (casa, *nubes()):
             if (base / sub).is_dir():
                 return base / sub
     return None
