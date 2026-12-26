@@ -83,6 +83,11 @@ jobs:
             if ($p.HasExited) { break }
           }
           Get-Content salida.txt, errores.txt
+          if (-not $abierta) {
+            $edge = @(Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'")
+            "procesos de Edge: $($edge.Count) - de LIV: $(@($edge | Where-Object { $_.CommandLine -match '--app=' }).Count)"
+            Get-Process | Where-Object { $_.Name -match 'edgeupdate|setup' } | ForEach-Object { 'en marcha: ' + $_.Name }
+          }
           if (-not $abierta) { throw 'LIV no ha llegado a abrir su ventana.' }
           # La ventana es un Edge de verdad, y cuenta que permiso de microfono ve: ya tiene que estar dado.
           $micro = $false

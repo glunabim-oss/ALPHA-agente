@@ -69,12 +69,16 @@ def main() -> int:
     else:
         print("Esta ventana negra puede quedarse minimizada. Para cerrar LIV, usa «cerrar».")
         ventana.minimiza_consola()
-    vista, micro = False, ""
+    vista, micro, vigia = False, "", ventana.Vigia(proceso, servidor.enlace, lugar.VENTANA)
     try:
         while not liv.salir.wait(timeout=2):
             if liv.pulso and not vista:
                 vista = True
                 print("La ventana de LIV esta abierta y responde.", flush=True)
+            elif not vista:
+                aviso = vigia.mira()
+                if aviso:
+                    print(aviso, flush=True)
             if liv.micro and liv.micro != micro:
                 micro = liv.micro
                 print(MICRO.get(micro, ""), flush=True)

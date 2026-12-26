@@ -2,12 +2,13 @@
 import datetime as dt
 import os
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
 
-from nucleo import archivos, avisos, memoria, pc
+from nucleo import archivos, avisos, lugar, memoria, pc
 from nucleo.errores import Fallo
 from tests.apoyo import casa_de_prueba
 
@@ -56,6 +57,67 @@ class AbrirTests(unittest.TestCase):
         with self.assertRaises(Fallo) as mal:
             pc.tecla("borrar_todo")
         self.assertEqual(mal.exception.code, "TECLA_NO")
+
+
+class GuardarTests(unittest.TestCase):
+    """Lo que LIV guarda no se pierde porque otro lo este leyendo, ni porque no se deje leer un instante."""
+
+    def setUp(self):
+        self.ruta = casa_de_prueba(self) / "cosas.json"
+        for parche in (mock.patch.object(lugar, "_SIN_LEER", set()), mock.patch.object(lugar, "PAUSA", 0.005)):
+            parche.start()
+            self.addCleanup(parche.stop)
+
+    def test_reading_while_saving_never_sees_an_empty_house_nor_makes_saving_fail(self):
+        lugar.guarda(self.ruta, {"n": 0})
+        malas, fin = [], threading.Event()
+
+        def mira():
+            while not fin.is_set():
+                visto = lugar.lee(self.ruta, None)
+                if visto is None:
+                    malas.append("vacio")
+
+        def suma():
+            try:
+                for n in range(150):
+                    lugar.guarda(self.ruta, {"n": n, "relleno": "x" * 4000})
+            except OSError as exc:
+                malas.append(type(exc).__name__)
+        hilos = [threading.Thread(target=mira) for _ in range(3)] + [threading.Thread(target=suma) for _ in range(2)]
+        for hilo in hilos:
+            hilo.start()
+        for hilo in hilos[3:]:
+            hilo.join(60)
+        fin.set()
+        for hilo in hilos[:3]:
+            hilo.join(10)
+        self.assertEqual(malas, [])
+        self.assertEqual(lugar.lee(self.ruta, {})["n"], 149)
+
+    def test_a_file_held_for_a_moment_by_someone_else_is_tried_again(self):
+        lugar.guarda(self.ruta, {"n": 1})
+        de_verdad, veces = os.replace, []
+
+        def ocupado(origen, destino):
+            veces.append(1)
+            if len(veces) < 4:
+                raise PermissionError(13, "ocupado")
+            de_verdad(origen, destino)
+        with mock.patch.object(lugar.os, "replace", side_effect=ocupado):
+            lugar.guarda(self.ruta, {"n": 2})
+        self.assertEqual((len(veces), lugar.lee(self.ruta, {})), (4, {"n": 2}))
+
+    def test_what_could_not_be_read_is_never_written_over(self):
+        lugar.guarda(self.ruta, {"citas": [1, 2, 3]})
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError(13, "ocupado")):
+            visto = lugar.lee(self.ruta, {})
+        self.assertEqual(visto, {})
+        with self.assertRaises(PermissionError):
+            lugar.guarda(self.ruta, {**visto, "nueva": 4})
+        self.assertEqual(lugar.lee(self.ruta, {}), {"citas": [1, 2, 3]}, "lo que habia sigue ahi")
+        lugar.guarda(self.ruta, {"citas": [1, 2, 3, 4]})
+        self.assertEqual(lugar.lee(self.ruta, {}), {"citas": [1, 2, 3, 4]}, "y despues se guarda con normalidad")
 
 
 class NubeTests(unittest.TestCase):
