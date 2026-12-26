@@ -160,6 +160,14 @@ mueve la boca con la voz. Debajo, el micrófono; y cuando habla, en grande,
 lo que dice. «Escribir» abre la barra de escribir (o ponte a teclear sin
 más); «Callar», tocar su cara o Esc la callan.
 
+LIV ES UNA FIGURA EN TRES DIMENSIONES, de cuerpo entero. Debajo de ella
+eliges cuánto se ve: «Rostro», «Medio cuerpo» o «Cuerpo entero»; se acuerda
+para la próxima vez. Respira, te sigue con la mirada, escucha, piensa y, al
+hablar, mueve los labios con la voz y acompaña con las manos lo que dice.
+Todo se calcula en tu PC: no gasta clave ni internet. Si el PC no puede con
+ella, LIV se queda con su retrato de siempre y todo lo demás sigue igual. Si
+en Windows tienes quitados los efectos de animación, se mueve lo justo.
+
 Abajo a la izquierda, en pequeño, lo gastado: lo de Claude en el mes y, si
 has puesto su clave, lo de ElevenLabs (los créditos usados, los que da tu
 plan, los que quedan y cuándo se renuevan). Con la ventana estrecha va en

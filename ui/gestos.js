@@ -3,17 +3,21 @@
    suena su voz, donde anda el raton) sale, cuadro a cuadro, el giro de cada hueso y el peso de cada
    forma de la cara. Lo pinta ui/cuerpo.js sobre el modelo (ui/liv.glb).
 
-     const a = LivGestos.crea(reposo, {azar, calma, postura})
-     a.paso(dt, {fase, voz, mira, encuadre})           un cuadro: devuelve {giros, cadera, formas, boca}
+     const a = LivGestos.crea(reposo, {azar, calma, postura, suelo})
+     a.paso(dt, {fase, voz, mira, encuadre, ancho})    un cuadro: devuelve {giros, cadera, formas, boca}
      a.gesto(nombre)                                   un gesto suelto: uno de LivGestos.GESTOS
-     a.dice(texto)                                     lo que va a decir: si pide un gesto, lo hace
-     LivGestos.pista(texto)                            que gesto pide una frase (o '')
+     a.dice(texto, lado)                               lo que va a decir: si pide un gesto, lo hace
+     LivGestos.pista(texto, lado)                      que gesto pide una frase (o '')
 
    `reposo` son los huesos del modelo en su postura de partida: de cada uno, {nombre, local, mundo, sitio,
    pos}: su giro respecto de su padre y en el mundo, donde esta en el mundo y, si se sabe, su posicion
    respecto de su padre. `postura` es la de la hoja de diseno (ui/liv-postura-hoja.json), por si trae los
-   dedos. De cada cuadro salen `giros` (de cada hueso, su giro respecto de su padre), `cadera` (lo que hay
-   que sumarle a la posicion de la cadera, en sus mismas unidades) y `formas` (el peso de cada forma de la cara).
+   dedos; `suelo`, la altura a la que pisa (si no se dice, la del hueso mas bajo). De cada cuadro salen
+   `giros` (de cada hueso, su giro respecto de su padre), `cadera` (lo que hay que sumarle a la posicion de
+   la cadera, en sus mismas unidades) y `formas` (el peso de cada forma de la cara).
+
+   `lado` dice hacia donde cae lo que ensena la ventana: 1, a la izquierda de ella; -1, a su derecha; 0, a ningun
+   lado (y entonces no lo senala).
 
    Ella mira hacia +Z, con +Y arriba y +X a su izquierda; los giros van en radianes. Las medidas de las
    posturas van en metros de una figura con un brazo de 46,5 cm: se llevan a la talla del modelo, que puede
@@ -25,6 +29,11 @@
    Las capas, de abajo arriba: la postura (el peso en los pies, la respiracion), la cabeza y la mirada
    (los ojos llegan antes, la cabeza los sigue con su peso), la cara (parpadeo, expresion, labios), los
    brazos de lo que esta haciendo (reposo, hablar, pensar) y, encima, el gesto suelto que se pida.
+
+   Los gestos se hacen donde se vean. `encuadre` dice cuanto se ve de ella (de 0, el rostro, a 1, entera) y
+   `ancho`, cuanto se ve a cada lado de ella a la altura de los hombros (en las medidas del mundo): la mano
+   que saluda o senala no sale del cuadro, y si se la ve tan de cerca que no cabria, el gesto se queda en la
+   cara y la cabeza (y al pensar no se lleva la mano a la barbilla: asomaria cortada por el borde).
 
    Es una asistente, no un dibujo animado: los gestos son cortos y contenidos, al hablar las manos no
    suben del pecho, y casi siempre te mira a ti. */
@@ -94,18 +103,26 @@ const EJE_X = [1, 0, 0], EJE_Y = [0, 1, 0], EJE_Z = [0, 0, 1];
 const q_gesto = (cabeceo, giro, ladeo) => q_por(q_eje(EJE_Y, giro), q_por(q_eje(EJE_X, cabeceo), q_eje(EJE_Z, ladeo)));
 
 /* ---------- lo que pide una frase ---------- */
-const sin_tildes = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// Las tildes cuentan: el si de una condicion (si quieres...) no es el de decir que si, ni el no se de otra cosa (no se lo he
+// dicho) es el de no saber. Sin su tilde valen solo si ahi acaba la frase o hay una pausa; donde la tilde no decide, da igual.
+const FIN = '(?![\\p{L}\\p{N}])', CORTA = '\\s*(?:[,.;:!?\u2026)\u00bb"]|$)';      // que acabe la palabra; y que ahi haya una pausa
+const empieza_por = (...frases) => new RegExp('^[^\\p{L}\\p{N}]*(?:' + frases.join('|') + ')', 'u');
 const PISTAS = [
-  ['saluda', /^\W*(hola|buenos dias|buenas tardes|buenas noches|buenas\b|bienvenid[oa]|adios|hasta (luego|pronto|manana|la vista)|nos vemos|que descanses)/],
-  ['reverencia', /^\W*(gracias|muchas gracias|de nada|no hay de que|un placer|encantada|a ti\b)/],
-  ['encoge', /^\W*(no lo se|no se\b|no estoy segura|no puedo|no he podido|no lo encuentro|no encuentro|lo siento|perdona|vaya\b|me temo)/],
-  ['pulgar', /^\W*(hecho|listo|ya esta|perfecto|estupendo|genial|conseguido)/],
-  ['asiente', /^\W*(si\b|claro|por supuesto|de acuerdo|entendido|vale\b|exacto|eso es|ahora mismo|enseguida|voy\b)/],
-  ['niega', /^\W*(no\b|que va|para nada|en absoluto|todavia no|aun no)/],
+  ['saluda', empieza_por('hola' + FIN, 'buenos d[ií]as', 'buenas tardes', 'buenas noches', 'buenas' + CORTA, 'bienvenid[oa]', 'adi[oó]s',
+                         'hasta (?:luego|pronto|ma[nñ]ana|la vista)', 'nos vemos', 'que descanses')],
+  ['reverencia', empieza_por('gracias', 'muchas gracias', 'de nada' + FIN, 'no hay de qu[eé]', 'un placer', 'encantada', 'a ti' + FIN)],
+  ['encoge', empieza_por('no lo s[eé]' + FIN, 'no sé' + FIN, 'no se' + CORTA, 'no se puede', 'no estoy segura', 'no puedo', 'no he podido', 'no lo encuentro',
+                         'no lo he encontrado', 'no encuentro', 'no he encontrado', 'lo siento', 'perdona', 'vaya' + FIN, 'me temo')],
+  ['pulgar', empieza_por('hecho' + FIN, 'listo' + FIN, 'ya está' + FIN, 'ya esta' + CORTA, 'perfecto', 'estupendo', 'genial', 'conseguido')],
+  ['asiente', empieza_por('sí' + FIN, 'si' + CORTA, 'claro' + FIN, 'por supuesto', 'de acuerdo', 'entendido', 'vale' + FIN, 'exacto', 'eso es' + FIN, 'ahora mismo',
+                          'enseguida', 'voy' + FIN)],
+  ['niega', empieza_por('no' + FIN, 'qu[eé] va' + FIN, 'para nada', 'en absoluto', 'todav[ií]a no' + FIN, 'a[uú]n no' + FIN)],
+  ['senala', empieza_por('mira' + FIN, 'aqu[ií] (?:l[oa]s? )?(?:tienes|est[aá]n?|va)' + FIN, 'ah[ií] (?:l[oa]s? )?(?:tienes|est[aá]n?|va)' + FIN,
+                         'te l[oa]s? (?:enseño|muestro|pongo|dejo)' + FIN)],
 ];
-function pista(texto){
-  const t = sin_tildes(texto).slice(0, 80);
-  for(const [nombre, patron] of PISTAS) if(patron.test(t)) return nombre;
+function pista(texto, lado = 0){
+  const t = String(texto || '').slice(0, 80).normalize('NFC').toLowerCase();
+  for(const [nombre, patron] of PISTAS) if(patron.test(t)) return nombre !== 'senala' ? nombre : lado > 0 ? 'senala_izquierda' : lado < 0 ? 'senala_derecha' : '';
   return '';
 }
 
@@ -113,38 +130,46 @@ function pista(texto){
    En [fuera, arriba, delante], desde el hombro de ese lado (o desde `desde`: 'barbilla', 'cabeza', 'pecho'...).
    muneca: donde va; codo: hacia donde tira el codo; mano: hacia donde apunta; palma: hacia donde mira;
    dedos, indice y pulgar: cuanto se cierran, de 0 (la mano abierta del modelo) a 1 (el puno); hombro: cuanto
-   sube, de 0 a 1. */
+   sube, de 0 a 1; por: la postura por la que pasa de camino, si por el camino corto quedaria mal. */
 const REPOSO = {muneca: [.096, -.438, .040], codo: [.35, -.2, -1], mano: [.05, -.98, .15], palma: [-1, 0, -.1], dedos: .15, pulgar: .45};
-const HABLA_BAJO = {muneca: [-.035, -.292, .225], codo: [.7, -1, -.6], mano: [-.3, -.02, .95], palma: [-.8, .58, -.15], dedos: .14, pulgar: .3};
+// Las dos manos bajas, delante del vientre: cada una se mece por su cuenta, y entre las yemas de una y otra quedan siempre unos centimetros.
+const HABLA_BAJO = {muneca: [-.018, -.292, .225], codo: [.7, -1, -.6], mano: [-.23, -.02, .97], palma: [-.8, .58, -.15], dedos: .14, pulgar: .3};
 const HABLA_ALTO = {muneca: [.03, -.215, .275], codo: [.75, -1, -.45], mano: [-.2, .14, .97], palma: [-.6, .8, 0], dedos: .08, pulgar: .22};
 // Pensando: los nudillos de la derecha junto a la barbilla, y el otro brazo cruzado por delante, con la mano bajo ese codo.
 const PIENSA = {desde: 'barbilla', muneca: [.036, -.070, .098], codo: [.35, -1, .3], mano: [-.26, .6, -.75], palma: [.1, -.3, -.95], dedos: .7, indice: .55, pulgar: .3};
 const PIENSA_APOYO = {muneca: [-.185, -.18, .25], codo: [.8, -1, .5], mano: [-.97, .1, .05], palma: [0, .25, -.97], dedos: .3, pulgar: .3};
 
+// Al saludar, la mano sube (y baja) por delante del hombro, como si doblara el codo: no a un lado, en arco.
+const SALUDA_POR = {muneca: [-.02, -.18, .30], codo: [.35, -1, -.3], mano: [-.1, .75, .65], palma: [-.75, .1, .6], dedos: .1};
+
 /* ---------- los gestos sueltos ----------
    Cada uno dice cuanto dura y, para un momento k (de 0 a 1; t, en segundos), que pide: los brazos D e I
    (una postura, como arriba) y cuanto mandan sobre lo que hubiera (peso), lo que suma a la cabeza y al
-   torso [cabeceo, giro, ladeo], y las formas de la cara. `c.cerca` dice si se la ve de cerca (1) o entera (0). */
+   torso [cabeceo, giro, ladeo], y las formas de la cara. `c.cerca` dice si se la ve de cerca (1) o entera (0),
+   y `c.fuera`, cuanto puede separarse la muneca del hombro, hacia fuera, sin que una mano levantada salga del
+   cuadro. Cada gesto le quita ademas lo suyo: lo que inclina la mano hacia fuera, y lo que se la ve mas grande
+   por adelantarla hacia la camara. */
 const sube_baja = (k, entra, sale) => entre(0, entra, k)*(1 - entre(1 - sale, 1, k));
 const GESTOS = {
   // Saluda con la mano derecha: la sube junto a la cara y la mueve de lado a lado.
   saluda: {dura: 2.7, hace(k, t, c){
     const p = sube_baja(k, .2, .24), va = Math.sin(t*13.2)*entre(.12, .3, k)*(1 - entre(.72, .9, k));
-    return {peso: p, D: {muneca: [mezcla(.215, .105, c.cerca) + va*.022, mezcla(.19, .215, c.cerca), mezcla(.17, .2, c.cerca)], codo: [.75, -1, .1],
-                         mano: [va*.42 + .06, 1, .08], palma: [0, .05, 1], dedos: .06},
+    const x = tope(c.fuera - .08, .04, .215);            // con poco sitio a los lados, la mano mas cerca de la cara y el codo mas pegado
+    return {peso: p, D: {muneca: [x + va*.022, mezcla(.19, .215, c.cerca), mezcla(.17, .2, c.cerca)], codo: [mezcla(.3, .75, entre(.04, .215, x)), -1, .1],
+                         mano: [va*.42 + .06, 1, .08], palma: [0, .05, 1], dedos: .06, por: SALUDA_POR},
             cabeza: [0, 0, -.09*p], formas: {mouthSmileLeft: .5*p, mouthSmileRight: .5*p, cheekSquintLeft: .3*p, cheekSquintRight: .3*p,
                                             browOuterUpLeft: .3*p, browOuterUpRight: .3*p, browInnerUp: .2*p}};
   }},
   // Asiente: dos cabezadas, la segunda mas corta.
-  asiente: {dura: .95, hace(k){ return {cabeza: [Math.sin(k*Math.PI*2)*.16*(1 - k*.6)*(k < .5 ? 1 : .8), 0, 0]}; }},
+  asiente: {dura: .95, hace(k){ return {cabeza: [(1 - Math.cos(k*Math.PI*4))/2*(k < .5 ? .16 : .09), 0, 0]}; }},
   // Niega: la cabeza a un lado y a otro.
   niega: {dura: 1.25, hace(k){
     const p = sube_baja(k, .15, .3);
     return {cabeza: [.02*p, Math.sin(k*Math.PI*3)*.21*p, 0], formas: {browDownLeft: .2*p, browDownRight: .2*p, mouthPressLeft: .3*p, mouthPressRight: .3*p}};
   }},
   // Se encoge de hombros: los sube, abre las manos hacia arriba y ladea la cabeza.
-  encoge: {dura: 1.9, hace(k){
-    const p = sube_baja(k, .22, .3), brazo = {muneca: [.135, -.262, .2], codo: [.55, -1, -.35], mano: [.5, .12, .86], palma: [.1, 1, .12], dedos: .12, hombro: 1};
+  encoge: {dura: 1.9, hace(k, t, c){
+    const p = sube_baja(k, .22, .3), brazo = {muneca: [tope(c.fuera - .08, .04, .135), -.262, .2], codo: [.55, -1, -.35], mano: [.5, .12, .86], palma: [.1, 1, .12], dedos: .12, hombro: 1};
     return {peso: p, D: brazo, I: brazo, cabeza: [.03*p, 0, .11*p], torso: [-.02*p, 0, 0],
             formas: {browInnerUp: .55*p, browOuterUpLeft: .3*p, browOuterUpRight: .3*p, mouthShrugLower: .45*p, mouthFrownLeft: .18*p, mouthFrownRight: .18*p}};
   }},
@@ -155,18 +180,21 @@ const GESTOS = {
                          dedos: 1, pulgar: -.2},
             cabeza: [.05*p, 0, -.05*p], formas: {mouthSmileLeft: .45*p, mouthSmileRight: .45*p, cheekSquintLeft: .25*p, cheekSquintRight: .25*p}};
   }},
-  // Senala a un lado con el brazo de ese lado; la cabeza acompana.
-  senala_izquierda: {dura: 2.2, hace(k){ return senala(k, 'I', 1); }},
-  senala_derecha: {dura: 2.2, hace(k){ return senala(k, 'D', -1); }},
+  // Senala a un lado con la mano de ese lado, sin estirar el brazo: el codo junto al cuerpo; la cabeza acompana.
+  senala_izquierda: {dura: 2.2, hace(k, t, c){ return senala(k, 'I', 1, c); }},
+  senala_derecha: {dura: 2.2, hace(k, t, c){ return senala(k, 'D', -1, c); }},
   // Una reverencia corta: inclina el torso y la cabeza.
   reverencia: {dura: 1.7, hace(k){
     const p = sube_baja(k, .3, .35);
     return {torso: [.2*p, 0, 0], cabeza: [.14*p, 0, 0], formas: {eyeBlinkLeft: .5*p, eyeBlinkRight: .5*p, mouthSmileLeft: .3*p, mouthSmileRight: .3*p}};
   }},
 };
-function senala(k, lado, signo){
-  const p = sube_baja(k, .22, .28);
-  return {peso: p, [lado]: {muneca: [.345, -.045, .27], codo: [.2, -1, -.3], mano: [.8, .02, .6], palma: [0, -1, .1], dedos: .9, indice: 0, pulgar: .55},
+function senala(k, lado, signo, c){
+  /* El antebrazo sube y se abre hacia ese lado, con el codo junto al cuerpo: si fuera hacia delante se veria de punta, y la
+     mano pareceria salir del codo. Con poco sitio a los lados, la mano va mas alta y apunta menos de lado: no se dobla de mas. */
+  const p = sube_baja(k, .22, .28), x = tope(c.fuera - .10, 0, .2), abre = entre(0, .2, x);
+  return {peso: p, [lado]: {muneca: [x, mezcla(-.11, -.15, abre), .17], codo: [.12, -1, -.35], mano: [mezcla(.66, .84, abre), mezcla(.34, .16, abre), mezcla(.67, .5, abre)], palma: [.1, -.75, .65],
+                            dedos: .9, indice: 0, pulgar: .55},
           cabeza: [0, signo*.3*p, 0], torso: [0, signo*.08*p, 0]};
 }
 
@@ -175,10 +203,20 @@ const HACEN_FALTA = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'].concat
   ...['Left', 'Right'].map(l => ['Shoulder', 'Arm', 'ForeArm', 'Hand', 'HandMiddle1', 'HandIndex1', 'HandPinky1'].map(h => l + h)));
 const GIRO = .50, CABECEO = .24, LADEO = .13;       // radianes de la cabeza con el gesto al maximo
 const DURA_PARPADO = .34, SUELO = .07;
+const MANO = .09;                                   // lo que ocupa una mano levantada, de la muneca hacia fuera
+const SUBE_ACENTO = .11;                            // segundos que tarda en llegar el golpe de mano de una silaba fuerte
+const LLEGA = {piensa: 2, sube: 3.4, baja: 2.6};    // lo deprisa que se va a una postura de brazos (la mano a la barbilla, sin prisa) y se vuelve
+const DESCANSA = 1.5;                               // segundos, desde que acaba un gesto, en los que lo que dice no le pide otro
+const SE_OYE = .035, AGUANTA = 1.1;                 // desde que nivel suena su voz, y los segundos que aguanta las manos en alto cuando calla: entre frases no las baja
+const TE_OYO = 1;                                   // segundos oyendo para que, al acabar, asienta: menos es una pausa suya mientras habla, no algo que le hayas dicho
+const DESCANSAN = 1.2;                              // y los que, una vez que las baja, las deja abajo aunque la voz vuelva
+const PORTE = 3.6;                                  // lo deprisa que el torso va a la postura de cada fase (echarse hacia delante al oir, girarse al pensar)
 const CODO = .66, MUNECA = 1.05;                    // lo que mas cierra el codo (el angulo que queda entre brazo y antebrazo) y lo que mas dobla la muneca
 const ABANICO = .04, JUNTOS = .75;                  // con la mano suelta, cada dedo algo mas cerrado que el anterior, y casi juntos
-// Las vocales y las consonantes de una frase cualquiera en espanol, por lo que se ven en la boca y cuanto salen.
-const VOCALES = [['viseme_aa', .30, .78], ['viseme_E', .29, .85], ['viseme_O', .20, .9], ['viseme_I', .13, .85], ['viseme_U', .08, .85]];
+// Las vocales y las consonantes de una frase cualquiera en espanol, por lo que se ven en la boca y cuanto salen. De
+// cada vocal: su forma, lo que sale, cuanto pesa su forma con la boca abierta del todo y cuanto baja con ella la mandibula
+// (la forma sola apenas separa los labios: de lejos no se la veria hablar).
+const VOCALES = [['viseme_aa', .30, .78, .36], ['viseme_E', .29, .85, .26], ['viseme_O', .20, .9, .26], ['viseme_I', .13, .85, .14], ['viseme_U', .08, .85, .12]];
 const CONSONANTES = [['', .24], ['viseme_DD', .17], ['viseme_SS', .13], ['viseme_nn', .13], ['viseme_RR', .09], ['viseme_PP', .11], ['viseme_kk', .08],
                      ['viseme_FF', .02], ['viseme_TH', .02], ['viseme_CH', .01]];
 const LABIOS = ['jawOpen', ...VOCALES.map(v => v[0]), ...CONSONANTES.map(c => c[0]).filter(Boolean)];
@@ -228,11 +266,13 @@ function crea(reposo, opciones = {}){
      `suyas`: cuantas unidades de las de sus huesos (las de `pos`: en ellas se mueve la cadera) caben en una del
      mundo; no es 1 cuando el armazon viene a escala (los huesos en centimetros y la figura en metros). */
   const talla = (brazos.I.l1 + brazos.I.l2)/.4651;
+  const hombros = largo(resta(brazos.I.pA, brazos.D.pA))/2/talla;     // del centro a cada hombro, en las medidas de las posturas
   const tramo = largo(resta(H.Spine.sitio, H.Hips.sitio));
   const suyas = H.Spine.pos && tramo > 1e-9 && largo(H.Spine.pos) > 1e-9 ? largo(H.Spine.pos)/tramo : 1;
   const lleva_cadera = q_por(H.Hips.mundo, q_inv(H.Hips.local));      // como esta girado lo que lleva la cadera
   // Donde apoya: en el suelo, entre los dos pies. El peso va de un pie a otro girando sobre ese punto.
-  const suelo = Math.min(...reposo.map(h => h.sitio[1])), pies = ['LeftFoot', 'RightFoot'].filter(n => H[n]).map(n => H[n].sitio);
+  const suelo = Number.isFinite(opciones.suelo) ? +opciones.suelo : Math.min(...reposo.map(h => h.sitio[1]));
+  const pies = ['LeftFoot', 'RightFoot'].filter(n => H[n]).map(n => H[n].sitio);
   const apoyo = pies.length === 2 ? [(pies[0][0] + pies[1][0])/2, suelo, (pies[0][2] + pies[1][2])/2] : [H.Hips.sitio[0], suelo, H.Hips.sitio[2]];
   // La barbilla no tiene hueso: se mide desde los ojos (o, si no los hay, desde la base de la cabeza).
   const ojos = H.LeftEye && H.RightEye ? por(suma(H.LeftEye.sitio, H.RightEye.sitio), .5) : null;
@@ -311,18 +351,27 @@ function crea(reposo, opciones = {}){
     for(const n of ['Shoulder', 'Arm', 'ForeArm', 'Hand']) r[n] = q_entre(a[n], b[n], k);
     return r;
   }
+  // De como esta el brazo a la postura de un gesto. Por el camino corto la mano sale a un lado en arco (y, de medio
+  // cuerpo, se sale de lo que se ve): si la postura dice por donde pasar (`por`), el camino se curva hacia alli.
+  function lleva_brazo(B, b, e, k){
+    const llega = resuelve(B, e);
+    if(!e.por) return mezcla_brazo(b, llega, k);
+    const paso = resuelve(B, e.por);
+    return mezcla_brazo(mezcla_brazo(b, paso, k), mezcla_brazo(paso, llega, k), k);
+  }
   const mueve = (e, dm) => Object.assign({}, e, {muneca: suma(e.muneca, dm)});
 
   /* ---------- lo que cambia de un cuadro a otro ---------- */
-  let t = 0, ritmo = 1, fase = 'espera', fase_antes = 'espera', fuerza = 0, suave = 0, desde_fase = 0;
+  let t = 0, ritmo = 1, fase = 'espera', fase_antes = 'espera', fuerza = 0, suave = 0, desde_fase = 0, sono = -9;
   const hacia = f => 1 - Math.pow(1 - f, ritmo);
   const cabeza = {giro: 0, cabeceo: 0, ladeo: 0, ojos: 0, ojos_y: 0, vg: 0, vc: 0, vl: 0};
+  const porte = {cabeceo: 0, giro: 0, vc: 0, vg: 0};  // como lleva el torso
   let atiende = {giro: 0, cabeceo: 0}, atiende_hasta = 0, aparte = false, clavada = null, mira_antes = 0, tic = {x: 0, y: 0, hasta: 0};
   let cabezada = -1, cabezada_prox = 3;
   let prox_parpado = 2.5, cierre = -1;
   let boca = 0, techo = .3, media = 0, cerrada = true, silaba = {desde: 0, hasta: 0, abre: 0, vocal: VOCALES[0], consonante: ''};
-  let acento = 0, charla = {modo: 0, hasta: 0}, pesos = {bajoD: 0, bajoI: 0, altoD: 0, altoI: 0, piensa: 0};
-  let actual = null, ultimo_gesto = -9, expresion = {}, respira = 1;
+  let acento = 0, marca = {desde: -9, base: 0}, charla = {modo: 0, hasta: 0}, pesos = {bajoD: 0, bajoI: 0, altoD: 0, altoI: 0, piensa: 0};
+  let actual = null, ultimo_gesto = -9, entiende = -9, expresion = {}, respira = 1;
   const labios = {}, quiere_labios = {};
   const formas = {}, giros = {}, cadera = [0, 0, 0], salida = {giros, cadera, formas, boca: 0};
 
@@ -351,7 +400,7 @@ function crea(reposo, opciones = {}){
       const calla = !cerrada && azar() < .1;
       silaba = {desde: t, hasta: t + (calla ? .12 + azar()*.10 : .17 + azar()*.10), abre: calla ? 0 : .6 + azar()*.4,
                 vocal: elige(VOCALES), consonante: elige(CONSONANTES)[0]};
-      if(silaba.abre > .86 && fuerza > media*1.05) acento = 1;          // una silaba fuerte: la marca con las manos y las cejas
+      if(silaba.abre > .86 && fuerza > media*1.05) marca = {desde: t, base: acento};      // una silaba fuerte: la marca con las manos y las cejas
       cerrada = false;
     }
     const k = (t - silaba.desde)/(silaba.hasta - silaba.desde);
@@ -363,9 +412,11 @@ function crea(reposo, opciones = {}){
     let giro, cabeceo, ladeo, brio = 5;
     if(fase === 'oye'){
       giro = 0; cabeceo = .28; ladeo = .55;
-      if(cabezada < 0 && t > cabezada_prox){ cabezada = 0; cabezada_prox = t + 2.2 + azar()*2.5; }
+      if(!calma && cabezada < 0 && t > cabezada_prox){ cabezada = 0; cabezada_prox = t + 2.2 + azar()*2.5; }
     } else if(fase === 'piensa'){
       giro = -.42; cabeceo = -.38; ladeo = -.3; brio = 3.8;
+    } else if(fase === 'habla' && calma){
+      giro = 0; cabeceo = .05; ladeo = 0;
     } else if(fase === 'habla'){
       giro = Math.sin(t*.83)*.26 + Math.sin(t*1.9)*.09;
       cabeceo = .05 + (suave - .3)*.5 + Math.sin(t*1.31)*.08 - acento*.12; ladeo = Math.sin(t*.57)*.35; brio = 7;
@@ -404,10 +455,10 @@ function crea(reposo, opciones = {}){
     cabeza.ojos += (tope(ox, -1, 1) - cabeza.ojos)*hacia(.42); cabeza.ojos_y += (tope(oy, -1, 1) - cabeza.ojos_y)*hacia(.42);
   }
 
+  const haciendo_que_si = () => t - entiende < GESTOS.asiente.dura;     // el asentir de cuando acaba de oirte
   function gesto(nombre){
     if(!GESTOS[nombre] || actual) return false;
     actual = {nombre, t0: t, dura: GESTOS[nombre].dura};
-    ultimo_gesto = t;
     return true;
   }
 
@@ -417,26 +468,41 @@ function crea(reposo, opciones = {}){
     fase = entrada.fase || 'espera';
     fuerza = tope(+entrada.voz || 0, 0, 1);
     const mira = entrada.mira || {x: 0, y: 0}, cerca = 1 - tope(entrada.encuadre === undefined ? 0 : +entrada.encuadre, 0, 1);
+    // cuanto puede separarse la muneca del hombro sin que la mano salga de lo que se ve (si no se dice cuanto se ve, de sobra)
+    const fuera = Number.isFinite(entrada.ancho) ? entrada.ancho/talla - hombros - MANO : 1;
+    const cabe = entre(0, .05, fuera);                                  // de 0 a 1: si las manos en alto caben en lo que se ve
     suave += (fuerza - suave)*hacia(.16);
-    acento *= Math.exp(-dt*7);
+    // El acento de una silaba fuerte: sube en una decima de segundo (un golpe de mano no es un salto) y se va apagando.
+    const hace = t - marca.desde;
+    acento = hace < SUBE_ACENTO ? marca.base + (1 - marca.base)*blando(hace/SUBE_ACENTO) : Math.exp(-(hace - SUBE_ACENTO)*6);
     if(fase !== fase_antes){
-      if(fase_antes === 'oye' && fase !== 'espera') gesto('asiente');      // te ha entendido
+      // Te ha entendido: asiente. Es cosa de la cabeza y va por su lado: no le quita el sitio al gesto que pida lo que conteste.
+      if(fase_antes === 'oye' && fase !== 'espera' && !calma && t - desde_fase > TE_OYO) entiende = t;
       desde_fase = t; fase_antes = fase;
     }
+    if(fase === 'habla' && suave >= SE_OYE) sono = t;                   // (oyendo, lo que suena es la voz de quien le habla)
     mueve_cabeza(dt, mira);
 
     /* --- el gesto suelto --- */
     let g = null;
     if(actual){
       const k = (t - actual.t0)/actual.dura;
-      if(k >= 1) actual = null; else g = GESTOS[actual.nombre].hace(k, t - actual.t0, {cerca});
+      if(k >= 1){ actual = null; ultimo_gesto = t; } else g = GESTOS[actual.nombre].hace(k, t - actual.t0, {cerca, fuera});
+      // tan de cerca que la mano no cabria en lo que se ve: los brazos no hacen el gesto (asomaria a medias por el borde)
+      if(g && g.peso) g.peso *= cabe;
     }
+
+    const asiente = haciendo_que_si() ? GESTOS.asiente.hace((t - entiende)/GESTOS.asiente.dura).cabeza : null;
 
     /* --- la postura: el peso de un pie a otro, y la respiracion --- */
     const vaiven = calma ? 0 : .010*Math.sin(t*.52) + .004*Math.sin(t*1.13 + 1.3), balanceo = calma ? 0 : .005*Math.sin(t*.41 + .7);
     respira += ((fase === 'habla' ? 1.5 : 1) - respira)*hacia(.02);
     const aire = Math.sin(t*1.55)*respira;                              // de -1 (sin aire) a 1 (lleno)
-    const torso = [(fase === 'oye' ? .045 : 0) + balanceo*-.8, (fase === 'habla' ? cabeza.giro*GIRO*.18 : fase === 'piensa' ? -.05 : 0), -vaiven*.8];
+    // Al oir se echa un poco hacia delante, al pensar se gira y al hablar el torso acompana a la cabeza: de lo uno a lo otro va, no salta.
+    const quiere_cab = fase === 'oye' ? .045 : 0, quiere_giro = fase === 'habla' ? cabeza.giro*GIRO*.18 : fase === 'piensa' ? -.05 : 0;
+    porte.vc += ((quiere_cab - porte.cabeceo)*PORTE*PORTE - porte.vc*2*PORTE)*dt; porte.cabeceo += porte.vc*dt;
+    porte.vg += ((quiere_giro - porte.giro)*PORTE*PORTE - porte.vg*2*PORTE)*dt; porte.giro += porte.vg*dt;
+    const torso = [porte.cabeceo + balanceo*-.8, porte.giro, -vaiven*.8];
     if(g && g.torso) for(let i = 0; i < 3; i++) torso[i] += g.torso[i];
     // La cadera gira sobre el apoyo y, con ella, todo lo de arriba. Lo que se desplaza va en los ejes y en las unidades de quien la lleva.
     const Dr = q_gesto(balanceo, 0, vaiven), ph = H.Hips.sitio;
@@ -451,7 +517,7 @@ function crea(reposo, opciones = {}){
     }
 
     /* --- la cabeza sobre el cuello --- */
-    const gc = g && g.cabeza || [0, 0, 0];
+    const gc = (g && g.cabeza || [0, 0, 0]).map((x, i) => x + (asiente ? asiente[i] : 0));
     const cab = [cabeza.cabeceo*CABECEO + gc[0] + aire*.006, cabeza.giro*GIRO + gc[1], cabeza.ladeo*LADEO + gc[2]];
     const Dn = q_gesto(cab[0]*.4, cab[1]*.4, cab[2]*.4), Dh = q_gesto(cab[0]*.6, cab[1]*.6, cab[2]*.6);
     giros.Neck = sobre('Neck', Dn);
@@ -460,15 +526,22 @@ function crea(reposo, opciones = {}){
     anclas.barbilla = suma(suma(H.Neck.sitio, q_gira(Dn, resta(H.Head.sitio, H.Neck.sitio))), q_gira(q_por(Dn, Dh), resta(barbilla, H.Head.sitio)));
 
     /* --- los brazos: el reposo, lo que hace al hablar o al pensar, y encima el gesto --- */
-    if(fase === 'habla' && !calma){
-      if(t > charla.hasta){ const r = azar(); charla = {modo: r < .34 ? 0 : r < .66 ? 1 : r < .86 ? 2 : 3, hasta: t + 1.6 + azar()*2.6}; }
-    } else charla = {modo: 0, hasta: t + .4};
-    const calla = fase !== 'habla' || suave < .035;
+    // En la conversacion fluida una pausa suya algo larga pasa por oir: mientras aguanta, las manos siguen donde estaban.
+    const calla = calma || (fase !== 'habla' && fase !== 'oye') || t - sono > AGUANTA;
+    if(calla){
+      if(charla.modo) charla = {modo: 0, hasta: t + DESCANSAN};          // ya las baja: si la voz vuelve enseguida, acaban de bajar
+      else if(fase !== 'habla') charla.hasta = Math.max(charla.hasta, t + .4);
+    } else if(fase === 'habla' && t > charla.hasta && suave >= SE_OYE){
+      const r = azar(); charla = {modo: r < .34 ? 0 : r < .66 ? 1 : r < .86 ? 2 : 3, hasta: t + 1.6 + azar()*2.6};
+    }
     const quiere = {bajoD: !calla && charla.modo === 1 ? 1 : 0, bajoI: !calla && (charla.modo === 1 || charla.modo === 2) ? 1 : 0,
                     altoD: !calla && charla.modo === 2 ? 1 : 0, altoI: !calla && charla.modo === 3 ? 1 : 0,
-                    piensa: fase === 'piensa' && t - desde_fase > 1.6 && !calma ? 1 : 0};
+                    piensa: fase === 'piensa' && t - desde_fase > 1.6 && !calma ? cabe : 0};
     if(charla.modo === 3 && !calla) quiere.bajoD = .6;
-    for(const n in pesos) pesos[n] += (quiere[n] - pesos[n])*(1 - Math.exp(-dt*(quiere[n] > pesos[n] ? 3.4 : 2.6)));
+    for(const n in pesos){
+      pesos[n] += (quiere[n] - pesos[n])*(1 - Math.exp(-dt*(n === 'piensa' ? LLEGA.piensa : quiere[n] > pesos[n] ? LLEGA.sube : LLEGA.baja)));
+      if(!quiere[n] && pesos[n] < .001) pesos[n] = 0;                    // de lo que ya no hace no queda ni rastro
+    }
     for(const clave of ['D', 'I']){
       const B = brazos[clave], fase_b = clave === 'D' ? 0 : 1.7;
       // nunca del todo quietos: los brazos cuelgan y se mecen un poco con la respiracion
@@ -478,7 +551,7 @@ function crea(reposo, opciones = {}){
       if(pesos['bajo' + clave] > .001) b = mezcla_brazo(b, resuelve(B, Object.assign(mueve(HABLA_BAJO, deriva), {dedos: HABLA_BAJO.dedos - acento*.06})), blando(pesos['bajo' + clave]));
       if(pesos['alto' + clave] > .001) b = mezcla_brazo(b, resuelve(B, Object.assign(mueve(HABLA_ALTO, deriva), {dedos: HABLA_ALTO.dedos - acento*.05})), blando(pesos['alto' + clave]));
       if(pesos.piensa > .001) b = mezcla_brazo(b, resuelve(B, clave === 'D' ? PIENSA : PIENSA_APOYO), blando(pesos.piensa));
-      if(g && g[clave] && g.peso > .001) b = mezcla_brazo(b, resuelve(B, g[clave]), g.peso);
+      if(g && g[clave] && g.peso > .001) b = lleva_brazo(B, b, g[clave], g.peso);
       for(const n of ['Shoulder', 'Arm', 'ForeArm', 'Hand']) giros[B.L + n] = b[n];
       const indice = b.indice === null ? b.dedos : b.indice, pulgar = b.pulgar === null ? b.dedos*.5 : b.pulgar;
       const abanico = 1 - entre(.45, .75, b.dedos);                     // en el puno, todos los dedos a una
@@ -516,7 +589,7 @@ function crea(reposo, opciones = {}){
       const al_entrar = silaba.consonante ? 1 - entre(.04, .3, k) : 0;
       quiere_labios[silaba.vocal[0]] = boca*silaba.vocal[2]*(1 - al_entrar*.75);
       if(silaba.consonante) quiere_labios[silaba.consonante] = Math.min(1, boca*1.6)*al_entrar*.8;
-      quiere_labios.jawOpen = boca*.1;
+      quiere_labios.jawOpen = boca*silaba.vocal[3]*(1 - al_entrar*.5);
     }
     const llega = 1 - Math.exp(-dt/.04);
     for(const n of LABIOS){
@@ -532,11 +605,12 @@ function crea(reposo, opciones = {}){
 
   return {
     paso, gesto,
-    dice(texto){                                       // lo que va a decir: si la frase pide un gesto y no acaba de hacer otro
-      const nombre = pista(texto);
-      return nombre && !calma && t - ultimo_gesto > 2.5 && gesto(nombre) ? nombre : '';
+    dice(texto, lado){                                 // lo que va a decir: si la frase pide un gesto y no acaba de hacer otro
+      const nombre = pista(texto, lado);
+      if(nombre === 'asiente' && !actual && haciendo_que_si()) return nombre;        // ya esta diciendo que si
+      return nombre && !calma && t - ultimo_gesto > DESCANSA && gesto(nombre) ? nombre : '';
     },
-    haciendo: () => actual ? actual.nombre : '',
+    haciendo: () => actual ? actual.nombre : haciendo_que_si() ? 'asiente' : '',
     clava(p){ clavada = p || null; },
     atiende(giro, cabeceo, segundos){ atiende = {giro, cabeceo}; atiende_hasta = t + segundos; aparte = false; },
     cabeza: () => ({giro: cabeza.giro, cabeceo: cabeza.cabeceo, ladeo: cabeza.ladeo, ojos: cabeza.ojos, grados: cabeza.giro*GIRO*57.3}),
@@ -549,6 +623,6 @@ function crea(reposo, opciones = {}){
 return Object.freeze({
   crea, pista, GESTOS: Object.freeze(Object.keys(GESTOS)), HACEN_FALTA: Object.freeze(HACEN_FALTA.slice()), FORMAS: Object.freeze(FORMAS.slice()),
   // Para las pruebas, y para afinar las posturas mirandolas: las tablas de verdad, que aqui si se pueden tocar.
-  _: {GESTOS, POSTURAS: {REPOSO, HABLA_BAJO, HABLA_ALTO, PIENSA, PIENSA_APOYO}},
+  _: {GESTOS, POSTURAS: {REPOSO, HABLA_BAJO, HABLA_ALTO, PIENSA, PIENSA_APOYO, SALUDA_POR}},
 });
 })();

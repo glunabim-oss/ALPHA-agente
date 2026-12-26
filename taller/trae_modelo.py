@@ -5,8 +5,10 @@
 El modelo de LIV se hace fuera de este programa, en Blender. De alli sale una carpeta con:
 
     liv.glb                  la malla con su esqueleto y las formas de la cara, sin imagenes dentro
-    liv-<material>.jpg       la imagen de cada material (la del pelo, liv-pelo.png: lleva transparencia)
-    liv-aspecto.json         la luz con la que se pinta la piel
+    liv-<material>.jpg       la imagen de cada material
+    liv-pelo.png             del pelo, lo que lo es y lo que no, visto desde cada lado (sus recortes)
+    liv-pelo-<vista>.jpg     y su color visto de frente, de lado y de espaldas
+    liv-aspecto.json         la luz con la que se pinta la piel, y si el pelo va por vistas
     liv-postura-hoja.json    la postura de la hoja de diseno (de ahi salen los dedos en reposo)
 
 Esto los copia a ui/ con esos mismos nombres, que son los que sirve nucleo/servidor.py (ARCHIVOS) y
@@ -18,6 +20,10 @@ Lo que puede cambiar de un modelo a otro sin tocar nada: cuantos puntos tiene, e
 imagenes, o si el pelo es una cascara o un volumen. Lo que no: los nombres de los archivos, de los
 materiales, de los huesos (los de Mixamo) y de las formas de la cara (las 52 de ARKit y los 15
 visemas). Un material nuevo necesita su imagen en servidor.ARCHIVOS y en IMAGENES de ui/cuerpo.js.
+
+El pelo puede venir de dos maneras, y lo dice liv-aspecto.json: con "pelo": {"vistas": ["frente", "lado",
+"espalda"]} lleva un color por vista (las tres imagenes) y liv-pelo.png son sus recortes; sin ello,
+liv-pelo.png es su color, con su transparencia, y las otras tres no se usan (pero han de estar).
 """
 from __future__ import annotations
 
@@ -38,13 +44,15 @@ MALLA = "liv.glb"
 # Lo que es del modelo, de entre lo que sirve la ventana: la malla y todo lo que empieza por «liv-».
 SUYOS = tuple(sorted(nombre for nombre, _ in servidor.ARCHIVOS.values()
                      if nombre == MALLA or nombre.startswith("liv-")))
-# Los huesos sin los que ui/gestos.js no sabe moverla (LivGestos.HACEN_FALTA; lo vigila tests/gestos.test.js).
+# Los huesos sin los que ui/gestos.js no sabe moverla (LivGestos.HACEN_FALTA; lo vigila tests/cuerpo.test.js).
 HUESOS = ("Hips", "Spine", "Spine1", "Spine2", "Neck", "Head",
           "LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "LeftHandMiddle1", "LeftHandIndex1", "LeftHandPinky1",
           "RightShoulder", "RightArm", "RightForeArm", "RightHand", "RightHandMiddle1", "RightHandIndex1", "RightHandPinky1")
 # Las formas de la cara sin las que no parpadea ni mueve los labios.
 FORMAS = ("eyeBlinkLeft", "eyeBlinkRight", "jawOpen",
           "viseme_aa", "viseme_E", "viseme_I", "viseme_O", "viseme_U")
+# Las vistas de la hoja de las que el pelo lleva un color cada una (VISTAS de ui/cuerpo.js; lo vigila tests/test_cuerpo.py).
+VISTAS = ("frente", "lado", "espalda")
 # Comprimida no vale: descomprimir pide wasm, y la ventana no lo admite (servidor.NORMA).
 COMPRIMEN = ("KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression")
 
@@ -132,6 +140,10 @@ def pegas(carpeta: Path) -> list[str]:
             if not (isinstance(luz, dict) and all(isinstance(luz.get(k), (int, float)) for k in ("s0", "k"))
                     and isinstance(dicho.get("claridad"), (int, float))):
                 out.append(f"{nombre} no dice la luz de la piel (luz.s0, luz.k, claridad)")
+            pelo = dicho.get("pelo")
+            if pelo is not None and not (isinstance(pelo, dict) and isinstance(pelo.get("vistas"), list)
+                                         and sorted(map(str, pelo["vistas"])) == sorted(VISTAS)):
+                out.append(f"{nombre} habla del pelo por vistas, pero no de las tres que hay ({', '.join(VISTAS)})")
         elif not all(isinstance(q, list) and len(q) == 4 for q in dicho.values()):
             out.append(f"{nombre} no es un giro [x, y, z, w] por hueso")
     return out

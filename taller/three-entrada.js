@@ -15,12 +15,14 @@
 // Al cambiar de version de three.js, el numero va en tres sitios: aqui, en la cabecera de ui/three.js y en
 // ui/three.LICENCIA.txt (tests/test_estatico.py mira que digan lo mismo que el archivo empaquetado).
 import {
-  WebGLRenderer, Scene, PerspectiveCamera, ShaderMaterial, Texture, Vector3, Quaternion, Box3,
+  WebGLRenderer, Scene, PerspectiveCamera, ShaderMaterial, Texture, Vector3, Quaternion, Box3, BufferAttribute,
   FrontSide, DoubleSide, NoColorSpace, REVISION,
+  CustomBlending, AddEquation, MaxEquation, OneFactor, ZeroFactor, OneMinusDstAlphaFactor, EqualDepth,
 } from 'three';
 
 export const THREE = {
-  WebGLRenderer, Scene, PerspectiveCamera, ShaderMaterial, Texture, Vector3, Quaternion, Box3,
+  WebGLRenderer, Scene, PerspectiveCamera, ShaderMaterial, Texture, Vector3, Quaternion, Box3, BufferAttribute,
   FrontSide, DoubleSide, NoColorSpace, REVISION,
+  CustomBlending, AddEquation, MaxEquation, OneFactor, ZeroFactor, OneMinusDstAlphaFactor, EqualDepth,
 };
 export { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
