@@ -18,7 +18,10 @@ DETALLES = {'neck-scale-horiz-decr': 0.75, 'neck-scale-depth-decr': 0.5, 'measur
             'buttocks-volume-decr': 0.8}
 # La hoja de diseno la dibuja con la cabeza grande para su cuerpo: del cuello para abajo, el cuerpo se encoge
 # (ancho, fondo, alto) hacia el cuello; las piernas, algo mas largas, y los brazos, a su medida.
-TALLA = dict(ancho=0.92, fondo=0.92, alto=0.85, piernas=1.05, brazos=1.045)
+TALLA = dict(ancho=0.92, fondo=0.92, alto=0.85, piernas=1.05, brazos=1.045, dedos=(1.09, 1.09, 1.09, 1.13))      # dedos: indice, corazon, anular y menique
+# los dedos en reposo, en el marco de la mano (metros desde la muneca: a lo largo, hacia el pulgar, hacia la palma): nudillo y punta
+DEDOS = (((0.0884, 0.0216, 0.0037), (0.1443, 0.0302, 0.0316)), ((0.0873, 0.0, 0.0), (0.1539, -0.0049, 0.0314)),
+         ((0.0826, -0.0155, 0.0), (0.1417, -0.0313, 0.0272)), ((0.0744, -0.0304, 0.0037), (0.1125, -0.0458, 0.0251)))
 CUELLO_ALTO, CUELLO_BAJO, CUELLO_FONDO = 1.45, 1.37, -0.019
 ERGUIDA, Z_CADERA = 0.035, 0.95
 PPM_HOJA, Z_OJOS_HOJA = 874.0, 1.5437        # la escala de la hoja de cuerpo entero (px por metro) y la altura de los ojos: con ellas se tallo el cuerpo
@@ -44,7 +47,9 @@ def a_la_talla(cuerpo, talla=None):
             eje = (mano - hombro) / np.linalg.norm(mano - hombro)
             lo = (co - hombro) @ eje
             radio = np.linalg.norm((co - hombro) - np.outer(lo, eje), axis=1)
-            cerca = (co[:, 0] * lado > 0.12) & (lo > 0) & (lo < 0.80) & (radio < 0.11)          # solo el brazo: las piernas quedan lejos de su eje
+            # solo el brazo: las piernas quedan lejos de su eje. Hacia la mano el radio se abre: las puntas del pulgar y del
+            # indice (y sus juntas) pasan de 11 cm, y al quedarse sin alargar dejaban un pico en la yema y el ultimo hueso torcido
+            cerca = (co[:, 0] * lado > 0.12) & (lo > 0) & (lo < 0.80) & (radio < 0.11 + 0.09 * _blando(0.30, 0.40, lo))
             cuanto = _blando(0.0, 0.06, lo) * cerca
             co += np.outer(cuanto * lo * (t['brazos'] - 1), eje)
     # del cuello para abajo, todo se encoge hacia el cuello
@@ -54,6 +59,20 @@ def a_la_talla(cuerpo, talla=None):
     co = c + (co - c) * escala
     # mas erguida, como en la hoja: de la cadera para arriba se echa un poco hacia atras; la cabeza, entera y sin girar
     co[:, 1] += np.clip(ERGUIDA * (co[:, 2] - Z_CADERA), 0, CABEZA_ATRAS)
+    # los dedos, mas largos: la mano de la hoja es fina, de dedos largos (de lado le sacan unos 6 mm a los del cuerpo de
+    # serie). Cada dedo se estira desde su nudillo, a lo largo de si mismo. El pulgar queda igual.
+    for lado in (1, -1):
+        muneca = np.array([0.3929 * lado, -0.1586, 1.0617])                  # el marco de la mano en reposo, ya a la talla de la hoja
+        largo = np.array([0.4468 * lado, -0.7384, -0.5052]); ancho = np.array([-0.5305 * lado, -0.6733, 0.5150]); palma = np.cross(largo, ancho) * lado
+        q = np.stack([(co - muneca) @ largo, (co - muneca) @ ancho, (co - muneca) @ palma], 1)          # cada vertice, en el marco de la mano
+        zona = (q[:, 0] > 0.068) & (q[:, 0] < 0.21) & (q[:, 1] > -0.065) & (q[:, 1] < 0.045) & (q[:, 2] > -0.02) & (q[:, 2] < 0.065)
+        lejos = np.full(len(co), np.inf); mueve = np.zeros((len(co), 3))
+        for (nudillo, punta), k in zip(DEDOS, t['dedos']):
+            a, b = np.array(nudillo), np.array(punta); d = (b - a) / np.linalg.norm(b - a)
+            s = (q - a) @ d; fuera = np.linalg.norm((q - a) - np.outer(np.clip(s, 0, None), d), axis=1)           # lo que dista del eje del dedo
+            suyo = zona & (s > 0) & (fuera < lejos) & (fuera < 0.016)
+            lejos[suyo] = fuera[suyo]; mueve[suyo] = np.outer(s[suyo] * (k - 1), d)
+        co += np.outer(mueve[:, 0], largo) + np.outer(mueve[:, 1], ancho) + np.outer(mueve[:, 2], palma)
     for v, p in zip(cuerpo.data.vertices, co): v.co = p
     cuerpo.data.update()
 

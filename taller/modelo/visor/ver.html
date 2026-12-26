@@ -34,7 +34,7 @@ new GLTFLoader().load(glb, g => {
       hechos[n] = A.material({nombre: n, mapa, tonos: TELA.test(n) ? T.atuendo : T.retrato, luz: PINTADO.test(n) && !q.get('luz') ? [1, 1, 1] : luz(n), en_color,
         corte: PNG.test(n) ? .5 : 0, doble: PNG.test(n) || TELA.test(n), brillo: n === 'ojos' ? .9 : 0, parpado: n === 'ojos' ? .55 : 0,
         claridad: PINTADO.test(n) ? 1 : +(q.get('claridad') || 1)*(/cara|piel/.test(n) ? aspecto.claridad : 1), reves: por_vistas ? 1 : n === 'pelo' ? .8 : .62,
-        pelo: por_vistas ? {lado: trae('liv-pelo-lado.jpg'), espalda: trae('liv-pelo-espalda.jpg'), cortes: trae('liv-pelo.png')} : null});
+        pelo: por_vistas ? {lado: trae('liv-pelo-lado.jpg'), espalda: trae('liv-pelo-espalda.jpg'), cortes: trae('liv-pelo.png'), encara: +(q.get('encara') || aspecto.pelo.encara || 4), union: +(q.get('union') || aspecto.pelo.union || .93)} : null});
     }
     m.material = hechos[n];
   }
@@ -45,11 +45,13 @@ new GLTFLoader().load(glb, g => {
   const fijos = q.get('pesos') ? q.get('pesos').split(',').map(Number) : null;        // para probar: los pesos, a mano
   for (const m of mallas) if (m.material.defines && m.material.defines.PELO && cabeza)
     m.onBeforeRender = (r, e, camara) => {
-      if (fijos) m.material.uniforms.pesos.value.set(...fijos);
-      else A.pesos_del_pelo(camara, cabeza, reposo_cabeza, +(aspecto.pelo.afila || 4), m.material.uniforms.pesos.value);
+      const u = m.material.uniforms;
+      A.pesos_del_pelo(camara, cabeza, reposo_cabeza, +(q.get('afila') || aspecto.pelo.afila || 4), u.pesos.value, u.hacia_frente.value, u.hacia_derecha.value);
+      if (fijos) u.pesos.value.set(...fijos);
       m.material.uniformsNeedUpdate = true;
     };
   if (q.get('oculta')) for (const m of mallas) if (m.material.name === q.get('oculta')) m.visible = false;      // para mirar lo que hay debajo
+  if (q.get('barro')) for (const m of mallas) if (/pelo|cara|piel/.test(m.material.name)) m.material.uniforms.plano.value = 2;      // de barro: para ver la forma
   if (q.get('mascara')) for (const m of mallas) m.material.uniforms.plano.value = m.material.name === q.get('mascara') ? 1 : -1;      // para medir: un material en blanco y lo demas en negro
   window.mallas = mallas; window.gltf = g; window.THREE = THREE; window.scene = scene;
   window.forma = (nombre, v) => { let n = 0; for (const m of mallas) { const i = m.morphTargetDictionary && m.morphTargetDictionary[nombre]; if (i !== undefined) { m.morphTargetInfluences[i] = v; n++; } } return n; };

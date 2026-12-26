@@ -9,6 +9,7 @@ from trama import pinta as pinta_tri, muestrea, ensancha
 
 VISTAS = ('frente', 'espalda', 'lado')
 PELO_DESDE = {'frente': 1.447, 'espalda': 1.468, 'lado': 1.462}        # por debajo, en cada vista, ya no hay pelo sino cuello y chaqueta
+MANOS_BAJO = 1.2                                                       # por debajo de esta altura, la piel que se ve es de las manos
 
 def piel_de(img):
     """Lo que en la hoja tiene color de piel. La piel tira a malva y el pelo y el cuero a azul verdoso: los separa
@@ -42,11 +43,16 @@ class Hoja:
             zb = pinta_tri(xy, z[..., None].astype(np.float32), m.shape[1], m.shape[0], fondo_tri=z)[2]
             self.tapa[v] = np.where(np.isfinite(zb), zb, 1e3).astype(np.float32); self.fondo_de[v] = fondo
             # la piel: su color, y cerca de donde el modelo tiene piel (cabeza, cuello y manos)
-            cerca = cv2.dilate(R.silueta(v, [partes['cuerpo']]).astype(np.uint8), np.ones((33, 33), np.uint8)).astype(bool)
+            filas = np.arange(m.shape[0])[:, None]
+            piel_modelo = R.silueta(v, [partes['cuerpo']])
+            cerca = cv2.dilate(piel_modelo.astype(np.uint8), np.ones((33, 33), np.uint8)).astype(bool)
+            if v == 'lado':                                    # de lado la mano de la hoja cuelga hasta 2 cm mas baja que de frente (la hoja no casa consigo misma): se la busca tambien mas abajo
+                cerca |= cv2.dilate((piel_modelo & (R.z_de(v, filas) < MANOS_BAJO)).astype(np.uint8), np.ones((65, 33), np.uint8)).astype(bool)
             es_piel = sin_motas(piel_de(img) & m & cerca, 60)
             self.piel[v] = cv2.dilate(es_piel.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
+            if v == 'lado':                                    # y su perfil oscuro, que cae sobre el muslo, no es del pantalon: alli la mano se quita con mas margen
+                self.piel[v] = np.maximum(self.piel[v], cv2.dilate((es_piel & (R.z_de(v, filas) < MANOS_BAJO)).astype(np.uint8), np.ones((11, 11), np.uint8)).astype(np.float32))
             # el pelo: por encima del cuello de la chaqueta, lo que no es piel ni chaqueta
-            filas = np.arange(m.shape[0])[:, None]
             chaqueta = R.silueta(v, [partes['chaqueta']]) if 'chaqueta' in partes else np.zeros(m.shape, bool)
             pelo = m & ~es_piel & ~chaqueta & (R.z_de(v, filas) > pelo_desde[v])
             self.pelo[v] = cv2.GaussianBlur(pelo.astype(np.float32), (0, 0), 1.0)

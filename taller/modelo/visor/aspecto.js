@@ -72,34 +72,58 @@ uniform float en_color;    // 1: los colores de la textura; 0: los tonos de la v
 uniform float plano;       // para medir: 1, todo blanco; -1, todo negro; 0, lo normal
 #ifdef PELO
 // El pelo lleva un color por cada vista de la hoja (mapa: de frente; mapa_lado; mapa_espalda) y, en cortes, lo que es
-// pelo visto de frente (rojo), por su derecha (verde) y de espaldas (azul); por su izquierda lo es todo. pesos dice desde
-// donde se esta mirando la cabeza: frente, su derecha, espalda, su izquierda (suman 1).
+// pelo visto de frente (rojo), por su derecha (verde) y de espaldas (azul); por su izquierda lo es todo.
+// De cada punto manda el dibujo que mejor lo cuenta: pesos dice desde donde se esta mirando la cabeza (frente, su
+// derecha, espalda, su izquierda; suman 1), y lo que cada punto mira hacia cada dibujo lo afina: mirada justo de
+// frente, toda ella es el dibujo de frente; en cuanto gira, los costados pasan a ser el dibujo de lado.
 uniform sampler2D mapa_lado;
 uniform sampler2D mapa_espalda;
 uniform sampler2D cortes;
 uniform vec4 pesos;
-uniform float suelto;      // las laminas sueltas (cuarto canal de cortes a medias) no se pintan del reves ni mas de canto que esto
+uniform vec3 hacia_frente;    // hacia donde mira la cabeza y hacia donde cae su derecha, vistos desde la camara
+uniform vec3 hacia_derecha;
+uniform float encara;      // cuanto manda, en cada punto, el dibujo al que ese punto mira
+uniform float union_;      // las laminas sueltas de un dibujo se ven mientras le quede, al menos, esta parte de la mirada
 #endif
 varying vec2 vUv;
 varying vec3 vNormal;
 varying vec3 vPos;
 varying vec3 vArriba;
+vec3 q_barro(float b){ return gl_FrontFacing ? vec3(b) : vec3(b*.9, b*.35, b*.3); }      // de barro, para ver la forma: el reves, en rojo
 void main(){
-#ifdef PELO
-  vec4 q = texture2D(cortes, vUv);
-  if(dot(pesos.xyz, q.rgb) + pesos.w < corte) discard;
-  vec4 t = vec4(pesos.x*texture2D(mapa, vUv).rgb + (pesos.y + pesos.w)*texture2D(mapa_lado, vUv).rgb + pesos.z*texture2D(mapa_espalda, vUv).rgb, 1.);
-#else
-  vec4 t = texture2D(mapa, vUv);
-  if(t.a < corte) discard;
-#endif
   vec3 n = normalize(vNormal);
   float cara = gl_FrontFacing ? 1. : reves;
   if(!gl_FrontFacing) n = -n;
   vec3 v = isOrthographic ? vec3(0., 0., 1.) : normalize(-vPos);
 #ifdef PELO
-  if(q.a < .75 && (!gl_FrontFacing || dot(n, v) < suelto)) discard;
+  vec4 q = texture2D(cortes, vUv);
+  vec4 es = step(.5, q.rgbg);                    // de este punto, si es pelo para cada dibujo (por su izquierda vale el de su derecha)
+  // De cada punto manda el dibujo al que ese punto mira, afinado por desde donde se mira: justo de frente, todo es el
+  // dibujo de frente. Eso dice que se ve (lo que para el que manda es pelo) y de que color. Las laminas sueltas solo
+  // estan para clavar el contorno desde el sitio de su dibujo: en cuanto se gira, se van (se deshacen con un grano fijo
+  // en la pantalla, sin saltar).
+  float nf = dot(n, hacia_frente), nr = dot(n, hacia_derecha);
+  vec4 w = pesos*(pow(max(vec4(nf, nr, -nf, -nr), 0.), vec4(encara)) + .003);
+  w /= w.x + w.y + w.z + w.w;
+  float grano = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5;
+  // Por su derecha, entre el dibujo de frente y el de lado, junto a la cara es pelo lo que lo es para cualquiera de los
+  // dos (en el mechon de la mejilla, mire hacia donde mire). El cuarto canal dice que es cada cosa: .5, una lamina
+  // suelta; .78, el mechon; 1, la melena.
+  bool lamina = q.a < .64;
+  float de_mechon = lamina ? 0. : 1. - smoothstep(.84, .95, q.a);
+  float lado = mix(max(q.g, q.r*max(smoothstep(.15, .45, nf), de_mechon)), q.g, smoothstep(.8, .97, pesos.y));
+  // Lo que se sale del contorno de un dibujo por arriba solo se corta desde el sitio justo de ese dibujo
+  float manda = max(max(pesos.x, pesos.y), max(pesos.z, pesos.w));
+  if(plano < 1.5 && w.x*q.r + w.y*lado + w.z*q.b + w.w*q.g < mix(.3, corte, smoothstep(.9, .985, manda))) discard;
+  if(lamina && (plano > 1.5 || !gl_FrontFacing || dot(pesos.xyz, es.rgb) < union_ + .05*grano)) discard;
+  vec4 wc = w*(es + .0001);
+  wc /= wc.x + wc.y + wc.z + wc.w;
+  vec4 t = vec4(wc.x*texture2D(mapa, vUv).rgb + (wc.y + wc.w)*texture2D(mapa_lado, vUv).rgb + wc.z*texture2D(mapa_espalda, vUv).rgb, 1.);
+#else
+  vec4 t = texture2D(mapa, vUv);
+  if(t.a < corte) discard;
 #endif
+  if(plano > 1.5){ float b = .15 + .8*pow(clamp(dot(n, normalize(v + vec3(-.5, .6, 0.))), 0., 1.), 1.2); gl_FragColor = vec4(q_barro(b), 1.); return; }
   if(plano != 0.){ gl_FragColor = vec4(vec3(plano > 0. ? 1. : 0.), 1.); return; }
   float frente = clamp(dot(n, v), 0., 1.);
   float l = (luz.x + (1. - luz.x)*pow(frente, luz.y))*(luz.z + (1. - luz.z)*smoothstep(-.6, .4, dot(n, vArriba)));
@@ -119,7 +143,8 @@ export function material({mapa, tonos, luz = [.3, 1, .8], corte = 0, brillo = 0,
   if(pelo){                                          // {lado, espalda, cortes, suelto}: el pelo, con un color por vista
     m.defines = {PELO: 1};
     Object.assign(m.uniforms, {mapa_lado: {value: pelo.lado}, mapa_espalda: {value: pelo.espalda}, cortes: {value: pelo.cortes},
-                               pesos: {value: new THREE.Vector4(1, 0, 0, 0)}, suelto: {value: pelo.suelto ?? .6}});
+                               pesos: {value: new THREE.Vector4(1, 0, 0, 0)}, encara: {value: pelo.encara ?? 4}, union_: {value: pelo.union ?? .93},
+                               hacia_frente: {value: new THREE.Vector3(0, 0, 1)}, hacia_derecha: {value: new THREE.Vector3(-1, 0, 0)}});
   }
   return m;
 }
@@ -132,9 +157,10 @@ export function textura(ruta, al_cargar){
 
 /* Desde donde se mira la cabeza: cuanto pesa cada dibujo del pelo (de frente, por su derecha, de espaldas, por su
    izquierda; suman 1). `reposo` es el inverso del giro de la cabeza en reposo, en el mundo: ella, en reposo, mira a +z
-   y su derecha cae en -x. `afila`: lo deprisa que manda la vista desde la que se mira. */
+   y su derecha cae en -x. `afila`: lo deprisa que manda la vista desde la que se mira. En `frente` y `derecha` (si se
+   dan) deja hacia donde mira la cabeza y hacia donde cae su derecha, vistos desde la camara: lo que pide el material. */
 const _q = new THREE.Quaternion(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3();
-export function pesos_del_pelo(camara, cabeza, reposo, afila, sale){
+export function pesos_del_pelo(camara, cabeza, reposo, afila, sale, frente, derecha){
   cabeza.getWorldQuaternion(_q).multiply(reposo);
   _f.set(0, 0, 1).applyQuaternion(_q); _r.set(-1, 0, 0).applyQuaternion(_q);
   if(camara.isOrthographicCamera) camara.getWorldDirection(_d).negate();
@@ -142,5 +168,7 @@ export function pesos_del_pelo(camara, cabeza, reposo, afila, sale){
   let cf = _d.dot(_f), cr = _d.dot(_r); const h = Math.hypot(cf, cr);
   if(h < 1e-4){ cf = 1; cr = 0; } else { cf /= h; cr /= h; }
   const w = [Math.max(cf, 0)**afila, Math.max(cr, 0)**afila, Math.max(-cf, 0)**afila, Math.max(-cr, 0)**afila], suma = w[0] + w[1] + w[2] + w[3];
+  if(frente) frente.copy(_f).transformDirection(camara.matrixWorldInverse);
+  if(derecha) derecha.copy(_r).transformDirection(camara.matrixWorldInverse);
   return sale.set(w[0]/suma, w[1]/suma, w[2]/suma, w[3]/suma);
 }

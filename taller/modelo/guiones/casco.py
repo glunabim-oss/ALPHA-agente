@@ -1,0 +1,154 @@
+"""La forma de la melena: una sola lamina lisa y continua alrededor de la cabeza, que nace pegada a la piel en el
+   borde de la cara y va cogiendo cuerpo hasta el ovalo que marcan las siluetas de la hoja de cabeza.
+   Tallarla quitando lo que cada vista no admite (talla.talla) daba una capucha con escalones: clavada de frente, de
+   perfil y de nuca, y rota en cuanto se giraba la cabeza, porque los tres dibujos no casan entre si. Aqui las siluetas
+   solo dicen hasta donde llega el volumen; por donde se corta el pelo lo dice, vista por vista, la textura.
+   Todo se mide desde un punto del centro de la cabeza: de cada direccion, a que distancia queda el pelo."""
+import math
+import numpy as np, cv2
+import scipy.sparse as sp
+import melena
+
+OVALO = 2.45                    # 2: elipse; mas: mas cuadrado
+SEPARA = 0.0018                 # lo que el nacimiento del pelo se separa de la piel
+CUERPO = 0.0040                 # lo menos que levanta el pelo de la piel, ya lejos del borde
+CUELGA = 0.024                  # donde no hay piel cerca detras (los mechones que cuelgan), el borde se mete hacia dentro esto
+CARA_T, CANTO_T = 0.026, 0.006  # en cuantos metros coge todo su cuerpo: desde el borde de la cara; desde la oreja y las puntas
+HOLGURA = 0.0008                # lo que la melena se pasa de las siluetas: el contorno justo, mechon a mechon, lo recorta la textura
+PASA = 0.0035                   # lo que la malla se pasa del borde del pelo (la textura la recorta)
+
+# El borde de dentro del mechon que le cae por la mejilla derecha, calcado de la hoja de cabeza de frente (columna y fila,
+# en partes del ancho y del alto de la figura recortada). Lo oscuro que hay entre ese borde y la mandibula es melena de
+# detras, que se ve por el hueco: no es del mechon.
+MECHON = ((0.258, 0.456), (0.243, 0.500), (0.240, 0.526), (0.243, 0.570), (0.253, 0.605), (0.270, 0.649), (0.292, 0.692), (0.297, 0.720))
+
+
+def de_atras(C):
+    """Lo que en la hoja de frente es pelo pero esta detras de la mandibula: entre el mechon de la mejilla y la cara."""
+    alto, ancho = C.m['frente'].shape; m = np.zeros((alto, ancho), np.uint8)
+    borde = [(int(a * ancho), int(b * alto)) for a, b in MECHON]
+    cv2.fillPoly(m, [np.array(borde + [(ancho // 2, borde[-1][1]), (ancho // 2, borde[0][1])], np.int32)], 1)
+    return m.astype(bool)
+
+
+def esfera(partes=7):
+    import bmesh
+    b = bmesh.new(); bmesh.ops.create_icosphere(b, subdivisions=partes, radius=1.0); b.verts.ensure_lookup_table()
+    v = np.array([q.co[:] for q in b.verts], np.float64); t = np.array([[q.index for q in f.verts] for f in b.faces], np.int64); b.free()
+    return v / np.linalg.norm(v, axis=1, keepdims=True), t
+
+
+def vecindad(n, t):
+    i = np.concatenate([t[:, 0], t[:, 1], t[:, 2], t[:, 1], t[:, 2], t[:, 0]]); j = np.concatenate([t[:, 1], t[:, 2], t[:, 0], t[:, 0], t[:, 1], t[:, 2]])
+    A = sp.csr_matrix((np.ones(len(i)), (i, j)), shape=(n, n)); A.data[:] = 1
+    return sp.diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+
+
+def lisa(r, A, vueltas):
+    for _ in range(vueltas): r = 0.5 * r + 0.5 * (A @ r)
+    return r
+
+
+def normales(v, t):
+    f = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); n = np.zeros_like(v)
+    for k in range(3): np.add.at(n, t[:, k], f)
+    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+
+
+def ovalo(V):
+    """De cada altura, hasta donde llega la melena: por sus lados (de frente y de espaldas) y por detras (de lado). Por
+       delante llega hasta la frente. Donde una silueta falta (por debajo de las puntas), lo de la altura mas cercana."""
+    C = V.C; zs = np.arange(1.36, 1.72, 0.001); fila = lambda v, z: int(round(float(C.a_hoja(v, np.array([[0.0, 0.0, z]]))[0, 1])))
+    xi, xd, yf, yb = (np.full(len(zs), np.nan) for _ in range(4))
+    for k, z in enumerate(zs):
+        for v, s in (('frente', 1), ('espalda', -1)):
+            f = fila(v, z)
+            if not 0 <= f < V.talla[v].shape[0]: continue
+            c = np.where(V.talla[v][f])[0]
+            if len(c) < 4: continue
+            a, b = sorted((s * (c.min() - C.col0[v]) / C.ppm[v], s * (c.max() - C.col0[v]) / C.ppm[v]))
+            arriba = z > V.z_ojos + 0.06
+            if a < (0 if arriba else -0.05): xi[k] = a if np.isnan(xi[k]) else (xi[k] if v == 'espalda' else a)
+            if b > (0 if arriba else 0.05): xd[k] = b if np.isnan(xd[k]) else (xd[k] if v == 'espalda' else b)
+        f = fila('lado', z)
+        if 0 <= f < V.talla['lado'].shape[0]:
+            c = np.where(V.talla['lado'][f])[0]; m = np.where(C.m['lado'][f])[0]
+            if len(c) > 4: yb[k] = -(c.min() - C.col0['lado']) / C.ppm['lado']
+            if len(c) > 4 and len(m): yf[k] = -(m.max() - C.col0['lado']) / C.ppm['lado']
+    todas = np.isfinite(xi) & np.isfinite(xd) & np.isfinite(yb) & np.isfinite(yf); tope = zs[todas].max()
+    def sigue(a, suave):
+        q = np.isfinite(a) & todas; b = np.interp(zs, zs[q], a[q]); n = int(suave) | 1
+        return cv2.GaussianBlur(cv2.medianBlur(b.astype(np.float32)[None], 5)[0][None], (0, 0), suave, borderType=cv2.BORDER_REPLICATE)[0].astype(np.float64)
+    yb_, yf_ = sigue(yb, 3), sigue(yf, 8)
+    # el perfil de la cara entra y sale (la nariz, la barbilla): por delante, la melena sigue la frente
+    q = zs < V.z_ojos + 0.035; yf_[q] = yf_[np.argmax(~q)]
+    return dict(z=zs, xi=sigue(xi, 3), xd=sigue(xd, 3), yb=yb_, yf=yf_, tope=tope)
+
+
+def radio_del_ovalo(O, c0, d):
+    """A que distancia de c0 sale del ovalo cada direccion."""
+    rs = np.arange(0.02, 0.26, 0.0008); r = np.full(len(d), 0.02)
+    for q in rs:
+        p = c0 + d * q; de = lambda n: np.interp(p[:, 2], O['z'], O[n])
+        yf, yb = de('yf'), de('yb'); cy = (yf + yb) / 2; b = np.maximum((yb - yf) / 2, 1e-4)
+        a = np.where(p[:, 0] < 0, np.maximum(-de('xi'), 1e-4), np.maximum(de('xd'), 1e-4))
+        dentro = ((np.abs(p[:, 0]) / a) ** OVALO + (np.abs(p[:, 1] - cy) / b) ** OVALO < 1) & (p[:, 2] < O['tope'])
+        r[dentro] = q
+    return r
+
+
+def casco(C, V, partes, orejas, caras=24000):
+    import bpy, talla
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    V.z_ojos = melena.medidas()['z_ojos']; O = ovalo(V)
+    k = np.argmin(np.abs(O['z'] - V.z_ojos - 0.02)); c0 = np.array([0.0, (O['yf'][k] + O['yb'][k]) / 2, V.z_ojos + 0.02])
+    d, t = esfera(); A = vecindad(len(d), t)
+    fuera = lisa(radio_del_ovalo(O, c0, d), A, 26) + HOLGURA
+    # la piel (sin las orejas) y la chaqueta, desde fuera hacia el centro
+    co, tv = partes['cuerpo']; co = np.asarray(co, float); tv = np.asarray(tv); tv = tv[~orejas[tv].any(1)]
+    arboles = [BVHTree.FromPolygons([Vector(p) for p in q], [tuple(int(x) for x in f) for f in g]) for q, g in ((co, tv), partes['chaqueta'])]
+    piel = np.zeros(len(d))
+    for i, q in enumerate(d):
+        for a in arboles:
+            g = a.ray_cast(Vector(c0 + q * 0.4), Vector(-q), 0.4)
+            if g[0] is not None: piel[i] = max(piel[i], 0.4 - g[3])
+    piel = np.where(piel > fuera + 0.008, 0, piel)          # los hombros y el cuello del traje no empujan las puntas hacia fuera
+    piel = np.maximum(piel, lisa(piel, A, 4))
+    n_o = normales(c0 + d * fuera[:, None], t)
+    # lo que dice cada vista: lo lejos que queda, dentro del pelo, la piel que esa vista ensena; y el borde del pelo
+    lejos, borde = {}, {}; V.atras = de_atras(C); V.y_oreja = y_oreja = float(co[orejas][:, 1].min()); V.z_oreja = float(co[orejas][:, 2].max())
+    for v in talla.VISTAS:
+        pelo = cv2.morphologyEx(V.pelo[v].astype(np.uint8), cv2.MORPH_CLOSE, talla.disco(0.002 * C.ppm[v])); m = C.m[v].astype(bool)
+        if v == 'frente': pelo[V.atras & (pelo > 0)] = 0; m = m & ~(V.atras & V.pelo[v])
+        lejos[v] = (cv2.distanceTransform((~(m & (pelo == 0))).astype(np.uint8), cv2.DIST_L2, 5) / C.ppm[v]).astype(np.float32)
+        borde[v] = ((cv2.distanceTransform(pelo, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - pelo, cv2.DIST_L2, 5)) / C.ppm[v]).astype(np.float32)
+    mira = {'frente': np.maximum(-n_o[:, 1], 0), 'espalda': np.maximum(n_o[:, 1], 0), 'lado': np.abs(n_o[:, 0])}
+    w = {v: mira[v] ** 3 + 1e-4 for v in mira}; suma = sum(w.values())
+    base = np.minimum(np.maximum(piel + SEPARA, fuera - CUELGA), np.maximum(fuera, piel + SEPARA)); llena = np.maximum(fuera, piel + CUERPO)
+    r = llena.copy()
+    for vuelta in range(6):
+        p = c0 + d * r[:, None]; cuanto = np.zeros(len(d)); s = np.full(len(d), -1.0)
+        for v in talla.VISTAS:
+            xy = V.a_hoja(v, p) + 0.5; q = talla.muestra(lejos[v], xy); e = talla.muestra(borde[v], xy)
+            # junto a la cara, el pelo nace pegado a la piel y coge cuerpo poco a poco; en la oreja, la nuca y las puntas
+            # apenas se redondea el canto (pasa por fuera de la oreja, y cuelga)
+            cara = 1.0 if v == 'frente' else np.clip((y_oreja - 0.004 - p[:, 1]) / 0.022, 0, 1) if v == 'lado' else 0.0
+            cara = cara * np.clip((p[:, 2] - V.z_ojos + 0.075) / 0.03, 0, 1)
+            T = CANTO_T + (CARA_T - CANTO_T) * cara; mete = 0.12 + 0.88 * cara
+            cuanto += w[v] / suma * (1 - mete * (1 - np.sin(np.pi / 2 * np.clip(q / T, 0, 1)) ** 0.85))
+            # donde hay melena: donde la tiene algun dibujo que mire a ese sitio. Su lado izquierdo no esta dibujado: por
+            # detras de la oreja vale el derecho en espejo; por delante, solo lo que ensena el dibujo de frente
+            sirve = mira[v] > 0.3; a_su_izquierda = (p[:, 0] > 0) & (p[:, 1] < y_oreja + 0.002)
+            if v == 'lado': sirve = sirve & ~a_su_izquierda
+            if v == 'frente': sirve = (sirve | (a_su_izquierda & (n_o[:, 1] < 0.3))) & ~(a_su_izquierda & (p[:, 2] < V.z_oreja - 0.040))       # por debajo de la oreja, el pelo que ensena es el de detras
+            s = np.maximum(s, np.where(sirve, e, -1.0))
+        nuevo = base + (llena - base) * np.clip(cuanto, 0, 1)
+        r = np.maximum(lisa(0.35 * r + 0.65 * nuevo if vuelta else nuevo, A, 10), piel + SEPARA)
+    p = c0 + d * r[:, None]
+    s = np.where(n_o[:, 2] > 0.6, 1.0, s)          # la coronilla, entera: ningun dibujo la mira de cara
+    vale = s > -PASA; tt = t[vale[t].all(1)]
+    v, tt = talla.solo_usados(p, tt); v, tt = talla.trozos_grandes(v, tt, 200)
+    print('pelo: la melena, una lamina de %d triangulos; sube hasta %.1f mm sobre los ojos y se separa de la piel %.1f mm de media'
+          % (len(tt), 1000 * (v[:, 2].max() - V.z_ojos), 1000 * float((r - np.maximum(piel, 0.03))[vale & (piel > 0.05)].mean())), flush=True)
+    return talla.aligera(v, tt, caras)

@@ -32,6 +32,8 @@ METE = 0.0                                                      # lo que el casc
 GRUESO = 1                                                      # el casco, sin lo que mida menos de 2*GRUESO+1 celdas de grueso
 FINO0, FINO_S = 0.003, 0.6                                      # grueso del pelo junto a la piel que se ve, y cuanto engorda al alejarse de ella
 MARGEN_T = 0.0012                                               # lo que una tarjeta se separa de la piel
+SOBRA_FONDO = 0.42                                              # en liv-pelo.png, lo que se sale del contorno de un dibujo por arriba: menos de 0.5 (no es pelo) pero mas de 0.3
+MECHON_MARCA = 0.78                                             # y, en el cuarto canal, el mechon de la mejilla: girada la cabeza, manda en el el dibujo de frente
 SUELTA_MARCA = 0.5                                              # en el cuarto canal de liv-pelo.png, lo que marca a las tarjetas sueltas (lo demas, 1)
 MENUDO = 0.0014                                                 # lo que falta de pelo y mide menos que esto de ancho no lleva tarjeta
 RED = 4                                                         # el lado de los cuadros de una tarjeta, en pixeles de la hoja
@@ -610,7 +612,7 @@ def despliega(co, tv, V, N, etiqueta=None, densidad=None, margen=4):
 
 
 VISTAS_DE_COLOR = ('frente', 'lado', 'espalda')                 # una textura de color por cada una
-AFILA = 4                                                       # lo deprisa que manda la vista desde la que se mira (cuerpo.js y el visor lo leen de liv-aspecto.json)
+AFILA = 2                                                       # lo deprisa que manda la vista desde la que se mira (cuerpo.js y el visor lo leen de liv-aspecto.json)
 
 
 def pinta(C, V, miradas, co, tv, tuv, etiqueta, suelta, N=2048):
@@ -631,7 +633,7 @@ def pinta(C, V, miradas, co, tv, tuv, etiqueta, suelta, N=2048):
     nv = sastre.normales(co, tv); A, grado = vecinos(len(co), tv)
     for _ in range(4): nv = nv + (A @ nv) / grado[:, None]; nv /= np.maximum(np.linalg.norm(nv, axis=1, keepdims=True), 1e-12)      # hacia donde mira, sin el grano de la malla
     pos, normal, hecho, extra = piel.extiende(co.astype(np.float32), nv.astype(np.float32), tv, tuv, N, extra=np.stack([etiqueta, suelta], 1).astype(np.float32))
-    tarj = np.round(extra[..., 0]).astype(np.int8); al_aire = (extra[..., 1] > 0.5) & (tarj > 0); P3 = pos.reshape(-1, 3).astype(np.float64)
+    tarj = np.round(extra[..., 0]).astype(np.int8); al_aire = tarj > 0; P3 = pos.reshape(-1, 3).astype(np.float64)
     Col = np.zeros((N, N, 3), np.float32); Wc = np.zeros((N, N), np.float32); proy, mira_a, corte = {}, {}, {}
     for nombre, v, fondo, de_cara in MIRAS:
         alto, ancho = C.m[v].shape
@@ -648,17 +650,31 @@ def pinta(C, V, miradas, co, tv, tuv, etiqueta, suelta, N=2048):
         # a quien le toca el color de esta vista: a todo lo que cae en su dibujo, mire hacia donde mire (el canto del casco
         # y lo que se ve por su reves, tambien). Del dibujo de lado, a la mitad izquierda de la cabeza (que no esta
         # dibujada) solo le toca donde el dibujo tiene pelo
-        mira_a[nombre] = (dentro * (1 - piel.blando(-0.01, 0.01, pos[..., 0]) * (1 - pm)) if v == 'lado' else dentro).astype(np.float32)
+        detras = 1 - np.clip((f < muestrea(miradas.sin[nombre], cf) + 0.003) + pm, 0, 1) if v == 'frente' else 0          # el pelo que la cara tapa no lleva el color de la cara
+        mira_a[nombre] = (1 - detras) * (dentro * (1 - piel.blando(-0.01, 0.01, pos[..., 0]) * (1 - pm)) if v == 'lado' else dentro).astype(np.float32)
         se_ve = (f < muestrea(miradas.con[nombre], cf) + 0.004) & hecho
         w = (PESO[nombre](np.clip(cara, 0, 1)) * se_ve * dentro * pm).astype(np.float32)
         Col += proy[nombre] * w[..., None]; Wc += w
         if nombre not in ORDEN: continue
         # lo que sobra a esta vista
         k = ORDEN.index(nombre) + 1; sin = muestrea(miradas.sin[nombre], cf)
-        de_canto = 1 - piel.blando(0.2, 0.45, np.abs(cara))
-        al_casco = (1 - np.maximum(pm, muestrea(V.maciza[v], cf))) * (f < sin - 0.0004) * (1 - de_canto)
+        delante = (pos[..., 1] < V.y_oreja + 0.002)
+        if v == 'frente':               # lo que cae sobre la mejilla no es la melena de detras que se ve por el hueco
+            quita = delante & ((muestrea(V.atras.astype(np.float32), cf) > 0.5) | ((pos[..., 0] > 0) & (pos[..., 2] < V.z_oreja - 0.040)))
+            pc = np.where(quita, 0, np.where(delante, pm, np.maximum(pm, muestrea(C.m[v].astype(np.float32), cf))))        # y la de detras no se corta donde el dibujo ensena piel: la piel va por delante
+        else: pc = pm
+        # lo que se pasa del contorno por arriba (los tres dibujos no tienen la coronilla a la misma altura) solo sobra
+        # visto justo desde el sitio de ese dibujo: a medias, para que quien pinta el pelo lo sepa (ver SOBRA_FONDO)
+        fondo_ = (1 - muestrea(cv2.dilate(C.m[v].astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32), cf)) > 0.5
+        pc = np.where(fondo_ & (pos[..., 2] > V.z_ojos - 0.02), np.maximum(pc, SOBRA_FONDO), pc)
+        al_casco = (1 - pc) * (f < sin - 0.0004)
         a_tarjeta = (1 - pm) * (f < sin + 0.003)
         a = 1 - dentro * np.where(tarj == 0, al_casco, a_tarjeta)
+        if nombre == 'derecha':         # su lado izquierdo, que no esta dibujado: por detras de la oreja, el derecho en espejo; por delante, lo que dice el de frente
+            alante = piel.blando(0.0, 0.008, V.y_oreja + 0.002 - pos[..., 1])
+            no_piel = cv2.GaussianBlur((V.pelo['frente'] | ~C.m['frente'].astype(bool)).astype(np.float32), (0, 0), 0.6)          # el fondo, tambien: el canto de la melena no se recorta
+            de_frente = muestrea(no_piel, (V.a_hoja('frente', P3) + 0.5).reshape(N, N, 2).astype(np.float32)) * (pos[..., 2] > V.z_oreja - 0.040)
+            a = np.where((pos[..., 0] > 0) & (tarj == 0), (1 - alante) * pm + alante * de_frente, a)
         corte[nombre] = np.where(tarj == k, np.minimum(a, muestrea(miradas.falta[nombre], cf)), a).astype(np.float32)
     fia = np.clip((Wc - 0.02) / 0.06, 0, 1) * hecho
     comun = Col / np.maximum(Wc, 1e-6)[..., None]
@@ -671,6 +687,8 @@ def pinta(C, V, miradas, co, tv, tuv, etiqueta, suelta, N=2048):
         sale[vista] = np.clip(ensancha(t, hecho, 16)[0], 0, 1)
     canales = [np.where(hecho, corte[n], ensancha(corte[n][..., None], hecho, 16)[0][..., 0]) for n in ORDEN]
     marca = np.where(ensancha(al_aire[..., None].astype(np.float32), hecho, 16)[0][..., 0] > 0.5, SUELTA_MARCA, 1.0)
+    mechon = hecho & (tarj == 0) & (pos[..., 0] < 0) & (pos[..., 1] < V.y_oreja - 0.004) & (pos[..., 2] < V.z_ojos + 0.01)
+    marca = np.where((marca > 0.9) & (ensancha(mechon[..., None].astype(np.float32), hecho, 16)[0][..., 0] > 0.5), MECHON_MARCA, marca)
     sale['corte'] = np.clip(np.dstack(canales + [marca]), 0, 1).astype(np.float32)
     print('pelo: las vistas le dan color comun al %.0f%% de su textura; a cada vista le sobra: %s' % (100 * (fia[hecho] > 0.5).mean(),
           ', '.join('%s el %.1f%%' % (n, 100 * (corte[n][hecho] < 0.5).mean()) for n in ORDEN)), flush=True)
@@ -686,7 +704,7 @@ def guarda_texturas(tex, carpeta, calidad=90):
     return {v: os.path.getsize(os.path.join(carpeta, 'liv-pelo-%s.jpg' % v)) // 1024 for v in VISTAS_DE_COLOR} | {'corte': os.path.getsize(os.path.join(carpeta, 'liv-pelo.png')) // 1024}
 
 
-def peina(C, sin_pelo, orejas, viejo, esq, carpeta, caras=36000, N=2048, ver=None):
+def peina(C, sin_pelo, orejas, viejo, esq, carpeta, caras=24000, N=2048, ver=None):
     """Todo el pelo de una vez: lo talla, le pone las tarjetas, lo despliega, lo pinta y deja sus texturas en la carpeta
        del modelo. Quita el pelo viejo (con el que el sastre ajusto la silueta) y devuelve el nuevo, ya en el esqueleto.
        C: la hoja de cabeza ya encajada con el modelo; sin_pelo: las partes del modelo que no son pelo ({nombre: (co, tv)});
@@ -694,15 +712,15 @@ def peina(C, sin_pelo, orejas, viejo, esq, carpeta, caras=36000, N=2048, ver=Non
     import bpy
     from PIL import Image
     cada_vista_a_su_altura(C)
-    F, e, R, V = talla(C, sin_pelo, orejas, ver=ver and ver + '-vistas.png')
+    import casco
+    V = Vistas(C, sin_pelo, orejas)
     if ver:                 # para medir despues: el pelo de la hoja y la hoja misma, como las retrata el visor
         for v in VISTAS:
             Image.fromarray(como_la_ve_el_visor(V, v, V.pelo[v].astype('uint8') * 255, cv2.INTER_NEAREST)).save('%s-pelo-%s.png' % (ver, v))
             Image.fromarray(como_la_ve_el_visor(V, v, C.img[v])).save('%s-hoja-%s.png' % (ver, v))
-    v, t = malla(F, e, R)
     material = viejo.data.materials[0]; malla_vieja = viejo.data
     bpy.data.objects.remove(viejo, do_unlink=True); bpy.data.meshes.remove(malla_vieja)
-    v, t = aligera(v, t, caras)
+    v, t = casco.casco(C, V, sin_pelo, orejas, caras)
     miradas = Miradas(C, V, sin_pelo)
     v, t, etiqueta, suelta = tarjetas(C, V, miradas, v, t, ver=ver and ver + '-tarjetas.png')
     nuevo = objeto(v, t, esq, material)

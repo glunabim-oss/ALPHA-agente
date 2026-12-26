@@ -1,15 +1,16 @@
 """Viste a LIV como en la hoja de diseno: corta el traje, hace las botas, lo ajusta todo (y el boceto del pelo) a la
    silueta de la hoja, lo pinta con la propia hoja, la peina (talla.py) y lo exporta en GLB.
    python viste.py [hasta]     hasta: 'ajuste' para parar tras ajustar y dejar solo la comparacion de siluetas"""
-import json, math, os, sys
+import json, math, os, shutil, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, numpy as np, cv2
 from PIL import Image
 from comun import *
-import piel, posa, registro, traje, botas, sastre, proyecta, melena, talla
+import piel, posa, registro, traje, botas, sastre, proyecta, melena, rostro, manos, talla
 
 HASTA = sys.argv[1] if len(sys.argv) > 1 else 'todo'
-ABRE, DELANTE = 26.8, 4.0                   # los brazos de la hoja: grados de la vertical, y hacia delante
+ABRE, DELANTE = (26.75, 27.3), 2.1          # los brazos de la hoja: grados de la vertical (el izquierdo y el derecho: no abren igual), y hacia delante
+HOMBROS, CODO = 2.5, 2.45                   # de lado, la manga de la hoja cuelga mas atras (los hombros, echados atras) y el antebrazo va algo mas adelante que el brazo
 MODELO = os.path.join(SALIDA, 'modelo'); os.makedirs(MODELO, exist_ok=True)
 bpy.ops.wm.open_mainfile(filepath=os.path.join(TALLER, 'liv-base.blend'))
 o = bpy.data.objects; cuerpo, esq, pelo = o['cuerpo'], o['esqueleto'], o['pelo']
@@ -38,7 +39,7 @@ chaqueta, pantalon = traje.construye(cuerpo, esq, material('chaqueta'), material
 traje.desnuda(cuerpo, esq)
 
 # ---- 2) todo, puesto como en la hoja ----
-posa.como_hoja(esq, ABRE, DELANTE)
+posa.como_hoja(esq, ABRE, DELANTE, hombros=HOMBROS, codo=CODO)
 P_cu, P_pe, P_ch, P_pa = (sastre.Prenda(x, esq) for x in (cuerpo, pelo, chaqueta, pantalon))
 bi, bd = traje.de_brazo(chaqueta); cbi, cbd = traje.de_brazo(cuerpo)
 torso_ch = (bi + bd) < 0.5; sin_brazo_cu = (cbi + cbd) < 0.5
@@ -117,6 +118,13 @@ for P, nombre, N, mas in ((P_ch, 'chaqueta', 2048, {}), (P_pa, 'pantalon', 2048,
     tex, parte = proyecta.pinta(hoja, P.co, P.tv, uv_de(P), N, **mas)
     piel.guarda(tex, os.path.join(MODELO, 'liv-%s.jpg' % nombre), 90)
     print('pintada la textura de %s: la hoja la ensena bien en el %.0f%%; el resto se rellena por la malla' % (nombre, 100 * parte), flush=True)
+# las manos, en la textura de la piel: con la hoja (su color, las unas, los nudillos) y sin la luz que luego les pone el motor
+piel_base, piel_modelo = os.path.join(SALIDA, 'base-piel.jpg'), os.path.join(MODELO, 'liv-piel.jpg')
+if not os.path.exists(piel_base) or os.path.getmtime(piel_modelo) < os.path.getmtime(os.path.join(TALLER, 'liv-base.blend')):
+    shutil.copyfile(piel_modelo, piel_base)                  # la piel de serie, tal como la deja la etapa 1: esta etapa la repinta
+tex, parte = manos.pinta(hoja, R, cuerpo, P_cu.co, P_ch.caras(bd > 0.5), np.asarray(Image.open(piel_base).convert('RGB'), np.float32) / 255,
+                         aspecto['luz'], aspecto['claridad'], ver=os.path.join(SALIDA, 'manos-peso.png'))
+piel.guarda(tex, piel_modelo, 90)
 # el pelo, con la hoja de cabeza (frente, perfil y nuca en grande)
 de_cabeza = {k: partes[k] for k in ('cuerpo', 'pelo', 'chaqueta')}
 C = melena.Cabeza(de_cabeza, ver=os.path.join(SALIDA, 'cabeza-registro.png'))
@@ -141,6 +149,7 @@ json.dump({'z_suelo': R.z_suelo, 'vistas': {v: dict(ancho=int(R.mascara(v).shape
 
 # ---- 8) a su postura de reposo, y fuera ----
 posa.reposo(esq)
+rostro.pon_normales(cuerpo)            # las normales con que se pinto la cara (los cantos de parpados y labios)
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.export_scene.gltf(filepath=os.path.join(MODELO, 'liv.glb'), export_format='GLB', export_morph=True, export_morph_normal=False, export_skins=True,
                           export_animations=False, export_yup=True, export_apply=False, export_image_format='NONE', export_try_sparse_sk=True)

@@ -83,6 +83,24 @@ def luz(de_frente, a):
 
 GIRA = (0.34, 0.66)            # cuanto ha de mirar a la camara un punto para coger el color de la foto
 
+def piel_bajo_el_pelo(foto, clases, ppm, dentro=0.014, filo=0.0022):
+    """La hoja, con la piel seguida por debajo del pelo: junto a su nacimiento no se sabe de que color es la piel que el
+       pelo tapa (y se ve en cuanto se gira la cabeza): se lleva hacia dentro el de la piel de al lado. El filo, donde los
+       pelillos nacen sobre la piel, se queda como esta dibujado. Devuelve la hoja y las clases asi, listas para proyecta_foto."""
+    es = (clases[..., 0] + clases[..., 1] + clases[..., 4] < 0.5).astype(np.uint8)
+    es = cv2.morphologyEx(es, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); pelo = clases[..., 1] > 0.5
+    limpia = cv2.erode(es, np.ones((9, 9), np.uint8)).astype(np.float32)
+    pila = [(foto * limpia[..., None], limpia)]
+    while min(pila[-1][1].shape) > 4: pila.append((cv2.pyrDown(pila[-1][0]), cv2.pyrDown(pila[-1][1])))
+    r = pila[-1][0] / np.maximum(pila[-1][1], 1e-5)[..., None]
+    for c, w in reversed(pila[:-1]):
+        a = np.clip(w, 0, 1)[..., None]; r = a * c / np.maximum(w, 1e-5)[..., None] + (1 - a) * cv2.pyrUp(r, dstsize=(c.shape[1], c.shape[0]))
+    lejos = cv2.distanceTransform(1 - es, cv2.DIST_L2, 5) / ppm
+    mete = (blando(filo * 0.4, filo, lejos) * pelo)[..., None].astype(np.float32)
+    foto = foto * (1 - mete) + r * mete; clases = clases.copy()
+    alcanza = pelo & (lejos < dentro); clases[alcanza] = 0; clases[alcanza, 3] = 1
+    return foto.astype(np.float32), clases
+
 def proyecta_foto(pos, normal, hecho, cam, foto, clases, tapa, barbilla):
     zb, K = tapa; H, W = foto.shape[:2]; N = pos.shape[0]
     p, z = cam.proyecta(pos.reshape(-1, 3)); p = p.reshape(N, N, 2); z = z.reshape(N, N)

@@ -5,7 +5,7 @@ import bpy, numpy as np
 from PIL import Image
 import comun
 from comun import *
-import piel, pelo
+import piel, pelo, rostro
 
 MODELO = os.path.join(SALIDA, 'modelo'); os.makedirs(MODELO, exist_ok=True)
 camara = json.load(open(os.path.join(SALIDA, 'cabeza-camara.json')))
@@ -59,7 +59,9 @@ foto = np.asarray(Image.open(FOTO).convert('RGB'), np.float32) / 255
 clases = np.load(os.path.join(SALIDA, os.path.basename(FOTO).rsplit('.', 1)[0] + '-rasgos-clases.npy'))
 serie = np.asarray(Image.open(os.path.join(datos, 'skins/young_caucasian_female/young_lightskinned_female_diffuse.png')).convert('RGB'), np.float32) / 255
 
+boca = rostro.cierra_boca(cuerpo, [piezas['dientes'], piezas['lengua']], cam, foto, ver=os.path.join(SALIDA, 'boca-linea.png')) if camara.get('distancia', 1.5) > 5 else None      # la hoja la tiene cerrada: los labios, juntos en reposo (las formas no cambian)
 co, nor, tv, tl, tp, uv = piel.malla(cuerpo)
+nor, _ = rostro.normales_de_cantos(cuerpo, piezas['ojos'], boca)            # los cantos de parpados y labios, vueltos hacia delante: asi los pinta la hoja (viste.py deja estas normales en la malla)
 es_cuerpo = piel.en_grupo(cuerpo, 'body') > 0
 isla = piel.islas(cuerpo)
 cara_de = np.array([p.vertices[0] for p in cuerpo.data.polygons])
@@ -97,9 +99,11 @@ if DE_HOJA:
     piel.GIRA = (0.22, 0.5)                             # vale tambien lo que empieza a volverse, y el cuello
     gris = piel.lum(serie)[..., None]; serie = np.repeat(gris, 3, 2)            # de la piel de serie, solo su relieve: el color (palido, malva) lo pone la hoja
     serie_c = np.repeat(piel.lum(serie_c)[..., None], 3, 2)
-color, peso, de_frente, pelo_encima = piel.proyecta_foto(pos, normal, hecho, cam, foto, clases, tapa, None if DE_HOJA else barbilla)
+foto_c, clases_c = piel.piel_bajo_el_pelo(foto, clases, float(np.ptp(cam.proyecta(np.array([[-0.03, camara['centro'][1], z_ojos], [0.03, camara['centro'][1], z_ojos]]))[0][:, 0]) / 0.06)) if DE_HOJA else (foto, clases)
+color, peso, de_frente, pelo_encima = piel.proyecta_foto(pos, normal, hecho, cam, foto_c, clases_c, tapa, None if DE_HOJA else barbilla)
 a_luz, ganancia, error = piel.ajusta_luz(color, serie_c, peso, de_frente)
 print('la luz del retrato: s0 %.3f k %.3f (error medio %.3f); la foto entra en %d puntos' % (*a_luz, error, (peso > 0.5).sum()))
+if boca is not None: color, peso = rostro.boca_por_dentro(color, peso, pos, normal, hecho, boca, cam, foto, tapa)          # la raya de la boca, entera
 sin_luz = color / np.maximum(piel.luz(de_frente, a_luz), 0.6 if DE_HOJA else 0.5)[..., None]
 llevada, medio = piel.lleva_al_tono(serie_c, sin_luz, peso)
 textura = peso[..., None] * sin_luz + (1 - peso[..., None]) * llevada
@@ -150,7 +154,9 @@ for c, cerco, fuera, dentro in ((468, (469, 470, 471, 472), 33, 133), (473, (474
         q = ras[c] + (ras[esquina] - ras[c]) * 0.62; blanco_px.append(foto[int(q[1]) - 2:int(q[1]) + 3, int(q[0]) - 2:int(q[0]) + 3].reshape(-1, 3))
 color_iris = np.median(np.concatenate(iris_px), 0); color_blanco = np.median(np.concatenate(blanco_px), 0)
 print('ojos: el iris de la foto', color_iris.round(3), 'y el blanco', color_blanco.round(3))
-piel.guarda(piel.pinta_ojos(512, centros, float(np.mean(radios)), color_iris=color_iris, blanco=color_blanco), os.path.join(MODELO, 'liv-ojos.jpg'), 92)
+if DE_HOJA: tex_ojos, _ = rostro.pinta_ojos(ojos, (co, tv[es_cuerpo[tv].all(1)]), cam, foto, ras, ver=os.path.join(SALIDA, 'ojos-ideal.png'))      # los ojos, de la propia hoja (y sus normales, las de la cornea)
+else: tex_ojos = piel.pinta_ojos(512, centros, float(np.mean(radios)), color_iris=color_iris, blanco=color_blanco)
+piel.guarda(tex_ojos, os.path.join(MODELO, 'liv-ojos.jpg'), 92)
 aspecto['luces'] = {'ojos': {'s0': 1.0, 'k': 1.0}}              # los ojos traen su color de la foto: sin mas luz que la sombra del parpado
 viste(ojos, material('ojos', (0.8, 0.86, 0.93)))
 
