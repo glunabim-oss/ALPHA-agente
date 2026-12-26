@@ -1895,6 +1895,13 @@ const MANOS={
   // Los contactos: añadir a alguien, cambiar sus datos o borrarlo. Se guardan en este PC; no pasa por Claude.
   // Lo que falle se devuelve, para que la ficha lo diga junto al dato que no vale.
   contacto:cuerpo=>dame('contacto',cuerpo),
+  // Los proyectos: apuntar uno, cambiarlo, añadirle una tarea, una nota, gente o su carpeta. Se guardan
+  // en este PC; no pasa por Claude. Lo que falle se devuelve, para que la ficha lo diga.
+  proyecto:cuerpo=>dame('proyecto',cuerpo),
+  // Elegir la carpeta de un proyecto: se anda por las que hay dentro de tu carpeta de usuario.
+  carpetas:ruta=>dame('proyecto_carpetas',{ruta}),
+  // Un clic en la carpeta de un proyecto o en uno de sus archivos: lo abre este PC.
+  proyectoAbre:async(n,rel)=>{const r=await dame('proyecto_abre',{n,rel});di('proyecto · '+r.dice,'hace');vigila();return r},
   // Un clic en una cita de la agenda: se abre en el programa de calendario de este PC, para guardarla allí.
   cita:async n=>{try{await dame('agenda_abre',{n});di('cita n.º '+n+' · abierta en tu calendario','hace')}catch(e){fallo(e)}},
   // Lo que pide el panel de un tema: el mes de la agenda o el buzón. Va del PC a la ventana, no al modelo.

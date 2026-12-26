@@ -181,6 +181,9 @@ quieres abrirlo tú, y «LIV» (o Esc) vuelve con ella sola:
   escribas (sin ciudad no pide nada; con «quitar» la olvida; datos de
   Open-Meteo.com). Si le preguntas a LIV qué tiempo hace, lo lee de aquí
   en vez de buscarlo en internet, que cuesta.
+- Proyectos: tus obras. La lista, con lo que más urge arriba; la ficha del
+  que elijas, con lo que tiene pendiente y su bitácora; y al lado sus
+  próximas citas, su gente y lo último que se ha tocado en su carpeta.
 - Correo: tu bandeja y, al lado, el correo que elijas, entero. Abrirlo aquí
   no lo marca como leído ni lo manda a Claude. Con sus botones se lo pides
   leído en voz alta, resumido o contestado: eso sí pasa por Claude.
@@ -243,6 +246,8 @@ QUÉ SABE HACER
 - Llevar tu agenda: apuntar citas, avisarte antes y decirte qué tienes.
 - Llevar tus tareas: apuntarlas, decirte qué queda y darlas por hechas.
 - Llevar tus contactos y escribir a alguien por su nombre: «dile a Luis…».
+- Llevar tus proyectos: qué queda en cada uno, cuándo se entrega, su gente,
+  su carpeta y la bitácora de lo que pasa: «¿cómo va el hospital?».
 - Pasar una cita a tu Outlook, o invitar a alguien por correo.
 - Recordar lo que le digas de ti, de una conversación a otra.
 - Acordarse de lo que hablasteis otros días: «¿en qué quedamos de…?».
@@ -445,7 +450,8 @@ Se ven en la pestaña «Agenda», en su tarjeta: primero lo vencido y lo que
 tiene fecha. Ahí también se manejan sin hablar: la casilla la marca hecha
 (otro clic lo deshace), la × la borra, y arriba se escribe una nueva. Eso
 no pasa por Claude ni gasta créditos. Las que tienen fecha salen además en
-el calendario, en su día.
+el calendario, en su día; y las de un proyecto, en su ficha, en la pestaña
+«Proyectos».
 
 Cuando le preguntas qué tienes hoy, LIV te dice las citas y también lo
 que vence o ya ha vencido.
@@ -488,6 +494,65 @@ busca por su dirección: salen aunque firme de otra manera.
 Lo que no hace: no lee la libreta de Outlook, del móvil ni de Google, ni
 pasa los suyos a ningún sitio: hay que apuntarlos aquí, de palabra o con un
 clic. Un encargo aparte o una rutina no pueden mirar ni tocar los contactos.
+
+TUS PROYECTOS
+-------------
+Un proyecto junta lo que ya llevabas suelto (sus tareas, sus citas, su
+gente y su carpeta) y le añade una bitácora: lo que pasa y lo que se
+decide, con su fecha. Así puedes preguntar por una obra entera.
+
+Díselo como te salga:
+  «apunta el proyecto Hospital de Talca, de Constructora Andes; se entrega
+   el 15 de marzo»
+  «¿cómo va el hospital?»   «¿qué proyectos tengo?»
+  «apunta en la nave que el cliente aprobó cambiar los extractores»
+  «apúntame pedir oferta de rejillas en el hospital para el viernes»
+  «pon a Luis Ortega en el hospital»
+  «la carpeta del hospital es Documentos\Obras\Hospital»
+  «pon la nave en pausa»   «cierra el proyecto de la clínica»
+No hace falta el nombre entero ni el número: con «el hospital» basta si
+solo hay uno, y si encajan varios LIV pregunta cuál. También vale su
+código de expediente, si se lo pones.
+
+Cuando le preguntas cómo va uno, LIV mira su ficha entera (lo pendiente y
+lo vencido, la entrega, las próximas citas, las últimas notas y lo último
+tocado en su carpeta) y te dice lo que importa.
+
+Qué es de un proyecto:
+- SUS TAREAS son las de tu lista que dicen ese proyecto. Al apuntar una
+  («…en el hospital») LIV le pone el nombre tal como está apuntado; y si
+  le cambias el nombre al proyecto, sus tareas le siguen.
+- SUS CITAS son las de tu agenda que lo nombran, por su nombre o por su
+  código, en el título, el lugar o las notas. No hay que marcarlas.
+- SU GENTE son contactos tuyos. Quitar a alguien del proyecto no lo borra
+  de tus contactos.
+- SU CARPETA es una de tu PC. LIV enseña los ocho últimos archivos que se
+  han tocado en ella y un clic los abre. No copia ni mueve nada.
+- LA BITÁCORA es suya: notas con su fecha, lo último arriba.
+
+Se ven en la pestaña «Proyectos». La lista trae arriba lo que más urge, con
+un aro de aviso en los que tienen algo vencido o la entrega encima; los
+cerrados se guardan aparte («Ver los cerrados»). La ficha enseña lo
+pendiente (se marca hecho con su casilla y se añade escribiendo arriba) y
+la bitácora (se apunta igual; una nota se quita con dos clics). Al lado
+van las próximas citas, la gente y la carpeta. Con «Nuevo» y «Editar» se
+apunta o se cambia sin hablar, y «Elegir carpeta» te deja andar por las
+tuyas hasta dar con la suya. Nada de eso pasa por Claude ni gasta
+créditos; «Que me lo cuente LIV» sí.
+
+Lo que conviene saber:
+- La carpeta tiene que estar dentro de tu carpeta de usuario (Documentos,
+  Escritorio, OneDrive…), que es donde LIV puede mirar. Una de otro disco
+  o de la red no se puede poner.
+- Desde el panel no se abren programas (.exe, .bat…): ábrelos tú desde su
+  carpeta.
+- Borrar un proyecto quita solo su ficha y su bitácora: sus tareas, sus
+  citas, sus contactos y sus archivos no se tocan. Si LIV lo borra, antes
+  pide tu permiso en la pantalla; en el panel, «Editar» y luego «Borrar»,
+  con dos clics. Si solo ha terminado, mejor ciérralo: se guarda entero.
+- No lee los proyectos de otros programas ni dibuja diagramas de plazos:
+  lleva lo que tú le apuntas.
+- Un encargo aparte o una rutina no pueden mirar ni tocar los proyectos.
 
 ENCARGOS APARTE
 ---------------
@@ -555,6 +620,12 @@ Tus contactos, igual: están en tu PC y a Claude van cuando LIV los mira
 (salen marcados con la flecha). Al escribir a alguien por su nombre, la
 dirección la pone tu PC. En el modo "fluida", lo que LIV mira de tus
 contactos lo lee el modelo de ElevenLabs.
+Tus proyectos, igual: están en tu PC. A Claude va la ficha del que LIV
+mira para contestarte (sale marcada con la flecha): sus tareas, sus citas,
+sus notas, de su gente el nombre, la empresa y la nota (no el correo ni el
+teléfono), y la ruta de su carpeta con el nombre de los últimos archivos
+tocados, no lo que hay dentro. En el modo "fluida" esa ficha la lee el
+modelo de ElevenLabs. Lo que haces con clics en su panel no sale.
 El panel del tiempo, si le pones tu ciudad: el nombre que escribes y las
 coordenadas de esa ciudad van a Open-Meteo (open-meteo.com), un servicio
 gratuito para uso no comercial, sin cuenta ni clave. Sin ciudad puesta, ese
@@ -677,7 +748,8 @@ GELA\LIV tu carpeta es GELA\ALPHA: mira el apartado siguiente.)
 
 En %LOCALAPPDATA%\GELA\LIV\agente: la clave, lo que recuerda de ti, los
 avisos, tu agenda (agenda.json), tus tareas (tareas.json), tus contactos
-(contactos.json), las rutinas,
+(contactos.json), tus proyectos con su bitácora (proyectos.json), las
+rutinas,
 su carácter, tus habilidades
 y tus conectores. También
 la cuenta de correo (correo.json), con su contraseña cifrada por Windows

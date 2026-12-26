@@ -20,7 +20,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import (VERSION, agenda, avisos, conectores, contactos, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, registro, rutinas, tareas,
+from . import (VERSION, agenda, avisos, conectores, contactos, correo, diario, encargos, escenas, fluida, habilidades, instala, lugar, maquina, nube, proyectos, registro, rutinas, tareas,
                tablero,
                tecla, tiempo, vozpro)
 from .agente import Agente
@@ -586,6 +586,17 @@ class Puerta(BaseHTTPRequestHandler):
         elif ruta == "contacto":
             # Un clic en el panel de contactos: anadir a alguien, cambiar sus datos o borrarlo. No pasa por Claude.
             self._responde(_json(contactos.desde_ventana(dato)))
+        elif ruta == "proyecto":
+            # Un clic en el panel de proyectos: apuntar uno, cambiar sus datos, su gente o su carpeta, darle
+            # una tarea o una nota, o borrarlo. No pasa por Claude.
+            self._responde(_json(proyectos.desde_ventana(dato)))
+        elif ruta == "proyecto_carpetas":
+            # Para elegir la carpeta de un proyecto: las carpetas de dentro de la del usuario. No sale del PC.
+            self._responde(_json(proyectos.carpetas(dato.get("ruta"))))
+        elif ruta == "proyecto_abre":
+            # Un clic en la carpeta de un proyecto o en uno de sus archivos: lo abre este PC.
+            self._responde(_json({"dice": proyectos.abre(proyectos._solo_numero(dato.get("n")), dato.get("rel"),
+                                                         tablero.anota_archivo)}))
         elif ruta == "encargo_para":
             encargos.para(dato.get("n"))
             self._responde(_json(tablero.vivo()))

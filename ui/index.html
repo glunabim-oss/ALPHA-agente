@@ -139,6 +139,115 @@
       </div>
     </section>
 
+    <section class="tema" id="tProyectos" aria-label="Proyectos">
+      <div class="cabeza">
+        <h2>Proyectos</h2>
+        <span class="nota">Cada obra con lo suyo. Pregúntame «¿cómo va el hospital?» o dime «apunta en la nave que…».</span>
+        <button type="button" class="vuelve" data-escena="ella">Volver con LIV</button>
+      </div>
+      <div class="cuerpo c-proyectos">
+        <section class="panel obras">
+          <h3>Tus proyectos <i id="obrasCuenta"></i></h3>
+          <div class="busca">
+            <input type="search" id="obrasBusca" maxlength="80" autocomplete="off" placeholder="Buscar proyecto…" aria-label="Buscar un proyecto por nombre, cliente o código">
+            <button type="button" id="obraNueva" title="Apuntar un proyecto nuevo">Nuevo</button>
+          </div>
+          <ul id="obras"></ul>
+          <button type="button" class="mas" id="obrasCerradas" hidden></button>
+        </section>
+        <article class="panel obra" id="obra" aria-label="Ficha del proyecto">
+          <div class="obra-vista" id="obraVista">
+            <div class="obra-cabeza">
+              <div class="obra-quien">
+                <h4 id="obraNombre"></h4>
+                <p id="obraDe"></p>
+                <p class="obra-que" id="obraQue" hidden></p>
+              </div>
+              <span class="obra-estado" id="obraEstado"></span>
+            </div>
+            <p class="obra-entrega" id="obraEntrega"></p>
+            <p class="callado cae" id="obraDice" role="alert" hidden></p>
+            <div class="obra-cuerpo" id="obraCuerpo">
+              <section class="obra-parte" aria-label="Tareas del proyecto">
+                <h5>Pendiente <i id="obraTareasCuenta"></i></h5>
+                <form class="busca" id="obraTareaNueva">
+                  <input type="text" id="obraTareaTexto" maxlength="200" autocomplete="off" placeholder="Añadir una tarea…" aria-label="Tarea nueva del proyecto">
+                  <button type="submit">Añadir</button>
+                </form>
+                <ul id="obraTareas"></ul>
+              </section>
+              <section class="obra-parte" aria-label="Bitácora del proyecto">
+                <h5>Bitácora <i id="obraNotasCuenta"></i></h5>
+                <form class="busca" id="obraNotaNueva">
+                  <input type="text" id="obraNotaTexto" maxlength="600" autocomplete="off" placeholder="Apuntar una nota…" aria-label="Nota nueva de la bitácora: algo que ha pasado o se ha decidido">
+                  <button type="submit">Apuntar</button>
+                </form>
+                <ul id="obraNotas"></ul>
+              </section>
+            </div>
+            <div class="hacer" id="obraHacer">
+              <button type="button" class="lleno" id="obraCuenta" title="LIV mira la ficha y te dice lo que importa">Que me lo cuente LIV</button>
+              <button type="button" id="obraCorreos">Sus correos</button>
+              <button type="button" id="obraCita">Nueva cita</button>
+              <button type="button" id="obraEdita">Editar</button>
+            </div>
+          </div>
+          <form class="obra-forma" id="obraForma" aria-label="Datos del proyecto" hidden>
+            <h4 id="obraFormaTitulo">Proyecto nuevo</h4>
+            <div class="campos">
+              <label>Nombre<input type="text" id="oNombre" maxlength="60" autocomplete="off" placeholder="Hospital de Talca"></label>
+              <label>Cliente<input type="text" id="oCliente" maxlength="80" autocomplete="off"></label>
+              <label>Código<input type="text" id="oCodigo" maxlength="24" autocomplete="off" spellcheck="false" placeholder="El de expediente, si lo tiene"></label>
+              <label>Entrega<input type="date" id="oEntrega"></label>
+              <label id="oEstadoFila">Estado<select id="oEstado">
+                <option value="activo">En marcha</option>
+                <option value="pausa">En pausa</option>
+                <option value="cerrado">Cerrado</option>
+              </select></label>
+              <label>Qué es<input type="text" id="oNota" maxlength="300" autocomplete="off" placeholder="Climatización de quirófanos, cuatro plantas…"></label>
+              <p class="callado cae" id="obraFormaDice" role="alert" hidden></p>
+            </div>
+            <div class="hacer">
+              <button type="submit" class="lleno" id="obraGuarda">Guardar</button>
+              <button type="button" id="obraCancela">Cancelar</button>
+              <button type="button" class="borra" id="obraBorra" hidden>Borrar</button>
+            </div>
+          </form>
+        </article>
+        <div class="lateral" id="obraLado">
+          <section class="panel citas" aria-label="Próximas citas del proyecto">
+            <h3>Próximas citas <i id="obraCitasCuenta"></i></h3>
+            <ul id="obraCitas"></ul>
+          </section>
+          <section class="panel" aria-label="Gente del proyecto">
+            <h3>Gente <i id="obraGenteCuenta"></i></h3>
+            <ul class="obra-gente" id="obraGente"></ul>
+            <select class="obra-mas" id="obraGenteMas" aria-label="Añadir al proyecto a alguien de tus contactos"></select>
+          </section>
+          <section class="panel" aria-label="Carpeta del proyecto">
+            <h3>Su carpeta <i id="obraCarpetaDonde"></i></h3>
+            <p class="callado" id="obraCarpetaDice" hidden></p>
+            <ul class="obra-archivos" id="obraArchivos"></ul>
+            <div class="obra-botones" id="obraCarpetaHacer">
+              <button type="button" class="mas" id="obraCarpetaAbre" title="Abrirla en el explorador de este PC">Abrir carpeta</button>
+              <button type="button" class="mas" id="obraCarpetaElige"></button>
+              <button type="button" class="mas" id="obraCarpetaQuita" title="El proyecto deja de tener carpeta. No se borra nada.">Quitar</button>
+            </div>
+            <!-- Elegir carpeta: se anda por las de dentro de la carpeta de usuario. Lo pinta escenas.js. -->
+            <div class="elige" id="obraElige" hidden>
+              <p class="migas" id="obraMigas"></p>
+              <div class="atajos" id="obraAtajos"></div>
+              <ul id="obraCarpetas"></ul>
+              <div class="obra-botones">
+                <button type="button" class="mas usa" id="obraEligeUsa">Usar esta carpeta</button>
+                <button type="button" class="mas" id="obraEligeCierra">Cancelar</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <section class="tema" id="tCorreo" aria-label="Correo">
       <div class="cabeza">
         <h2>Correo</h2>
@@ -314,6 +423,7 @@
   <nav class="temas" id="temas" aria-label="Paneles">
     <button type="button" data-escena="ella" aria-pressed="true">LIV</button>
     <button type="button" data-escena="agenda" aria-pressed="false">Agenda <b id="cAgenda" hidden></b></button>
+    <button type="button" data-escena="proyectos" aria-pressed="false">Proyectos <b id="cProyectos" hidden></b></button>
     <button type="button" data-escena="correo" aria-pressed="false">Correo <b id="cCorreo" hidden></b></button>
     <button type="button" data-escena="contactos" aria-pressed="false">Contactos</button>
     <button type="button" data-escena="archivos" aria-pressed="false">Archivos <b id="cArchivos" hidden></b></button>

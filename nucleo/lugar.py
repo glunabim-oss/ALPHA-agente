@@ -38,6 +38,7 @@ FIRMA = AGENTE / "firma.json"             # la imagen que va al pie de los corre
 AGENDA = AGENTE / "agenda.json"           # las citas de la persona
 TAREAS = AGENTE / "tareas.json"           # lo que tiene pendiente de hacer
 CONTACTOS = AGENTE / "contactos.json"     # la gente con la que trabaja: su correo y su telefono
+PROYECTOS = AGENTE / "proyectos.json"     # sus proyectos: cliente, entrega, gente, carpeta y bitacora
 PERSONALIDAD = AGENTE / "personalidad.txt"
 HABILIDADES = AGENTE / "habilidades"
 MCP = AGENTE / "mcp.json"

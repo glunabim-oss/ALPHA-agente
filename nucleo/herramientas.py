@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from . import (agenda, archivos, avisos, contactos, correo, diario, encargos, habilidades, memoria, pc, personalidad,
-               rutinas,
+               proyectos, rutinas,
                tablero, tareas, tiempo)
 
 
@@ -542,7 +542,7 @@ CATALOGO = (
         "dile lo que vence. Devuelve el n.º de cada una.",
         {"proyecto": {**TEXTO, "description": "Opcional. Solo las de ese proyecto."},
          "hechas": {"type": "boolean", "description": "true para ver también las últimas que acabó."}},
-        lambda a: tareas.mira(a.get("proyecto"), a.get("hechas")),
+        lambda a: tareas.mira(proyectos.para_tarea(a.get("proyecto"), estricto=False), a.get("hechas")),
         lambda a: "tareas" + (" · " + _corta(a.get("proyecto"), 30) if a.get("proyecto") else ""), sale=True),
     Herramienta(
         "apuntar_tarea",
@@ -555,7 +555,7 @@ CATALOGO = (
          "para": {**TEXTO, "description": "Opcional. La fecha límite, como 2026-12-31; también «hoy», «mañana» o "
                                           "un día de la semana, que es el próximo."},
          "proyecto": {**TEXTO, "description": "Opcional. El proyecto u obra al que pertenece, si lo dice."}},
-        lambda a: tareas.pon(a.get("texto"), a.get("para"), a.get("proyecto")),
+        lambda a: tareas.pon(a.get("texto"), a.get("para"), proyectos.para_tarea(a.get("proyecto"))),
         lambda a: "apuntar tarea · " + _corta(a.get("texto")), ("texto",), recela=lambda a: True),
     Herramienta(
         "cambiar_tarea",
@@ -569,8 +569,8 @@ CATALOGO = (
          "texto": {**TEXTO, "description": "El texto nuevo, si cambia."},
          "para": {**TEXTO, "description": "La fecha límite nueva, como 2026-12-31; «sin fecha» la quita."},
          "proyecto": {**TEXTO, "description": "El proyecto nuevo; vacío lo quita."}},
-        lambda a: tareas.cambia(a.get("numero"), a.get("busca"), a.get("texto"), a.get("para"), a.get("proyecto"),
-                                a.get("hecha")),
+        lambda a: tareas.cambia(a.get("numero"), a.get("busca"), a.get("texto"), a.get("para"),
+                                proyectos.para_tarea(a.get("proyecto")), a.get("hecha")),
         lambda a: ("tarea hecha · " if a.get("hecha") else "cambiar tarea · ")
         + (_corta(a.get("busca"), 40) if a.get("numero") in (None, "") else "n.º " + str(a.get("numero"))),
         (), recela=lambda a: True),
@@ -639,6 +639,85 @@ CATALOGO = (
         lambda a: "borrar contacto · " + (_corta(a.get("busca"), 40) if a.get("numero") in (None, "")
                                           else "n.º " + str(a.get("numero"))),
         (), recela=lambda a: True),
+    Herramienta(
+        "proyectos",
+        "Mira los proyectos de la persona: sus obras y encargos de ingeniería. Sin `proyecto`, da la "
+        "lista, con el estado de cada uno, su entrega y lo que tiene pendiente. Con `proyecto` (su "
+        "nombre, su código o su n.º), da la ficha de ese: cliente, entrega, gente, tareas "
+        "pendientes, próximas citas que lo nombran, las últimas notas de su bitácora y lo último "
+        "tocado en su carpeta. Úsala cuando pregunte cómo va un proyecto o qué proyectos lleva. De "
+        "la ficha di lo que importa —lo vencido, lo próximo, la entrega—: no la leas entera, que "
+        "la tiene en pantalla. Las tareas de un proyecto se apuntan con apuntar_tarea diciendo su "
+        "nombre en `proyecto`, y sus citas, con apuntar_cita nombrándolo en el título.",
+        {"proyecto": {**TEXTO, "description": "Opcional. El nombre, el código o el n.º del proyecto, para ver su ficha."},
+         "cerrados": {"type": "boolean", "description": "true para que la lista traiga también los cerrados."}},
+        lambda a: proyectos.dice(a.get("proyecto"), a.get("cerrados")),
+        lambda a: "proyectos" + (" · " + _corta(a.get("proyecto"), 40) if a.get("proyecto") else ""), sale=True),
+    Herramienta(
+        "apuntar_proyecto",
+        "Apunta un proyecto nuevo cuando la persona lo pida («crea el proyecto Hospital de Talca, "
+        "cliente Constructora Andes, entrega el 15 de marzo»). Solo con los datos que te dé: no "
+        "inventes un cliente, un código ni una fecha. No crees uno por tu cuenta porque una tarea "
+        "nombre un proyecto que no está apuntado.",
+        {"nombre": {**TEXTO, "description": "Cómo lo llama, en pocas palabras: «Hospital de Talca»."},
+         "cliente": {**TEXTO, "description": "Opcional. Para quién es."},
+         "codigo": {**TEXTO, "description": "Opcional. Su código o número de expediente, si lo dice."},
+         "entrega": {**TEXTO, "description": "Opcional. La fecha de entrega, como 2027-03-15; también «mañana» o "
+                                             "un día de la semana, que es el próximo."},
+         "nota": {**TEXTO, "description": "Opcional. Qué es, en una frase: «climatización de quirófanos, 4 plantas»."},
+         "carpeta": {**TEXTO, "description": "Opcional. La ruta completa de su carpeta en este PC, tal como la da "
+                                             "buscar_archivos. Tiene que existir."},
+         "gente": {"type": "array", "items": {**TEXTO, "description": "El nombre de un contacto."},
+                   "description": "Opcional. Quién trabaja en él: nombres de personas que ya están en los contactos."}},
+        lambda a: proyectos.pon(a.get("nombre"), a.get("cliente"), a.get("codigo"), a.get("entrega"), a.get("nota"),
+                                a.get("carpeta"), a.get("gente")),
+        lambda a: "apuntar proyecto · " + _corta(a.get("nombre"), 50), ("nombre",), recela=lambda a: True),
+    Herramienta(
+        "cambiar_proyecto",
+        "Cambia un proyecto: su nombre, su cliente, su código, su fecha de entrega, su estado, qué "
+        "es, su carpeta o su gente. Di cuál en `proyecto`. Lo que no digas se queda como estaba. "
+        "Cuando diga que un proyecto está entregado o terminado, ciérralo con `estado`: no lo "
+        "borres.",
+        {"proyecto": {**TEXTO, "description": "Cuál: su nombre, su código o su n.º."},
+         "nombre": {**TEXTO, "description": "El nombre nuevo, si cambia. Sus tareas lo siguen."},
+         "cliente": {**TEXTO, "description": "El cliente nuevo; vacío lo quita."},
+         "codigo": {**TEXTO, "description": "El código nuevo; vacío lo quita."},
+         "entrega": {**TEXTO, "description": "La fecha de entrega nueva, como 2027-03-15; «sin fecha» la quita."},
+         "estado": {"type": "string", "enum": ["en marcha", "en pausa", "cerrado"],
+                    "description": "Cómo está ahora el proyecto."},
+         "nota": {**TEXTO, "description": "Qué es, si cambia; vacío lo quita."},
+         "carpeta": {**TEXTO, "description": "La ruta completa de su carpeta nueva; vacío la quita."},
+         "mas_gente": {"type": "array", "items": {**TEXTO, "description": "El nombre de un contacto."},
+                       "description": "Personas de los contactos que entran en el proyecto."},
+         "menos_gente": {"type": "array", "items": {**TEXTO, "description": "El nombre de un contacto."},
+                         "description": "Personas que salen del proyecto. Siguen en los contactos."}},
+        lambda a: proyectos.cambia(a.get("proyecto"), a.get("nombre"), a.get("cliente"), a.get("codigo"), a.get("entrega"),
+                                   a.get("estado"), a.get("nota"), a.get("carpeta"), a.get("mas_gente"),
+                                   a.get("menos_gente")),
+        lambda a: "cambiar proyecto · " + _corta(a.get("proyecto"), 40)
+        + (" · " + _corta(a.get("estado"), 12) if a.get("estado") else ""),
+        ("proyecto",), recela=lambda a: True),
+    Herramienta(
+        "anotar_proyecto",
+        "Apunta una nota, con la fecha de hoy, en la bitácora de un proyecto: una decisión, un "
+        "acuerdo, algo que pasó o que dijo el cliente («apunta en el hospital que el cliente "
+        "aprobó el cambio de enfriadora»). No es una tarea —algo por hacer, eso es "
+        "apuntar_tarea—: es lo que queda dicho, para poder consultarlo después en su ficha.",
+        {"proyecto": {**TEXTO, "description": "En cuál: su nombre, su código o su n.º."},
+         "nota": {**TEXTO, "description": "Lo que queda apuntado, en una o dos frases."}},
+        lambda a: proyectos.anota(a.get("proyecto"), a.get("nota")),
+        lambda a: "bitácora · " + _corta(a.get("proyecto"), 30) + " · " + _corta(a.get("nota"), 40),
+        ("proyecto", "nota"), recela=lambda a: True),
+    Herramienta(
+        "borrar_proyecto",
+        "Borra un proyecto y su bitácora. No se puede deshacer, así que no se hace hasta que la "
+        "persona lo aprueba en la pantalla: dile en una frase qué le pides aprobar. Es para uno "
+        "apuntado por error; si está terminado, ciérralo con cambiar_proyecto. Sus tareas, sus "
+        "citas y sus archivos no se tocan.",
+        {"proyecto": {**TEXTO, "description": "Cuál: su nombre, su código o su n.º."}},
+        lambda a: proyectos.quita(a.get("proyecto")),
+        lambda a: "borrar proyecto · " + _corta(a.get("proyecto"), 40),
+        ("proyecto",), permiso=True, detalle=proyectos.detalle_quita),
 )
 
 # La busqueda en internet la hace Anthropic en sus servidores: aqui solo se pide.
@@ -656,6 +735,7 @@ TEMAS = {
                "tiempo_que_hace", "tareas", "apuntar_tarea", "cambiar_tarea", "borrar_tarea"),
     "correo": ("correo", "leer_correo", "guardar_adjunto", "enviar_correo", "guardar_borrador"),
     "contactos": ("contactos", "apuntar_contacto", "cambiar_contacto", "borrar_contacto"),
+    "proyectos": ("proyectos", "apuntar_proyecto", "cambiar_proyecto", "anotar_proyecto", "borrar_proyecto"),
     "archivos": ("buscar_archivos", "leer_archivo", "escribir_archivo", "mirar_archivo", "encargar", "encargos"),
     "pc": ("abrir", "equipo", "ver_pantalla", "ejecutar"),
 }
@@ -672,6 +752,9 @@ def tema(nombre) -> str:
 # Las que escriben un correo: llevan lo que la persona ha puesto en la ventana para adjuntar. Sus
 # sucesos lo dicen, para que la ventana ensene esos archivos al pedir permiso y los vuelva a mirar despues.
 CON_BANDEJA = ("enviar_correo", "guardar_borrador")
+# Las de las tareas: su panel es el de la agenda, pero tambien salen en la ficha de su proyecto. Sus
+# sucesos lo dicen, para que la ventana no se vaya de la ficha de un proyecto al apuntarle una tarea.
+DE_TAREAS = ("tareas", "apuntar_tarea", "cambiar_tarea", "borrar_tarea")
 
 
 def con_tema(suceso: dict, mano) -> dict:
@@ -680,6 +763,8 @@ def con_tema(suceso: dict, mano) -> dict:
     de_que = tema(nombre)
     if nombre in CON_BANDEJA:
         suceso = {**suceso, "bandeja": True}
+    if nombre in DE_TAREAS:
+        suceso = {**suceso, "tarea": True}
     return {**suceso, "tema": de_que} if de_que else suceso
 
 

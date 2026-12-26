@@ -36,6 +36,7 @@
   --degradado:linear-gradient(90deg,#0052d6,#0a72e8);   /* el boton de GELA, de azul a cian */
   --rotulo:#3b5886;            /* los rotulos de las tarjetas */
   --aviso:#a86200;
+  --aviso-hondo:#8f5300;       /* el aviso en letra pequena sobre una fila elegida o con el raton encima */
   --bien:#12805c;
   --sombra:0 10px 28px rgba(0,60,140,.07),0 1px 2px rgba(0,60,140,.05);
   --sombra-hoja:0 18px 40px rgba(0,60,140,.10);
@@ -459,7 +460,7 @@ body:not([data-escena="ella"]) .mic{width:60px;height:60px;box-shadow:0 0 0 6px 
 body:not([data-escena="ella"]) .mic svg{width:25px;height:25px}
 body:not([data-escena="ella"]) .pie{display:none}
 body[data-escena="agenda"] #tAgenda,body[data-escena="correo"] #tCorreo,body[data-escena="contactos"] #tContactos,
-body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc{display:flex}
+body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc,body[data-escena="proyectos"] #tProyectos{display:flex}
 
 /* El panel de un tema: una hoja blanca que ocupa todo lo que queda. */
 .tema,body[data-escena="charla"] main{
@@ -481,6 +482,7 @@ body[data-escena="archivos"] #tArchivos,body[data-escena="pc"] #tPc{display:flex
 .c-agenda{grid-template-columns:minmax(0,2.2fr) minmax(250px,1fr) minmax(260px,1fr)}
 .c-correo{grid-template-columns:minmax(290px,.8fr) minmax(0,1.5fr)}
 .c-contactos{grid-template-columns:minmax(270px,.9fr) minmax(0,1.35fr) minmax(250px,.85fr)}
+.c-proyectos{grid-template-columns:minmax(300px,.75fr) minmax(0,1.8fr) minmax(300px,.8fr)}
 .c-archivos{grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr)}
 .c-pc{grid-template-columns:repeat(3,minmax(0,1fr));align-content:start;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
 .c-pc .vivo{grid-row:span 2}
@@ -803,6 +805,131 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
 }
 .propuesta .pon:hover{border-color:var(--acento-claro);background:var(--alza)}
 
+/* los proyectos: la lista, la ficha del elegido y, al lado, sus citas, su gente y su carpeta */
+.obras{display:flex;flex-direction:column;min-height:0;flex:initial}
+.obras .busca{margin:0 0 10px}
+.obras ul{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent;margin:0 -8px}
+.obras li.vacio{padding:4px 8px}
+.obras .mas{flex:none;align-self:flex-start}
+/* El que pide que se le mire (algo vencido, o la entrega encima) lleva el aro de aviso. */
+.panel li.carta.urge .sigla{background:var(--tarjeta);border-color:var(--aviso);color:var(--aviso)}
+/* Cada proyecto: arriba su nombre (entero, en dos renglones si hace falta) y para cuando es; debajo,
+   de quien es y lo que tiene pendiente. */
+.panel.obras li.carta{align-items:flex-start}
+.obras li.carta .sigla{margin-top:1px}
+.obra-arriba{display:flex;align-items:baseline;gap:10px;min-width:0}
+.panel li.carta .obra-arriba b{
+  flex:1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;
+  white-space:normal;overflow-wrap:anywhere;line-height:1.35;font-weight:600;color:var(--texto);
+}
+.panel li.carta.quieta .obra-arriba b{font-weight:400;color:var(--apagado)}
+.panel li.carta .obra-arriba em{align-self:baseline}
+.panel li.carta .obra-arriba em.tarde{color:var(--aviso-hondo);font-weight:600}
+.panel li.carta .obra-pende{font-size:12.5px}
+.obra-pende i{font-style:normal;font-weight:600;color:var(--aviso-hondo)}
+.obra{display:flex;flex-direction:column;min-height:0;flex:initial;padding:22px 26px;overflow:hidden}
+.obra-vista,.obra-forma{flex:1;min-height:0;display:flex;flex-direction:column;gap:12px}
+.obra-cabeza{flex:none;display:flex;align-items:flex-start;gap:16px;min-width:0}
+.obra-quien{flex:1;min-width:0}
+.obra-quien h4,.obra-forma h4{
+  font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.25;color:var(--texto);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+/* El nombre del proyecto, entero: en dos renglones si no cabe en uno. */
+.obra-quien h4{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+.obra-quien p{font-size:14px;line-height:1.5;color:var(--apagado);overflow-wrap:anywhere}
+.obra-quien .obra-que{color:var(--suave)}
+.obra-estado{
+  flex:none;margin-top:5px;padding:4px 12px;border-radius:999px;background:#e3f0fd;
+  font-size:12px;font-weight:700;white-space:nowrap;color:var(--enlace);
+}
+.obra-estado[data-estado="pausa"]{background:var(--tarjeta);box-shadow:inset 0 0 0 1px var(--aviso);color:var(--aviso)}
+.obra-estado[data-estado="cerrado"]{background:var(--hueco);color:var(--apagado)}
+.obra-entrega{flex:none;padding:1px 0 1px 12px;border-left:3px solid var(--borde-vivo);font-size:14.5px;color:var(--suave)}
+.obra-entrega.pronto{border-left-color:var(--aviso)}
+.obra-entrega.tarde{border-left-color:var(--aviso);color:var(--aviso);font-weight:600}
+/* Lo pendiente y la bitacora, lado a lado: cada una se desplaza por su cuenta. */
+.obra-cuerpo{
+  flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:26px;
+  margin-top:2px;padding-top:14px;border-top:1px solid var(--borde);
+}
+.obra-parte{display:flex;flex-direction:column;min-width:0;min-height:0}
+.obra-parte h5{
+  flex:none;display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 9px;
+  font-size:11.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--rotulo);white-space:nowrap;
+}
+.obra-parte h5 i{font-style:normal;font-weight:400;font-size:12.5px;letter-spacing:0;text-transform:none;color:var(--tenue)}
+.obra-parte .busca{flex:none;margin:0 0 10px}
+.obra-parte ul{flex:1;min-height:0;overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+/* Una nota de la bitacora: arriba, cuando fue y el boton de quitarla; debajo, lo que dice, entero y a todo lo ancho. */
+.panel li.apunte{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"cuando quita" "texto texto";gap:2px 10px;align-items:center}
+.panel li.apunte em{grid-area:cuando;margin:0;font-weight:600;color:var(--rotulo)}
+.panel li.apunte span.que{grid-area:texto;overflow:visible;white-space:pre-line;line-height:1.45;overflow-wrap:anywhere;color:var(--suave)}
+.panel li.apunte .quita{grid-area:quita}
+.panel li.apunte .quita,.obra-gente .quita{
+  flex:none;width:24px;height:24px;padding:0;border:0;border-radius:50%;
+  background:var(--hueco);color:var(--apagado);font-size:13px;line-height:24px;cursor:pointer;opacity:.3;
+}
+.panel li.apunte:hover .quita,.panel li.apunte .quita:focus-visible,
+.obra-gente li:hover .quita,.obra-gente .quita:focus-visible{opacity:1;color:var(--aviso)}
+.panel li.apunte .quita.seguro{
+  width:auto;padding:0 10px;border-radius:12px;opacity:1;background:var(--tarjeta);box-shadow:inset 0 0 0 1px var(--aviso);
+  color:var(--aviso);font-size:12px;font-weight:600;
+}
+.obra .hacer{flex:none;padding-top:10px}
+.obra .hacer button{white-space:nowrap}
+.obra-forma h4{flex:none;padding-bottom:14px;margin-bottom:2px;border-bottom:1px solid var(--borde)}
+.obra-forma .campos{
+  flex:1;min-height:0;display:flex;flex-direction:column;gap:12px;margin-right:-12px;padding-right:12px;
+  overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent;
+}
+.obra-forma label{
+  display:grid;grid-template-columns:86px minmax(0,1fr);align-items:center;gap:12px;
+  font-size:13px;font-weight:600;color:var(--apagado);
+}
+.obra-forma input,.obra-forma select{
+  min-width:0;padding:10px 13px;background:var(--hueco);border:1px solid var(--borde);border-radius:11px;
+  color:var(--texto);font-family:inherit;font-size:14.5px;font-weight:400;outline:none;
+}
+.obra-forma input:focus,.obra-forma select:focus{border-color:var(--acento);background:var(--tarjeta)}
+.obra-forma .hacer .borra{margin-left:auto;border-color:transparent;color:var(--apagado)}
+.obra-forma .hacer .borra:hover{border-color:var(--aviso);color:var(--aviso)}
+/* Al lado: las citas que lo nombran, su gente y lo ultimo tocado en su carpeta. */
+#obraCitas li em{margin:0;min-width:86px}
+#obraCitas li span.que{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+.obra-gente,.obra-archivos{margin:0 -8px}
+.obra-archivos{max-height:210px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+.obra-gente li.vacio,.obra-archivos li.vacio{padding:4px 8px;cursor:default}
+.panel .obra-gente li.carta,.panel .obra-archivos li.carta{padding:8px}
+.obra-gente .sigla{width:34px;height:34px;font-size:12px}
+.obra-archivos li b::first-letter{text-transform:none}
+.obra-mas{
+  width:100%;margin-top:10px;padding:9px 12px;background:var(--hueco);border:1px solid var(--borde);border-radius:10px;
+  color:var(--suave);font-family:inherit;font-size:13.5px;outline:none;cursor:pointer;
+}
+.obra-mas:focus{border-color:var(--acento)}
+.obra-mas:disabled{cursor:default;color:var(--tenue)}
+.obra-botones{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:10px}
+.panel .obra-botones .mas{margin-top:0}
+.panel .obra-botones .mas:disabled{color:var(--tenue);cursor:default}
+.panel .obra-botones .usa:not(:disabled){color:var(--enlace)}
+/* Elegir carpeta: por donde se ha llegado, los atajos de siempre y las carpetas que hay dentro. */
+.migas{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;min-height:24px;font-size:13px;color:var(--tenue)}
+.miga{padding:2px 0;border:0;background:none;cursor:pointer;font-family:inherit;font-size:13px;font-weight:600;color:var(--enlace)}
+.miga:hover:not(:disabled){text-decoration:underline}
+.miga:disabled{color:var(--texto);cursor:default}
+.atajos{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 6px}
+.atajo{
+  min-height:28px;padding:0 11px;border:1px solid var(--borde-vivo);border-radius:999px;background:var(--tarjeta);cursor:pointer;
+  font-family:inherit;font-size:12.5px;color:var(--suave);
+}
+.atajo:hover{border-color:var(--acento-claro);color:var(--texto)}
+.elige ul{max-height:236px;overflow-y:auto;margin:0 -8px;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+.elige li.vacio{padding:4px 8px}
+.panel li.carpeta{align-items:center;padding:7px 8px;border-top:0;border-radius:9px;cursor:pointer}
+.panel li.carpeta::before{content:"";flex:none;width:15px;height:11px;border-radius:2px 3px 3px 3px;background:#9dbde6}
+.panel li.carpeta:hover,.panel li.carpeta:focus-visible{background:var(--hueco);color:var(--texto);outline:none}
+
 .busca{display:flex;gap:6px;margin:10px 0 4px}
 .busca input{
   flex:1;min-width:0;padding:8px 12px;background:var(--hueco);border:1px solid var(--borde);border-radius:10px;
@@ -956,6 +1083,22 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
   .c-contactos{grid-template-columns:minmax(250px,.8fr) minmax(0,1.2fr);grid-template-rows:minmax(0,1.5fr) minmax(0,1fr)}
   .c-contactos .persona{grid-column:2;grid-row:1/3}
 }
+/* Los proyectos, segun la anchura. Hasta 1779 px van a dos columnas: la lista y, debajo, lo de al lado (citas,
+   gente y carpeta); la ficha, entera, a la derecha. Con menos de 1480, ademas, lo pendiente y la bitacora
+   van una debajo de otra: la ficha ya no da para dos columnas que se lean bien. */
+@media (min-width:1100px) and (max-width:1779px){
+  .c-proyectos{grid-template-columns:minmax(290px,.66fr) minmax(0,1.34fr);grid-template-rows:minmax(0,1.25fr) minmax(0,1fr)}
+  .c-proyectos .obra{grid-column:2;grid-row:1/3}
+  .c-proyectos .lateral{grid-column:1;grid-row:2}
+  /* La lista tiene aqui media altura: cada proyecto va en dos renglones para que quepan mas. Con algo
+     pendiente se dice eso; de quien es ya lo dice su ficha. */
+  .obras .de:has(.obra-pende)>span.que:not(.obra-pende){display:none}
+}
+@media (min-width:1100px) and (max-width:1479px){
+  .obra-cuerpo{display:block;overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+  .obra-parte+.obra-parte{margin-top:18px}
+  .obra-parte ul{overflow:visible;padding-right:0}
+}
 /* Ventana mediana con un panel: arriba, en una franja, ella en pequeno y lo que dice; debajo, el panel
    entero; y abajo, el microfono junto a la barra de escribir. */
 @media (max-width:1099px){
@@ -1001,6 +1144,15 @@ body.soltar .bandeja .lleva, body.soltar .permiso .lleva{outline:2px dashed var(
   .gente{min-height:210px;max-height:270px}
   .persona{min-height:auto;overflow:visible}
   .persona .campos{flex:none;overflow:visible;margin-right:0;padding-right:0}
+  .c-proyectos{grid-template-columns:minmax(0,1fr);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--borde-vivo) transparent}
+  .obras{min-height:260px;max-height:330px}
+  .obra{min-height:auto;overflow:visible}
+  .obra-vista,.obra-forma{flex:none}
+  .obra-cuerpo{display:block;overflow:visible}
+  .obra-parte+.obra-parte{margin-top:18px}
+  .obra-parte ul{overflow:visible;padding-right:0}
+  .obra-forma .campos{flex:none;overflow:visible;margin-right:0;padding-right:0}
+  #obraLado{overflow:visible}
   .lectura{min-height:260px}
   .cabeza .frases{display:none}
   .reloj .clima span{display:none}

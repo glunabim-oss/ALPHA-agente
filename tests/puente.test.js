@@ -548,6 +548,31 @@ test('La mano de los contactos llama a su ruta y devuelve lo que diga: el panel,
   assert.doesNotMatch(v.ids.aviso.textContent||'',/dirección de correo/);
 });
 
+test('Las manos de los proyectos llaman a sus rutas: guardar devuelve el panel o el fallo, y lo que se abre queda dicho',async()=>{
+  const pedidos=[];
+  const queda={proyectos:[],total:0,vez:1,ficha:null,contactos:[]};
+  const v=await abre({proyecto:c=>{pedidos.push(['proyecto',c]);if(c.pon&&!c.pon.nombre)throw Object.assign(new Error('Hace falta el nombre del proyecto.'),{codigo:'PROYECTO_VACIO'});
+                                   return queda},
+                      proyecto_carpetas:c=>{pedidos.push(['carpetas',c]);return {ruta:'C:\\Users\\ana',carpetas:[]}},
+                      proyecto_abre:c=>{pedidos.push(['abre',c]);if(c.n===9)throw Object.assign(new Error('Ese proyecto ya no está.'),{codigo:'PROYECTO_NADA'});
+                                        return {dice:c.rel?'Abierto Memoria.docx.':'Abierta la carpeta de «Hospital de Talca».'}}});
+  assert.deepEqual(await v.manos().proyecto({pon:{nombre:'Hospital de Talca'}}),queda);
+  await assert.rejects(v.manos().proyecto({pon:{nombre:''}}),/Hace falta el nombre/);
+  assert.deepEqual(JSON.parse(JSON.stringify(await v.manos().carpetas('C:\\Users\\ana'))),{ruta:'C:\\Users\\ana',carpetas:[]});
+  await v.manos().carpetas('');
+  await v.manos().proyectoAbre(1,'Memoria.docx');
+  assert.deepEqual(v.lineas().at(-1),['hace','proyecto · Abierto Memoria.docx.']);
+  await v.manos().proyectoAbre(1);
+  assert.deepEqual(v.lineas().at(-1),['hace','proyecto · Abierta la carpeta de «Hospital de Talca».']);
+  const antes=v.lineas().length;
+  await assert.rejects(v.manos().proyectoAbre(9),/ya no está/);
+  assert.equal(v.lineas().length,antes,'lo que no se abre no se da por abierto');
+  assert.deepEqual(pedidos,[['proyecto',{pon:{nombre:'Hospital de Talca'}}],['proyecto',{pon:{nombre:''}}],['carpetas',{ruta:'C:\\Users\\ana'}],['carpetas',{ruta:''}],
+                            ['abre',{n:1,rel:'Memoria.docx'}],['abre',{n:1}],['abre',{n:9}]]);
+  // No van al aviso general: el panel lo dice junto a lo que no vale.
+  assert.doesNotMatch(v.ids.aviso.textContent||'',/nombre del proyecto|ya no está/);
+});
+
 test('Desde el panel se para un encargo en marcha y se lee lo que sacó uno terminado',async()=>{
   const pedidos=[];
   const v=await abre({encargo_para:c=>{pedidos.push(c);if(c.n===9)throw Object.assign(new Error('No hay ningún encargo con ese número.'),{codigo:'ENCARGO_NADA'});
