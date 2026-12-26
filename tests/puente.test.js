@@ -17,6 +17,7 @@ class El{
   constructor(tag='div'){
     this.tag=tag;this.children=[];this._texto='';this.value='';this.hidden=false;
     this.disabled=false;this.className='';this.parent=null;this.scrollTop=0;this.scrollHeight=0;
+    this.medidas={};this.style={setProperty:(cual,valor)=>{this.medidas[cual]=valor}};
     const names=new Set();
     this.nombres=names;
     this.classList={
@@ -124,7 +125,7 @@ test('Al abrir enseña el modelo, el gasto y la tecla, y no pide la clave si ya 
   const v=await abre();
   assert.equal(v.ids.modelo.value,'claude-opus-5-6');
   assert.equal(v.ids.modelo.children.length,2);
-  assert.equal(v.ids.gasto.textContent,'Claude 1,50 $ este mes');
+  assert.equal(v.ids.gasto.textContent,'1,50');
   assert.equal(v.ids.estado.textContent,'en espera · Ctrl + Alt + Espacio');
   assert.equal(v.ids.aviso.hidden,true);
   assert.equal(v.ids.hablado.children.length,0);
@@ -218,7 +219,7 @@ test('Un turno escrito: se ve lo pedido, lo hecho y lo dicho, y suena cada frase
                                ['dice','Encantada, Alberto. Dime.']]);
   assert.deepEqual(pedidas,[1,2]);
   assert.equal(v.caja.sonidos.length,2);
-  assert.equal(v.ids.gasto.textContent,'Claude 1,51 $ este mes');
+  assert.equal(v.ids.gasto.textContent,'1,51');
   assert.deepEqual(v.ver(),{etapa:'reposo',ocupada:false,viva:false,cerrada:false});
   assert.equal(v.ids.dicho.value,'');
 });
@@ -1752,36 +1753,48 @@ test('Fluida: si tampoco pasa por la otra vía, se dice y no se queda conectando
 // ───── Lo gastado en ElevenLabs ─────────────────────
 const consumoDe=caja=>caja.children.find(k=>k.className==='consumo');
 
-test('Arriba se ve lo gastado en ElevenLabs junto a lo de Claude; sin clave de ElevenLabs ni se pregunta',async()=>{
+// La lectura de ElevenLabs, abajo y a un lado: [lo usado, de cuánto, lo que queda, cuándo se renuevan].
+const lecturaVoz=v=>['vozCreditos','vozTope','vozResto','vozVuelve'].map(id=>v.ids[id].textContent);
+
+test('Abajo, a un lado, se ve lo gastado en Claude y en ElevenLabs; sin clave de ElevenLabs ni se pregunta',async()=>{
   const v=await abre({},{estado:{voz_pro:CON_PRO}});
-  assert.equal(v.ids.gasto.textContent,'Claude 1,50 $ este mes');
-  assert.equal(v.ids.gastoVoz.hidden,false);
-  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs 17.231 de 100.000 créditos');
-  assert.match(v.ids.gastoVoz.title,/17\.231 de 100\.000 créditos en este periodo \(17 %\) · se renuevan el \d+ de [a-z]+ · plan creator\./);
-  assert.equal(v.ids.gastoVoz.classList.contains('cae'),false);
+  assert.equal(v.ids.gasto.textContent,'1,50','la cifra sola: el rótulo y «este mes» ya están en la página');
+  assert.equal(v.ids.indVoz.hidden,false);
+  assert.deepEqual(lecturaVoz(v).slice(0,3),['17.231','de 100.000','quedan 82.769 créditos']);
+  assert.match(lecturaVoz(v)[3],/^se renuevan el \d+ [a-zñ]+\.?$/,'el día y el mes en corto: cabe en una línea');
+  assert.equal(v.ids.vozBarra.hidden,false);
+  assert.equal(v.ids.vozBarra.medidas['--w'],'17.2%','la barra, por donde va lo gastado');
+  assert.match(v.ids.indVoz.title,/17\.231 de 100\.000 créditos en este periodo \(17 %\) · se renuevan el \d+ de [a-z]+ · plan creator\./);
+  assert.equal(v.ids.indVoz.classList.contains('cae'),false);
   assert.deepEqual(v.llamo('voz_consumo')[0][1],{},'al abrir vale la cuenta guardada: no se fuerza otra petición a ElevenLabs');
   const sin=await abre({},{estado:{voz_pro:SIN_PRO}});
-  assert.equal(sin.ids.gastoVoz.hidden,true);
+  assert.equal(sin.ids.indVoz.hidden,true);
   assert.equal(sin.llamo('voz_consumo').length,0);
 });
 
 test('Cuando quedan pocos créditos de ElevenLabs se nota, y lo que pasa del plan se dice',async()=>{
+  const justo=await abre({voz_consumo:()=>({...CONSUMO,usados:93000})},{estado:{voz_pro:CON_PRO}});
+  assert.deepEqual([lecturaVoz(justo)[2],justo.ids.vozBarra.medidas['--w'],justo.ids.indVoz.classList.contains('cae')],
+                   ['quedan 7.000 créditos','93.0%',true]);
   const v=await abre({voz_consumo:()=>({...CONSUMO,usados:104000,de_mas:1.2})},{estado:{voz_pro:CON_PRO}});
-  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs 104.000 de 100.000 créditos');
-  assert.equal(v.ids.gastoVoz.classList.contains('cae'),true);
-  assert.match(v.ids.gastoVoz.title,/y 1,20 USD por encima del plan/);
-  // Un plan gratis sin fecha de renovación ni tope conocido no rompe la cuenta.
+  assert.deepEqual(lecturaVoz(v).slice(0,3),['104.000','de 100.000','créditos agotados · 1,20 USD de más']);
+  assert.equal(v.ids.vozBarra.medidas['--w'],'100.0%','la barra no pasa del final');
+  assert.equal(v.ids.indVoz.classList.contains('cae'),true);
+  assert.match(v.ids.indVoz.title,/y 1,20 USD por encima del plan/);
+  // Un plan gratis sin fecha de renovación ni tope conocido no rompe la cuenta: sin tope no hay barra.
   const raro=await abre({voz_consumo:()=>({usados:812,tope:0,vuelve:0,plan:'',de_mas:0,moneda:'usd'})},{estado:{voz_pro:CON_PRO}});
-  assert.equal(raro.ids.gastoVoz.textContent,'ElevenLabs 812 créditos');
-  assert.equal(raro.ids.gastoVoz.classList.contains('cae'),false);
+  assert.deepEqual(lecturaVoz(raro),['812','','créditos en este periodo','']);
+  assert.equal(raro.ids.vozBarra.hidden,true);
+  assert.equal(raro.ids.indVoz.classList.contains('cae'),false);
 });
 
 test('Si la clave no deja ver el consumo, se dice por qué en vez de enseñar un cero, y no molesta con un aviso',async()=>{
   const mal=Object.assign(Error('Tu clave de ElevenLabs no tiene permiso para ver el consumo (user_read).'),{codigo:'CLAVE_VOZ_PERMISO'});
   const v=await abre({voz_consumo:()=>{throw mal},voz_voces:()=>({voces:VOCES_PRO})},{estado:{voz_pro:CON_PRO}});
-  assert.equal(v.ids.gastoVoz.hidden,false);
-  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs: sin dato');
-  assert.match(v.ids.gastoVoz.title,/user_read/);
+  assert.equal(v.ids.indVoz.hidden,false);
+  assert.deepEqual(lecturaVoz(v),['—','','sin dato',''],'una raya, no un cero');
+  assert.equal(v.ids.vozBarra.hidden,true);
+  assert.match(v.ids.indVoz.title,/user_read/);
   assert.equal(v.ids.aviso.hidden,true,'no ver el consumo no impide nada: no es para un aviso');
   v.ids.voz.onclick();
   await espera();
@@ -1800,11 +1813,11 @@ test('Después de hablar con la voz profesional, la cuenta de ElevenLabs se pone
   let usados=17231;
   const v=await abre({voz_consumo:()=>({...CONSUMO,usados}),
     turno:()=>[{t:'texto',d:'Hecho.'},{t:'voz',n:1},FIN],voz:()=>wav()},{estado:{voz_pro:CON_PRO}});
-  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs 17.231 de 100.000 créditos');
+  assert.equal(v.ids.vozCreditos.textContent,'17.231');
   usados=17237;
   await v.escribe('hazlo');
   await espera();
-  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs 17.237 de 100.000 créditos');
+  assert.deepEqual(lecturaVoz(v).slice(0,3),['17.237','de 100.000','quedan 82.763 créditos']);
   // Sin voz profesional en uso, un turno no gasta en ElevenLabs: no se pregunta.
   const otra=await abre({turno:()=>[{t:'texto',d:'Hecho.'},FIN]},{estado:{voz_pro:{...CON_PRO,activa:false,voz:''}}});
   const antes=otra.llamo('voz_consumo').length;
@@ -1842,7 +1855,7 @@ test('Fluida: al colgar dice lo que duró y lo que costó, tal como lo cuenta El
   assert.deepEqual(pedidas,Array(3).fill('conv_0701makew42ce1aadrb68dd8968j'));
   assert.deepEqual(v.lineas().at(-1),['hace','conversación de 1 min 06 s · 1.412 créditos de ElevenLabs (0,09 $)']);
   assert.deepEqual(v.llamo('voz_consumo').at(-1)[1],{fresco:true},'al colgar se pide la cuenta de verdad, no la guardada');
-  assert.equal(v.ids.gastoVoz.textContent,'ElevenLabs 18.643 de 100.000 créditos');
+  assert.equal(v.ids.vozCreditos.textContent,'18.643');
   assert.equal(v.ver().viva,false);
 });
 

@@ -405,61 +405,27 @@ function borra_persona(){
   manda_contacto({n:c.n, quita:true});
 }
 
-/* ---------- lo que trae el tablero: la ficha de tu dia y las cuentas ---------- */
-function falta(cuando, ahora){                  // cuanto falta, dicho corto
-  const s = cuando - ahora;
-  if(s <= 0) return 'ahora';
-  if(s < 3600) return 'en ' + Math.max(1, Math.round(s/60)) + ' min';
-  if(s < 6*3600) return 'en ' + Math.round(s/3600) + ' h';
-  return '';
-}
+/* ---------- lo que trae el tablero: las cuentas de las pestanas ---------- */
 function cuenta(id, n){
   $(id).textContent = n ? String(n) : '';
   $(id).hidden = !n;
 }
-let correo_nuevo = 0;                           // el n.o del correo que ensena la ficha «Correo nuevo»
 let tareas_vistas = '';                         // lo ultimo que se supo de las tareas, para notar un cambio
-const FILAS = 4;                                // lo que cabe en la ficha «Tu dia», entre citas y tareas
 function pinta(d){
   if(!d) return;
-  const ahora = Date.now()/1000, hoy = iso(new Date()), manana = iso(new Date(Date.now() + 86400000));
+  const ahora = Date.now()/1000, hoy = iso(new Date());
   const citas = Array.isArray(d.agenda) ? d.agenda : [];
-  const cerca = citas.filter(c => c.dia === hoy || c.dia === manana || c.cuando <= ahora).slice(0, 3);
-  // Las tareas: las mas urgentes caben en la ficha, debajo de las citas; el resto, en su tarjeta de la agenda.
   const t = d.tareas && Array.isArray(d.tareas.pendientes) ? d.tareas : {pendientes:[], total:0, vencidas:0, hoy:0};
-  const urgentes = t.pendientes.slice(0, Math.min(2, FILAS - cerca.length));
-  $('diaTareas').textContent = t.vencidas ? cuantas(t.vencidas, 'tarea vencida', 'tareas vencidas')
-    : t.hoy ? cuantas(t.hoy, 'tarea para hoy', 'tareas para hoy') : t.total ? cuantas(t.total, 'tarea', 'tareas') : '';
-  // Si las tareas han cambiado (un clic aqui, o ALPHA apunto una), el calendario se vuelve a pedir.
+  // Si las tareas han cambiado (un clic en su tarjeta, o ALPHA apunto una), el calendario se vuelve a pedir.
   const firma = JSON.stringify(d.tareas || null);
   if(firma !== tareas_vistas){
     const primera = !tareas_vistas;
     tareas_vistas = firma;
     if(!primera && escena === 'agenda' && manos) trae_mes();
   }
-  $('fichaDia').hidden = !cerca.length && !urgentes.length;
-  $('hoy').replaceChildren(...cerca.map(c => {
-    const li = crea('li'), ya = c.cuando <= ahora;
-    li.title = c.dicho || c.titulo;
-    li.append(crea('em', '', c.hora || (c.dia === hoy || ya ? 'hoy' : 'mañana')),
-              crea('span', 'que', c.titulo + (c.lugar ? ' · ' + c.lugar : '')),
-              crea('i', '', ya && c.hora ? 'ahora' : c.dia === manana && c.hora ? 'mañana' : c.hora ? falta(c.cuando, ahora) : ''));
-    return li;
-  }), ...urgentes.map(t => fila_tarea(t, true)));
   // La pestana cuenta lo de hoy: sus citas y lo que vence (o ya vencio).
   cuenta('cAgenda', citas.filter(c => c.dia === hoy || c.cuando <= ahora).length + (t.vencidas || 0) + (t.hoy || 0));
   cuenta('cCorreo', d.correo && d.correo.sin_leer > 0 ? d.correo.sin_leer : 0);
-  // El correo nuevo mas reciente, en su ficha. Quien escribe y el asunto son de otra gente: como texto.
-  const nuevo = d.correo && d.correo.sin_leer > 0 ? d.correo.ultimo : null;
-  $('fichaCorreo').hidden = !nuevo;
-  correo_nuevo = nuevo ? nuevo.n : 0;
-  if(nuevo){
-    $('correoNuevos').textContent = d.correo.sin_leer > 1 ? d.correo.sin_leer + ' sin leer' : '';
-    $('correoSigla').textContent = siglas(nuevo.quien);
-    $('correoQuien').textContent = nuevo.quien;
-    $('correoAsunto').textContent = nuevo.asunto;
-    $('correoCuando').textContent = nuevo.cuando;
-  }
   cuenta('cArchivos', (Array.isArray(d.encargos) ? d.encargos : []).filter(e => e.como === 'marcha').length);
 }
 
@@ -489,7 +455,6 @@ function arranca(m){
   $('mesHoy').onclick = () => mueve(0);
   $('correoRefresca').onclick = () => trae_correo({refresca:true});
   $('correoPon').onclick = () => manos.ponCorreo();
-  $('correoLee').onclick = () => { if(correo_nuevo) manos.di('Léeme el correo n.º ' + correo_nuevo + ' de la bandeja de entrada'); };
   $('genteBusca').oninput = () => { gente.busca = String($('genteBusca').value || ''); pinta_contactos(); };
   $('personaNueva').onclick = () => { elige(0); $('pNombre').focus(); };
   $('persona').onsubmit = guarda_persona;
@@ -511,5 +476,5 @@ function arranca(m){
 }
 
 return Object.freeze({arranca, pon, paso, pinta, vuelve, cual, escribir,
-                      _:{siglas, falta, llego, mes, buzon, fila_tarea, gente}});
+                      _:{siglas, llego, mes, buzon, fila_tarea, gente}});
 })();

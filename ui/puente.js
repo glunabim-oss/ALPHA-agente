@@ -268,7 +268,8 @@ function pintaEstado(){
   lecturas();
   consumoVoz();
 }
-const gasto=usd=>{$('gasto').textContent='Claude '+(usd||0).toFixed(2).replace('.',',')+' $ este mes';AlphaTablero.mes({claude:usd||0})};
+// Lo gastado en Claude este mes: la cifra, en su lectura de abajo (y en el panel de tu PC).
+const gasto=usd=>{$('gasto').textContent=(usd||0).toFixed(2).replace('.',',');AlphaTablero.mes({claude:usd||0})};
 
 // ───── Lo gastado en ElevenLabs ─────────────────────
 // La cuenta la lleva ElevenLabs y va en créditos, no en dinero: de la misma bolsa
@@ -284,25 +285,35 @@ function consumoDicho(c){
   return partes.join(' · ');
 }
 let consumoVisto=null, consumoFallo='';
+// Su lectura, abajo y a un lado: lo usado, de cuánto, la barra, lo que queda y cuándo se renueva.
+// Sin dato (la clave no deja verlo, o no hay red) se dice, y el motivo queda al pasar el ratón.
+function pintaConsumo(c){
+  const caja=$('indVoz'), barra=$('vozBarra'), lleno=!!c&&c.tope>0&&c.usados>=c.tope;
+  $('vozCreditos').textContent=c?miles(c.usados):'—';
+  $('vozTope').textContent=c&&c.tope?'de '+miles(c.tope):'';
+  barra.hidden=!(c&&c.tope);
+  barra.style.setProperty('--w',(c&&c.tope?Math.min(100,100*c.usados/c.tope):0).toFixed(1)+'%');
+  $('vozResto').textContent=!c?'sin dato':!c.tope?'créditos en este periodo'
+    :lleno?'créditos agotados'+(c.de_mas?' · '+c.de_mas.toFixed(2).replace('.',',')+' '+(c.moneda||'usd').toUpperCase()+' de más':'')
+    :'quedan '+miles(c.tope-c.usados)+' créditos';
+  $('vozVuelve').textContent=c&&c.vuelve?'se renuevan el '+new Date(c.vuelve*1000).toLocaleDateString('es-ES',{day:'numeric',month:'short'}):'';
+  // Cuando queda poco se nota antes de que se corte a media frase.
+  caja.classList.toggle('cae',!!c&&c.tope>0&&c.usados>=c.tope*.9);
+  caja.title=c?'Lo que ElevenLabs cuenta que llevas gastado: '+consumoDicho(c)+'. De ahí salen la voz profesional y la conversación fluida.':consumoFallo;
+  caja.hidden=false;
+}
 async function consumoVoz(fresco){
-  const sitio=$('gastoVoz');
-  if(!(estado&&estado.voz_pro&&estado.voz_pro.clave)){sitio.hidden=true;consumoVisto=null;consumoFallo='';AlphaTablero.mes({voz:null});return null}
+  if(!(estado&&estado.voz_pro&&estado.voz_pro.clave)){$('indVoz').hidden=true;consumoVisto=null;consumoFallo='';AlphaTablero.mes({voz:null});return null}
   try{
     const c=await dame('voz_consumo',fresco?{fresco:true}:{});
     consumoVisto=c;consumoFallo='';
-    sitio.textContent='ElevenLabs '+miles(c.usados)+(c.tope?' de '+miles(c.tope):'')+' créditos';
-    sitio.title='Lo que ElevenLabs cuenta que llevas gastado: '+consumoDicho(c)+'. De ahí salen la voz profesional y la conversación fluida.';
-    // Cuando queda poco se nota antes de que se corte a media frase.
-    sitio.classList.toggle('cae',c.tope>0&&c.usados>=c.tope*.9);
+    pintaConsumo(c);
     AlphaTablero.mes({voz:c});
   }catch(e){
     consumoVisto=null;consumoFallo=(e&&e.message)||String(e);
-    sitio.textContent='ElevenLabs: sin dato';
-    sitio.title=consumoFallo;
-    sitio.classList.toggle('cae',false);
+    pintaConsumo(null);
     AlphaTablero.mes({voz:null});
   }
-  sitio.hidden=false;
   return consumoVisto;
 }
 

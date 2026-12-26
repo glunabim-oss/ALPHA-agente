@@ -118,19 +118,22 @@ cerrar nada. En la pestaña «Tu PC» sale el equipo que ha reconocido.
 LA PANTALLA
 -----------
 Al abrir está ella sola, en el centro: te mira, gira la cabeza, parpadea y
-mueve la boca con la voz. Debajo, en grande, lo último que ha dicho, cuatro
-frases a un clic y el micrófono. «Escribir» abre la barra de escribir (o
-ponte a teclear sin más); «Callar», tocar su cara o Esc la callan.
+mueve la boca con la voz. Debajo, el micrófono; y cuando habla, en grande,
+lo que dice. «Escribir» abre la barra de escribir (o ponte a teclear sin
+más); «Callar», tocar su cara o Esc la callan.
 
-A sus lados, con la ventana ancha (1280 puntos o más), dos fichas: «Tu día»,
-con lo próximo de la agenda y tus tareas más urgentes (se marcan hechas ahí
-mismo), y «Correo nuevo», con el último sin leer.
-Mientras hace algo, en su lugar sale «Ahora»: la orden, paso a paso.
+Abajo a la izquierda, en pequeño, lo gastado: lo de Claude en el mes y, si
+has puesto su clave, lo de ElevenLabs (los créditos usados, los que da tu
+plan, los que quedan y cuándo se renuevan). Con la ventana estrecha va en
+una línea, encima de las pestañas.
+Con la ventana ancha (1280 puntos o más), mientras hace algo sale a su
+derecha «Ahora»: la orden, paso a paso.
 
 SEGÚN LO QUE LE PIDAS, LA VENTANA CAMBIA. Si le preguntas por tu agenda se
 abre el panel de la agenda; si por el correo, el del correo; y así. Ella se
 queda a un lado, en pequeño, con su voz. Abajo hay una pestaña para cada
-panel, por si quieres abrirlo tú, y «ALPHA» (o Esc) vuelve con ella sola:
+panel (su nombre, con una raya encima de la que está abierta), por si
+quieres abrirlo tú, y «ALPHA» (o Esc) vuelve con ella sola:
 - Agenda: el mes entero, con las citas en su día y las tareas que vencen.
   Un clic en un día enseña lo que tiene; un clic en una cita la abre en tu
   programa de calendario. Al lado, tus tareas: cada una se marca hecha con
@@ -309,8 +312,8 @@ Díselo como se lo dirías a una persona:
 Al apuntar te repite el día de la semana y la hora, para que veas que es
 lo que querías, y te avisa si coincide con otra cita.
 
-Lo próximo se ve en la ficha «Tu día», junto a ella, y el mes entero en
-la pestaña «Agenda». Diez minutos antes de cada cita con hora, ALPHA te
+El mes entero se ve en la pestaña «Agenda», que lleva al lado cuántas
+cosas tienes hoy. Diez minutos antes de cada cita con hora, ALPHA te
 lo dice en voz alta («avísame media hora antes» lo cambia). Para eso
 tiene que estar abierta.
 
@@ -367,7 +370,7 @@ Se ven en la pestaña «Agenda», en su tarjeta: primero lo vencido y lo que
 tiene fecha. Ahí también se manejan sin hablar: la casilla la marca hecha
 (otro clic lo deshace), la × la borra, y arriba se escribe una nueva. Eso
 no pasa por Claude ni gasta créditos. Las que tienen fecha salen además en
-el calendario, en su día, y las más urgentes en la ficha «Tu día».
+el calendario, en su día.
 
 Cuando le preguntas qué tienes hoy, ALPHA te dice las citas y también lo
 que vence o ya ha vencido.
@@ -500,21 +503,24 @@ su respuesta; lo que ALPHA redacta para enviar sí pasa por ElevenLabs.
 
 CUÁNTO CUESTA
 -------------
-Se paga por uso, de tu saldo de Claude. En la pestaña «Tu PC» se ve lo que
-ALPHA calcula que llevas gastado en Claude en el mes; la cifra buena es la de la
-Consola de Claude. Arriba puedes cambiar de modelo: Opus es el más capaz,
+Se paga por uso, de tu saldo de Claude. Abajo a la izquierda (y en la
+pestaña «Tu PC») se ve lo que ALPHA calcula que llevas gastado en Claude en
+el mes; la cifra buena es la de la Consola de Claude, que es también donde
+se ve el saldo que te queda: con tu clave ALPHA no puede leerlo.
+Arriba puedes cambiar de modelo: Opus es el más capaz,
 Sonnet cuesta la mitad y Haiku muy poco. Con «Auto» conversa con Haiku,
 que contesta al momento, y consulta a Opus solo lo que pide pensar despacio
 (un cálculo, normativa, un análisis); en «Ahora» sale el paso «pensar a
 fondo» cuando lo hace. Los encargos aparte, en «Auto», los hace Opus.
 La voz profesional y la conversación fluida van aparte: las cobra ElevenLabs,
-en tu cuenta de ElevenLabs. Si has puesto tu clave de ElevenLabs, al lado de
+en tu cuenta de ElevenLabs. Si has puesto tu clave de ElevenLabs, debajo de
 lo de Claude se ve lo que llevas gastado allí: los créditos usados y los que
-da tu plan, tal como los cuenta ElevenLabs (cambia de color cuando queda
-poco). Con el botón "voz" se lee además cuándo se renuevan. Al colgar una
-conversación fluida, ALPHA escribe lo que duró y los créditos que costó.
-Si en vez de la cifra pone "sin dato", a la clave le falta permiso para
-ver el consumo: pasa el ratón por encima y dice cómo dárselo.
+da tu plan, una barra, los que quedan y cuándo se renuevan, tal como los
+cuenta ElevenLabs (cambia de color cuando queda poco). Con el botón "voz"
+se lee además qué plan tienes. Al colgar una conversación fluida, ALPHA
+escribe lo que duró y los créditos que costó.
+Si en vez de la cifra pone una raya y "sin dato", a la clave le falta
+permiso para ver el consumo: pasa el ratón por encima y dice cómo dárselo.
 
 Para gastar menos, si vuelves a hablarle tras más de cinco minutos de
 silencio y la conversación ya era larga, empieza una nueva: recuerda lo

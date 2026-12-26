@@ -47,9 +47,14 @@
   --letra:"Letra GELA",system-ui,-apple-system,sans-serif;
   --mono:"Cascadia Mono","Consolas","SF Mono",ui-monospace,monospace;
   --radio:16px;
-  /* El tamano de la lente con su retrato: lo que deja libre todo lo demas (la cabecera, el saludo,
-     el microfono y las pestanas). Lo cambian la escena y lo que haya que leer. */
-  --lente:clamp(190px,calc(100vh - 540px),470px);
+  /* El tamano de la lente con su retrato: lo que dejan libre, a lo alto, la cabecera, el microfono y
+     las pestanas (--cabe-alto), mas la tira de lo gastado cuando va en linea (--tira); y a lo ancho, la
+     ficha de lo que hace, a su derecha (--cabe-ancho). Las ventanas bajas o estrechas cambian esas
+     medidas; la escena y lo que haya que leer, la lente entera. */
+  --cabe-alto:440px;
+  --cabe-ancho:760px;
+  --tira:0px;
+  --lente:clamp(180px,min(calc(100vh - var(--cabe-alto) - var(--tira)),calc(100vw - var(--cabe-ancho))),560px);
 }
 /* La letra de GELA es Segoe UI, que esta en todo Windows: se usa la del equipo. Donde no
    la hay se usa Selawik, de Microsoft, hecha con sus mismas medidas, con licencia SIL Open
@@ -87,7 +92,6 @@ header{
 .marca img{display:block;height:40px;width:auto}
 .marca b{font-weight:700;line-height:30px;padding-left:18px;border-left:1px solid var(--borde-vivo)}
 .lado{margin-left:auto;display:flex;align-items:center;gap:20px;color:var(--apagado);font-size:13.5px;white-space:nowrap}
-.lado .cae{color:var(--aviso)}
 .reloj{display:flex;align-items:baseline;gap:10px;color:var(--apagado);white-space:nowrap;font-size:14px}
 .reloj b{font-size:20px;font-weight:700;font-variant-numeric:normal;color:var(--texto)}
 #fecha{display:inline-block}
@@ -122,28 +126,29 @@ header{
   flex:1;min-height:0;position:relative;z-index:2;padding:0 40px;
   display:grid;gap:10px 28px;
   grid-template-columns:minmax(0,1fr);
-  grid-template-rows:auto minmax(0,1fr) auto auto;
-  grid-template-areas:"ella" "dicho" "rapidas" "mando";
+  grid-template-rows:auto minmax(0,1fr) auto;
+  grid-template-areas:"ella" "dicho" "mando";
   justify-items:center;
 }
 .ella{grid-area:ella}
 .saludo,main{grid-area:dicho}
-.rapidas{grid-area:rapidas}
 .mando{grid-area:mando}
 .tema,#cabezaCharla{display:none}
 /* Detras de ella, muy tenue, el plano: los ejes, los niveles y la cota. */
 body[data-escena="ella"] .escenario::before{
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.55;
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.34;
   background:url(/plano.svg) center top/cover no-repeat;
   -webkit-mask-image:radial-gradient(ellipse 46% 60% at 50% 34%,transparent 62%,#000 100%);
   mask-image:radial-gradient(ellipse 46% 60% at 50% 34%,transparent 62%,#000 100%);
 }
 
 /* ----- ella ----- */
-.ella{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+/* En reposo queda centrada a lo alto, entre la cabecera y el microfono; con algo que leer, sube y deja el sitio. */
+body:not(.hablando)[data-escena="ella"]{--aire:max(0px,calc((100vh - var(--cabe-alto) - var(--tira) + 130px - var(--lente))/2))}
+.ella{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;
+  margin-top:var(--aire,0px);transition:margin-top .45s cubic-bezier(.2,.8,.3,1)}
 .lente{position:relative;flex:none;width:var(--lente);aspect-ratio:1;display:grid;place-items:center;transition:width .45s cubic-bezier(.2,.8,.3,1)}
 .anillos{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.anillos .marcas{transform-origin:235px 235px;animation:gira 180s linear infinite}
 .anillos .arcos{transform-origin:235px 235px;animation:gira 46s linear infinite}
 body.activa .anillos .arcos{animation-duration:9s}
 @keyframes gira{to{transform:rotate(360deg)}}
@@ -161,48 +166,26 @@ body.suena canvas{cursor:pointer}
 .estado{min-height:24px;font-size:15px;line-height:1.5;color:var(--apagado);text-align:center;transition:color .35s}
 .estado::first-letter{text-transform:uppercase}
 .estado.vivo{color:var(--enlace);font-weight:600}
-.onda{display:flex;gap:4px;align-items:center;justify-content:center;height:34px;opacity:.55;transition:opacity .4s}
+.onda{display:flex;gap:4px;align-items:center;justify-content:center;height:34px;opacity:0;transition:opacity .4s}
 .onda i{width:5px;height:3px;border-radius:3px;background:linear-gradient(180deg,var(--acento-claro),var(--acento))}
 body.activa .onda{opacity:1}
 /* Con que piensa, oye y habla: va en el panel de tu PC. */
 .lecturas{display:none}
 
-/* ----- las dos fichas que flotan a sus lados ----- */
+/* ----- la ficha de lo que esta haciendo, que flota a su derecha ----- */
 .flota{
   position:absolute;top:max(calc(var(--lente)/2),190px);transform:translateY(-50%);width:320px;z-index:1;
   display:flex;flex-direction:column;gap:10px;padding:18px 20px;
   background:var(--tarjeta);border:1px solid var(--borde);border-radius:20px;box-shadow:var(--sombra-hoja);
   animation:entra .4s cubic-bezier(.2,.8,.3,1) both;
 }
-#fichaDia{right:calc(50% + var(--lente)/2 + 44px)}
-#fichaAhora,#fichaCorreo{left:calc(50% + var(--lente)/2 + 44px)}
-#fichaAhora:not([hidden]) ~ #fichaCorreo,#fichaCorreo:has(~ #fichaAhora:not([hidden])){display:none}
-.nuevo{display:flex;align-items:flex-start;gap:12px;min-width:0}
-.nuevo .de{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.nuevo b{font-size:15px;font-weight:700;color:var(--texto);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.nuevo .que{font-size:14px;line-height:1.45;color:var(--suave);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.nuevo em{font-size:12.5px;font-style:normal;color:var(--apagado)}
-.nuevo .sigla{background:var(--degradado);border-color:transparent;color:var(--sobre-acento)}
-.flota .hacer{padding-top:2px}
-.flota .hacer button{min-height:42px;padding:0 16px;font-size:14px}
+#fichaAhora{left:calc(50% + var(--lente)/2 + 44px)}
 .flota h3{
   display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--rotulo);
 }
 .flota h3 .dib{width:16px;height:16px;stroke-width:2}
 .flota h3 i{margin-left:auto;font-style:normal;font-weight:400;font-size:12px;letter-spacing:0;text-transform:none;color:var(--tenue)}
 .flota ul{list-style:none;display:flex;flex-direction:column;gap:8px}
-.flota .mas{align-self:flex-start;font-size:13px;font-weight:600;color:var(--enlace);background:none;border:0;cursor:pointer;padding:4px 0}
-.flota .mas:hover{text-decoration:underline}
-/* tu dia: la hora, grande; lo que es; y cuanto falta */
-#hoy li{
-  display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 14px;align-items:center;
-  padding:10px 14px;border:1px solid #e6eef8;border-radius:12px;
-}
-#hoy li:first-child{background:#f1f8fe;border-color:#cfe3f9}
-#hoy li em{grid-row:1/3;font-size:17px;font-weight:700;font-style:normal;color:var(--texto)}
-#hoy li .que{font-size:14.5px;font-weight:600;color:var(--texto);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#hoy li i{font-size:13px;font-style:normal;color:var(--apagado)}
-#hoy li i:empty{display:none}
 /* lo que esta haciendo, paso a paso */
 #ahora li{display:flex;gap:9px;align-items:baseline;min-width:0;font-size:13.5px;color:var(--suave)}
 #ahora li b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--texto)}
@@ -218,14 +201,44 @@ body.activa .onda{opacity:1}
 #ahora li.vacio{color:var(--tenue);font-size:13px;line-height:1.5}
 #ahora li.cuenta{display:block;font-size:11.5px;line-height:1.6;color:var(--tenue)}
 
+/* ----- lo gastado: abajo y a un lado, en pequeno ----- */
+/* Con la ventana ancha va en la esquina de abajo a la izquierda, a la altura de las pestanas: una cuenta
+   encima de otra, cada una con su nombre, su cifra y, debajo, lo que hay que saber de ella. */
+.saldos{
+  position:fixed;left:40px;bottom:20px;z-index:3;width:276px;
+  display:flex;flex-direction:column;gap:11px;animation:asoma .6s ease both;
+}
+.saldo{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:5px 12px}
+.saldo + .saldo{padding-top:11px;border-top:1px solid var(--borde)}
+.saldo h3{font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--rotulo)}
+.saldo .cifra{font-size:13px;line-height:1.2;color:var(--apagado);white-space:nowrap}
+.saldo .cifra b{font-size:17px;font-weight:600;letter-spacing:-.01em;color:var(--texto)}
+.saldo .cifra span:empty{display:none}
+.saldo .medidor,.saldo .resto{grid-column:1/-1}
+/* debajo de la cifra: a un lado lo que queda (o que es), al otro cuando se renueva */
+.saldo .resto{
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;
+  font-size:12px;line-height:1.45;color:var(--tenue);
+}
+.saldo .resto span:first-child{color:var(--apagado)}
+.saldo .resto span:empty{display:none}
+/* cuanto llevas de lo que da tu plan */
+.medidor{width:100%;height:3px;margin:1px 0;border-radius:2px;background:#d9e6f5;overflow:hidden}
+.medidor::before{
+  content:"";display:block;height:100%;width:var(--w,0%);border-radius:2px;
+  background:linear-gradient(90deg,var(--acento),var(--acento-claro));transition:width .6s;
+}
+/* Cuando queda poco se nota antes de que se corte a media frase. */
+.saldo.cae .cifra b{color:var(--aviso)}
+.saldo.cae .medidor::before{background:var(--aviso)}
+
 /* ----- lo que se dice ----- */
 .saludo{align-self:center;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:620px;text-align:center}
 .saludo p{font-size:16px;line-height:1.55;color:var(--apagado)}
 .saludo .hola{font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.15;color:var(--texto)}
-body.hablando .saludo{display:none}
+body.hablando .saludo,body[data-escena="ella"] .saludo{display:none}
 body:not(.hablando) main{display:none}
 /* Con un formulario abierto (la clave, el correo, la voz) sobran las frases a un clic: hace falta el sitio. */
-body.hablando .rapidas,body:has(#hablado .llave) .rapidas{display:none}
 main{
   min-height:0;overflow-y:auto;width:min(900px,100%);padding:10px 8px 14px;
   display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center;
@@ -265,23 +278,22 @@ body:not([data-escena="charla"]) main>.pides:nth-last-child(1 of .pides){display
 body:not([data-escena="charla"]) main>.dice:nth-last-child(-n+2 of .dice):not(:has(~ .pides)){display:block}
 body:not([data-escena="charla"]) main>.hace.falla:not(:has(~ .pides)){display:block}
 
-/* las frases a un clic */
-.rapidas{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
-.rapidas button,.frases button{
+/* las frases a un clic, en la cabeza de cada panel */
+.frases button{
   min-height:38px;font-size:13.5px;font-weight:400;color:var(--suave);border:1px solid var(--borde-vivo);padding:0 15px;
   border-radius:999px;background:var(--tarjeta);cursor:pointer;transition:border-color .2s,color .2s,background .2s;
 }
-.rapidas button:hover,.frases button:hover{border-color:var(--acento-claro);color:var(--enlace)}
+.frases button:hover{border-color:var(--acento-claro);color:var(--enlace)}
 
 /* ----- el mando: escribir, hablar, callarla ----- */
 .mando{width:min(680px,100%);display:flex;flex-direction:column;align-items:center;gap:10px;padding-bottom:4px}
 .botones{display:flex;align-items:center;justify-content:center;gap:22px}
 .tecla{
-  min-height:52px;padding:0 22px;border:1px solid var(--borde-vivo);border-radius:14px;background:var(--tarjeta);cursor:pointer;
+  min-height:52px;padding:0 22px;border:1px solid transparent;border-radius:14px;background:none;cursor:pointer;
   display:flex;align-items:center;gap:10px;font-size:15.5px;color:var(--suave);transition:border-color .2s,color .2s,opacity .3s;
 }
 .tecla .dib{width:20px;height:20px;color:var(--apagado);stroke-width:1.8}
-.tecla:hover{border-color:var(--acento-claro);color:var(--texto)}
+.tecla:hover{border-color:var(--borde-vivo);background:var(--tarjeta);color:var(--texto)}
 .tecla[aria-expanded="true"]{border-color:var(--acento);color:var(--enlace)}
 /* Callar solo hace algo mientras ella habla: el resto del tiempo se apaga. */
 #callar{opacity:.5}
@@ -376,18 +388,33 @@ body.mucha[data-escena="ella"]{--lente:clamp(150px,22vh,220px)}
 body[data-escena="ella"]:has(#hablado .permiso){--lente:clamp(170px,28vh,280px)}
 body[data-escena="ella"]:has(#hablado .llave){--lente:clamp(96px,12vh,124px)}
 /* Con un formulario abierto solo cuenta el formulario: fuera la onda, el estado y las fichas de los lados. */
-body:has(#hablado .llave) .onda,body:has(#hablado .llave) .estado,body:has(#hablado .llave) .flota{display:none}
+body:has(#hablado .llave) .onda,body:has(#hablado .llave) .estado,body:has(#hablado .llave) .flota,
+body:has(#hablado .llave) .saldos{display:none}
 
 /* ----- las pestanas de abajo ----- */
-.temas{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;padding:12px 40px 18px;z-index:2}
-.temas button{
-  min-height:44px;padding:0 18px;border:1px solid var(--borde-vivo);border-radius:999px;background:var(--tarjeta);cursor:pointer;
-  font-size:14.5px;color:var(--suave);transition:border-color .2s,color .2s,background .2s;
+/* Son rotulos, como los del cajetin de un plano: solo la palabra, sin caja. Encima, una raya fina que
+   se pierde hacia los lados; el panel abierto lleva su tramo de raya en cian. La raya va de fondo y el
+   tramo dentro del boton, asi nada queda fuera de la caja cuando la fila se desliza de lado. */
+.temas{
+  flex:none;z-index:2;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:center;padding:0 40px 18px;
+  background:linear-gradient(90deg,transparent,var(--borde-vivo) 16%,var(--borde-vivo) 84%,transparent)
+             top center/min(820px,calc(100% - 80px)) 1px no-repeat;
 }
-.temas button:hover{border-color:var(--acento-claro);color:var(--texto)}
-.temas button b{margin-left:6px;font-weight:700;color:var(--enlace)}
-.temas button[aria-pressed="true"]{background:var(--degradado);border-color:transparent;color:var(--sobre-acento);font-weight:600}
-.temas button[aria-pressed="true"] b{color:var(--sobre-acento)}
+.temas button{
+  position:relative;padding:23px 20px 16px;border:0;background:none;cursor:pointer;
+  font-size:11.5px;font-weight:600;line-height:17px;letter-spacing:.2em;text-transform:uppercase;white-space:nowrap;
+  color:var(--rotulo);transition:color .2s;
+}
+.temas button:hover{color:var(--texto)}
+/* el tramo en cian: tan ancho como la palabra (sin el aire que deja el espaciado tras la ultima letra) */
+.temas button::after{
+  content:"";position:absolute;left:20px;right:calc(20px + .2em);top:0;height:2px;border-radius:1px;
+  background:var(--acento-claro);transform:scaleX(0);transition:transform .25s;
+}
+.temas button[aria-pressed="true"]{color:var(--texto);font-weight:700}
+.temas button[aria-pressed="true"]::after{transform:scaleX(1)}
+/* cuantas cosas hay en ese panel: un numero pequeno, arriba, junto a la palabra */
+.temas button b{position:relative;top:-4px;margin-left:7px;font-size:10px;font-weight:700;letter-spacing:0;color:var(--acento)}
 
 /* ===== con un panel a la vista: ella a un lado, pequena, y el panel entero ===== */
 body:not([data-escena="ella"]){--lente:clamp(140px,21vh,210px)}
@@ -398,8 +425,7 @@ body:not([data-escena="ella"]) .escenario{
   justify-items:stretch;
 }
 body:has(#hablado .permiso):not([data-escena="ella"]) .escenario{grid-template-columns:minmax(320px,500px) minmax(0,1fr)}
-body:not([data-escena="ella"]) .rapidas,body:not([data-escena="ella"]) #fichaDia,
-body:not([data-escena="ella"]) #fichaCorreo{display:none}
+body:not([data-escena="ella"]) .saldos{display:none}
 /* Lo que espera tu permiso se tiene que ver entero, con sus botones: ella se encoge y la ficha de
    lo que hace, que diria lo mismo, se quita. */
 body:not([data-escena="ella"]):has(#hablado .permiso){--lente:clamp(84px,11vh,116px)}
@@ -550,8 +576,6 @@ li.tarea,.citas li.tarea{align-items:center;cursor:default}
 .panel li.tarea .datos{grid-column:2;display:flex;align-items:center;gap:8px;min-width:0}
 .panel li.tarea .datos em{margin:0}
 .panel li.tarea .datos .proy{max-width:72%}
-#hoy li.tarea .marca{grid-row:1/3}
-#hoy li.tarea.vencida i{color:var(--aviso);font-weight:600}
 .marca{
   flex:none;position:relative;width:20px;height:20px;padding:0;border:1.6px solid #8fabd0;border-radius:6px;background:var(--tarjeta);
   cursor:pointer;transition:border-color .15s,background .15s;
@@ -795,6 +819,40 @@ li.tarea .proy{
 .medida.cae div em{color:var(--aviso)}
 
 /* ----- segun el tamano de la ventana ----- */
+/* En esa esquina el plano de fondo se aparta, igual que detras de ella: las cifras se leen sobre limpio. */
+@media (min-width:1480px){
+  body[data-escena="ella"] .escenario::before{
+    -webkit-mask-image:radial-gradient(ellipse 46% 60% at 50% 34%,transparent 62%,#000 100%),
+                       radial-gradient(ellipse 360px 190px at 170px 100%,transparent 56%,#000 100%);
+    mask-image:radial-gradient(ellipse 46% 60% at 50% 34%,transparent 62%,#000 100%),
+               radial-gradient(ellipse 360px 190px at 170px 100%,transparent 56%,#000 100%);
+    -webkit-mask-composite:source-in;mask-composite:intersect;
+  }
+}
+/* Sin sitio en la esquina (las pestanas llegan hasta ahi), lo gastado pasa a una linea encima de las
+   pestanas, tambien a la izquierda: nombre, cifra, la barra y lo que queda, todo seguido. */
+@media (max-width:1479px){
+  :root{--tira:38px}
+  .saldos{
+    position:static;flex:none;width:auto;z-index:2;padding:6px 40px 8px;
+    flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 18px;
+  }
+  .saldo{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .saldo + .saldo{padding:0 0 0 18px;border-top:0;border-left:1px solid var(--borde)}
+  .saldo .cifra b{font-size:14.5px}
+  .saldo .medidor{flex:none;align-self:center;width:64px;margin:0}
+  .saldo .resto{flex-wrap:nowrap;gap:0 7px;white-space:nowrap}
+  .saldo .resto span + span::before{content:"·";margin-right:7px}
+}
+/* Mas estrecha aun, la fecha en que se renuevan sobra en la linea: queda al pasar el raton. */
+@media (max-width:899px){
+  #vozVuelve{display:none}
+}
+/* Y en la mas estrecha, con la barra de escribir abierta o un aviso a la vista, la linea deja su sitio:
+   ahi no cabe todo, y lo que hay que leer es lo otro. */
+@media (max-width:719px){
+  body[data-escribe] .saldos,body:has(#aviso:not([hidden])) .saldos{display:none}
+}
 /* Las fichas flotantes necesitan sitio a los lados de la lente. */
 @media (max-width:1279px){
   body[data-escena="ella"] .flota{display:none}
@@ -812,7 +870,9 @@ li.tarea .proy{
 @media (max-width:1099px){
   header{padding:0 24px;gap:14px}
   .escenario{padding:0 24px}
-  .temas{padding:10px 24px 14px;gap:8px}
+  .temas{padding:0 24px 14px}
+  .temas button{padding-left:14px;padding-right:14px}
+  .temas button::after{left:14px;right:calc(14px + .2em)}
   body:not([data-escena="ella"]){--lente:72px}
   body:not([data-escena="ella"]) .escenario,
   body:has(#hablado .permiso):not([data-escena="ella"]) .escenario{
@@ -853,6 +913,8 @@ li.tarea .proy{
   .lectura{min-height:260px}
   .cabeza .frases{display:none}
   .reloj .clima span{display:none}
+  :root{--cabe-ancho:160px}
+  .saldos{padding:6px 24px 8px}
 }
 @media (max-width:719px){
   header{padding:0 16px;gap:10px;height:58px}
@@ -860,9 +922,16 @@ li.tarea .proy{
   .marca{gap:10px;font-size:15px;letter-spacing:.1em}
   .marca img{height:28px}
   .marca b{padding-left:10px}
-  .reloj,#gasto,#gastoVoz{display:none}
-  .temas{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:8px 14px 12px;scrollbar-width:none}
-  .temas button{flex:none;min-height:40px;padding:0 14px}
+  .reloj{display:none}
+  :root{--cabe-ancho:110px;--tira:56px}
+  .saldos{padding:6px 14px 8px}
+  /* en dos lineas, una por cuenta, y sin la raya que las separaba de lado */
+  .saldo{flex:1 1 100%}
+  .saldo + .saldo{padding-left:0;border-left:0}
+  .temas{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:0 4px 10px;scrollbar-width:none;
+    background-size:100% 1px}
+  .temas button{flex:none;padding:20px 10px 12px;letter-spacing:.14em}
+  .temas button::after{left:10px;right:calc(10px + .14em)}
   .dice{font-size:22px}
   .saludo .hola{font-size:26px}
   .botones{gap:12px}
@@ -875,18 +944,21 @@ li.tarea .proy{
   /* Con poca altura, junto a un panel sobra la ficha de lo que hace: hace falta el sitio para lo que dice. */
   body:not([data-escena="ella"]) #fichaAhora{display:none}
   .pie{display:none}
+  :root{--cabe-alto:370px}
   header{height:58px}
-  .temas{padding-top:8px;padding-bottom:12px}
+  .temas{padding-bottom:12px}
+  .temas button{padding-top:20px;padding-bottom:12px}
 }
 @media (max-height:720px){
   .saludo p:not(.hola){display:none}
 }
 @media (max-height:640px){
-  .rapidas,.onda{display:none}
+  .onda{display:none}
 }
 @media (prefers-reduced-motion:reduce){
   main>*,.flota,.tema{animation:none}
-  .anillos .marcas,.anillos .arcos{animation:none}
+  .anillos .arcos{animation:none}
   .mic.oyendo{animation:none}
-  .lente{transition:none}
+  .lente,.ella{transition:none}
+  .saldos{animation:none}
 }

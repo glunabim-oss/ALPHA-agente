@@ -32,11 +32,8 @@ class El{
 function abre(){
   const ids=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(([,id])=>[id,new El()]));
   for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
-  // Los botones que la página trae ya escritos: las teclas de sonido y las frases a un clic.
+  // Los botones que la página trae ya escritos: las teclas de sonido.
   for(const [,accion] of html.matchAll(/data-accion="([^"]+)"/g)){const b=new El('button');b.dataset.accion=accion;ids.sonido.append(b)}
-  const frases=html.slice(html.indexOf('id="rapidas"'));
-  for(const [,frase] of frases.slice(0,frases.indexOf('</div>')).matchAll(/<button[^>]*>([^<]+)<\/button>/g)){
-    const b=new El('button');b.textContent=frase;ids.rapidas.append(b)}
   const hecho=[];
   const manos={abre:(...a)=>hecho.push(['abre',...a]),tecla:a=>hecho.push(['tecla',a]),
                ventanas:v=>hecho.push(['ventanas',v]),di:f=>hecho.push(['di',f]),
@@ -299,14 +296,11 @@ test('El mes: lo de Claude en dólares y lo de ElevenLabs con su barra',()=>{
   assert.equal(v.ids.mesVoz.hidden,true);
 });
 
-test('Las teclas de sonido y las frases a un clic piden lo que dicen',()=>{
+test('Las teclas de sonido piden lo que dicen',()=>{
   const v=abre();
   assert.equal(v.ids.sonido.children.length,6);
   for(const b of v.ids.sonido.children)b.onclick();
   assert.deepEqual(v.hecho.map(h=>h[1]),['anterior','pausar_o_reanudar','siguiente','bajar_volumen','silenciar','subir_volumen']);
-  assert.equal(v.ids.rapidas.children.length,4);
-  v.ids.rapidas.children[0].onclick();
-  assert.deepEqual(v.hecho.at(-1),['di','¿Qué tengo hoy?']);
 });
 
 test('El saludo va con la hora, y la onda de su voz tiene sus barras',()=>{

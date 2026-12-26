@@ -169,6 +169,53 @@ class PaginaTests(unittest.TestCase):
             for prohibido in ("<script", "href=", "http://www.w3.org/1999/xlink", "url(", "<image", "<foreignObject", "onload"):
                 self.assertNotIn(prohibido, dibujo, nombre)
 
+    def test_the_main_panel_is_only_her_and_what_is_spent(self):
+        # En el panel principal solo está ella y, abajo y a un lado, en pequeño, lo gastado en Claude y en
+        # ElevenLabs: ni frases de un clic, ni fichas del día o del correo, ni el gasto perdido en la cabecera.
+        pagina = (UI / "index.html").read_text(encoding="utf-8")
+        cabecera = pagina[pagina.index("<header>"):pagina.index("</header>")]
+        self.assertNotIn('id="gasto', cabecera)
+        for fuera in ("rapidas", "fichaDia", "fichaCorreo", "gastoVoz"):
+            self.assertNotIn(f'id="{fuera}"', pagina)
+        for dentro in ("saldos", "indClaude", "gasto", "indVoz", "vozCreditos", "vozTope", "vozBarra", "vozResto", "vozVuelve"):
+            self.assertEqual(pagina.count(f'id="{dentro}"'), 1, dentro)
+        # Lo gastado va fuera del escenario, justo antes de las pestañas: cuando no cabe en la esquina pasa
+        # a ser una línea encima de ellas, y para eso tiene que estar ahí en la página.
+        bloque = pagina[pagina.index('id="saldos"'):pagina.index('<nav class="temas"')]
+        self.assertLess(pagina.index('id="cabezaCharla"'), pagina.index('id="saldos"'))
+        for dentro in ("indClaude", "indVoz"):
+            self.assertIn(f'id="{dentro}"', bloque)
+        hoja = re.sub(r"/\*.*?\*/", "", (UI / "cara.css").read_text(encoding="utf-8"), flags=re.S)
+        # Con la ventana ancha, en la esquina de abajo a la izquierda; y pequeño: ni la mitad que el saludo.
+        self.assertRegex(hoja, r"\.saldos\{\s*position:fixed;left:40px;bottom:20px;")
+        cifra = int(re.search(r"\.saldo \.cifra b\{font-size:(\d+)px", hoja).group(1))
+        self.assertLessEqual(cifra, 18)
+        # El saludo queda para cuando hay un panel a la vista; en el principal, solo ella.
+        self.assertIn('body[data-escena="ella"] .saludo{display:none}', hoja)
+        # Lo gastado es del panel principal: junto a un panel, o con un formulario abierto, no está.
+        self.assertIn('body:not([data-escena="ella"]) .saldos{display:none}', hoja)
+        self.assertIn('body:has(#hablado .llave) .saldos{display:none}', hoja)
+
+    def test_the_tabs_are_plain_labels(self):
+        # Las pestañas son rótulos: la palabra sola, sin caja ni pastilla. La que está abierta se sabe por su
+        # tramo de raya, que va dentro del botón: así no se pierde cuando la fila se desliza de lado.
+        hoja = re.sub(r"/\*.*?\*/", "", (UI / "cara.css").read_text(encoding="utf-8"), flags=re.S)
+        boton = re.search(r"\.temas button\{([^}]*)\}", hoja).group(1)
+        self.assertIn("border:0", boton)
+        self.assertIn("background:none", boton)
+        self.assertIn("text-transform:uppercase", boton)
+        self.assertNotIn("border-radius", boton)
+        marca = re.search(r"\.temas button::after\{([^}]*)\}", hoja).group(1)
+        self.assertIn("top:0", marca)
+        self.assertIn("transform:scaleX(0)", marca)
+        self.assertIn('.temas button[aria-pressed="true"]::after{transform:scaleX(1)}', hoja)
+        # Y siguen siendo botones de verdad, uno por panel, con el suyo marcado al abrir.
+        pagina = (UI / "index.html").read_text(encoding="utf-8")
+        nav = pagina[pagina.index('<nav class="temas"'):pagina.index("</nav>")]
+        self.assertEqual(re.findall(r'data-escena="(\w+)" aria-pressed="(\w+)"', nav),
+                         [("ella", "true"), ("agenda", "false"), ("correo", "false"), ("contactos", "false"),
+                          ("archivos", "false"), ("pc", "false"), ("charla", "false")])
+
     def test_every_served_file_exists(self):
         for ruta, (nombre, _) in servidor.ARCHIVOS.items():
             self.assertTrue((UI / nombre).is_file(), nombre)

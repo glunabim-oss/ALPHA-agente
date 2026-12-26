@@ -570,7 +570,6 @@ function arranca(m){
   $('tareaNueva').onsubmit = tarea_nueva;
   for(let i = 0; i < BARRAS; i++){ const b = crea('i'); barras.push(b); $('onda').append(b); }
   for(const b of $('sonido').children) if(b.dataset && b.dataset.accion) b.onclick = () => manos.tecla(b.dataset.accion);
-  for(const b of $('rapidas').children) b.onclick = () => manos.di(b.textContent);
   reloj(); setInterval(reloj, 10000);
   pinta_ahora();
   mes({});

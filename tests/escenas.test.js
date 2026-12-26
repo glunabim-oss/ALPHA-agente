@@ -311,43 +311,32 @@ test('Si el buzón no contesta se dice por qué, y «Actualizar» lo vuelve a pe
   assert.equal(v.ids.correoDice.classList.contains('cae'),false);
 });
 
-// ───── Lo que trae el tablero: las fichas junto a ella y las cuentas de las pestañas ─────
+// ───── Lo que trae el tablero: las cuentas de las pestañas ─────
 const AHORA=()=>Math.floor(Date.now()/1000);
-test('La ficha de tu día enseña lo de hoy y lo de mañana, y sin nada cerca no existe',()=>{
+test('La pestaña de la agenda cuenta las citas de hoy; las de otros días, no',()=>{
   const v=abre();
   const manana=iso(new Date(Date.now()+86400000)), lejos=iso(new Date(Date.now()+9*86400000));
   v.E.pinta({agenda:[]});
-  assert.equal(v.ids.fichaDia.hidden,true);
+  assert.equal(v.ids.cAgenda.hidden,true);
   v.E.pinta({agenda:[{n:1,titulo:'Llamada',dia:iso(HOY),hora:'23:59',cuando:AHORA()+1200,lugar:'Sala 2'},
                      {n:2,titulo:'Entrega',dia:manana,hora:'',cuando:AHORA()+90000},
                      {n:3,titulo:'Curso',dia:lejos,hora:'09:00',cuando:AHORA()+800000}]});
-  assert.equal(v.ids.fichaDia.hidden,false);
-  assert.deepEqual(v.ids.hoy.children.map(k=>k.children.map(x=>x.textContent)),
-                   [['23:59','Llamada · Sala 2','en 20 min'],['mañana','Entrega','']]);
   assert.equal(v.ids.cAgenda.textContent,'1','en la pestaña, las de hoy');
   assert.equal(v.ids.cAgenda.hidden,false);
   v.E.pinta({agenda:[{n:3,titulo:'Curso',dia:lejos,hora:'09:00',cuando:AHORA()+800000}]});
-  assert.equal(v.ids.fichaDia.hidden,true);
   assert.equal(v.ids.cAgenda.hidden,true);
 });
 
-test('La ficha de correo nuevo enseña el último sin leer, y «Léemelo» pide ese correo',()=>{
+test('La pestaña del correo cuenta los que hay sin leer; sin haber mirado el buzón no cuenta nada',()=>{
   const v=abre();
   v.E.pinta({correo:{puesta:true,sin_leer:null,ultimo:null}});          // aún no se ha mirado el buzón
-  assert.equal(v.ids.fichaCorreo.hidden,true);
   assert.equal(v.ids.cCorreo.hidden,true);
-  v.ids.correoLee.onclick();
-  assert.deepEqual(v.hecho,[],'sin correo que leer, el botón no pide nada');
   v.E.pinta({correo:{puesta:true,sin_leer:2,ultimo:{n:5,quien:'Luis Ortega',asunto:'Mediciones de la planta 2',cuando:'hoy 09:10'}}});
-  assert.equal(v.ids.fichaCorreo.hidden,false);
-  assert.deepEqual(['correoNuevos','correoSigla','correoQuien','correoAsunto','correoCuando'].map(id=>v.ids[id].textContent),
-                   ['2 sin leer','LO','Luis Ortega','Mediciones de la planta 2','hoy 09:10']);
   assert.equal(v.ids.cCorreo.textContent,'2');
-  v.ids.correoLee.onclick();
-  assert.deepEqual(v.hecho.at(-1),['di','Léeme el correo n.º 5 de la bandeja de entrada']);
+  assert.equal(v.ids.cCorreo.hidden,false);
   v.E.pinta({correo:{puesta:true,sin_leer:0,ultimo:null}});
-  assert.equal(v.ids.fichaCorreo.hidden,true);
   assert.equal(v.ids.cCorreo.hidden,true);
+  assert.deepEqual(v.hecho,[],'contar no pide nada a nadie');
 });
 
 test('La pestaña de archivos cuenta los encargos en marcha',()=>{
@@ -450,37 +439,19 @@ test('Un día con tareas y sin citas no está vacío; y un mes sin tareas se pin
   }
 });
 
-test('La ficha de tu día enseña, bajo las citas, las tareas más urgentes con su casilla',()=>{
+test('La pestaña de la agenda cuenta también lo que vence hoy y lo ya vencido',()=>{
   const v=abre();
   const cita=(n,mas={})=>({n,titulo:'Cita '+n,dia:iso(HOY),hora:'23:59',cuando:AHORA()+1200,lugar:'',...mas});
   const tres=[TAREA(3,'Mandar el acta',{para:'2026-01-01',dias:-3,plazo:'hace 3 días'}),TAREA(4,'Revisar',{para:iso(HOY),dias:0,plazo:'hoy'}),
               TAREA(5,'Sin fecha')];
   v.E.pinta({agenda:[cita(1)],tareas:TAREAS(tres)});
-  assert.equal(v.ids.fichaDia.hidden,false);
-  assert.deepEqual(v.ids.hoy.children.map(k=>[k.className,k.children.at(-1).textContent]),
-                   [['','en 20 min'],['tarea vencida','vencida hace 3 días'],['tarea','hoy']]);
-  assert.equal(v.ids.diaTareas.textContent,'1 tarea vencida');
   assert.equal(v.ids.cAgenda.textContent,'3','la pestaña cuenta lo de hoy: la cita, lo vencido y lo que vence');
-  v.ids.hoy.children[1].children[0].onclick(CLIC);
-  assert.deepEqual(v.hecho.at(-1),['tarea',{n:3,hecha:true}]);
-  // Con tres citas cerca solo cabe una tarea: la ficha no crece sin fin.
-  v.E.pinta({agenda:[cita(1),cita(2),cita(3)],tareas:TAREAS(tres)});
-  assert.deepEqual(v.ids.hoy.children.map(k=>k.className),['','','','tarea vencida']);
-  // Sin citas, las tareas bastan para que la ficha exista; y sin fecha, se cuentan a secas.
+  // Lo que no tiene fecha no es de hoy: no cuenta.
   v.E.pinta({agenda:[],tareas:TAREAS([TAREA(5,'Sin fecha'),TAREA(6,'Otra')])});
-  assert.equal(v.ids.fichaDia.hidden,false);
-  assert.deepEqual(v.ids.hoy.children.map(k=>k.children.length),[2,2],'sin plazo no hay segunda línea');
-  assert.equal(v.ids.diaTareas.textContent,'2 tareas');
   assert.equal(v.ids.cAgenda.hidden,true);
-  v.E.pinta({agenda:[],tareas:TAREAS([TAREA(4,'Revisar',{para:iso(HOY),dias:0,plazo:'hoy'}),TAREA(7,'Otra de hoy',{para:iso(HOY),dias:0,plazo:'hoy'})])});
-  assert.equal(v.ids.diaTareas.textContent,'2 tareas para hoy');
-  // Sin nada de nada, no existe.
-  v.E.pinta({agenda:[],tareas:TAREAS([])});
-  assert.equal(v.ids.fichaDia.hidden,true);
-  assert.equal(v.ids.diaTareas.textContent,'');
   // Y un servidor antiguo, sin tareas, no la rompe.
   v.E.pinta({agenda:[cita(1)]});
-  assert.deepEqual(v.ids.hoy.children.map(k=>k.className),['']);
+  assert.equal(v.ids.cAgenda.textContent,'1');
 });
 
 test('Si las tareas cambian con la agenda a la vista, el calendario se vuelve a pedir; si no cambian, no',async()=>{
