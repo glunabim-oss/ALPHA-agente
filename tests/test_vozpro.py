@@ -130,6 +130,15 @@ class ClaveTests(Caso):
         self.assertEqual(lista[0], {"id": "v-valeria", "nombre": "Valeria", "detalle": "mujer · en español · latin american"})
         self.assertEqual(lista[3], {"id": "v-rara", "nombre": "Sin etiquetas", "detalle": ""})
 
+    def test_a_voice_the_person_designed_comes_first_and_says_so(self):
+        # La que se disena en ElevenLabs con una descripcion (Voice Design) puede venir sin idioma.
+        suya = {"voice_id": "v-suya", "name": "Liv", "category": "generated", "labels": {"gender": "female"}}
+        VOCES.append(suya)
+        self.addCleanup(VOCES.remove, suya)
+        lista = vozpro.voces(BUENA)
+        self.assertEqual([v["id"] for v in lista], ["v-suya", "v-valeria", "v-hombre", "v-ingles", "v-rara"])
+        self.assertEqual(lista[0], {"id": "v-suya", "nombre": "Liv", "detalle": "diseñada por ti · mujer"})
+
     def test_a_key_elevenlabs_rejects_is_not_saved(self):
         with self.assertRaises(Fallo) as fallo:
             vozpro.guarda_clave("sk_" + "0" * 40)

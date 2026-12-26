@@ -1015,6 +1015,22 @@ test('Una clave de voz que el servicio rechaza se dice y deja pegar otra',async(
   assert.equal(boton(caja,'poner voz profesional').disabled,false);
 });
 
+test('Una voz recién diseñada en ElevenLabs aparece sin cerrar LIV: se vuelve a pedir la lista',async()=>{
+  const SUYA={id:'v-suya',nombre:'Liv',detalle:'diseñada por ti · mujer'};
+  let hay=VOCES_PRO;
+  const v=await abre({voz_voces:()=>({voces:hay})},{estado:{voz_pro:CON_PRO}});
+  v.ids.voz.onclick();
+  await new Promise(r=>setTimeout(r,10));
+  const caja=v.ids.hablado.children[0], lista=dentro(caja,'select').at(-1);
+  assert.equal(lista.children.length,VOCES_PRO.length);
+  hay=[SUYA,...VOCES_PRO];                               // la diseña en la web de ElevenLabs
+  await boton(caja,'buscar voces nuevas').onclick();
+  assert.equal(v.llamo('voz_voces').length,2);
+  assert.equal(lista.children[0].textContent,'Liv — diseñada por ti · mujer');
+  assert.equal(lista.value,'v-valeria','buscar voces no cambia la que está puesta');
+  assert.equal(boton(caja,'buscar voces nuevas').disabled,false);
+});
+
 test('Con la voz puesta: se elige otra, se prueba y se quita',async()=>{
   const elegidas=[], probadas=[];
   const v=await abre({

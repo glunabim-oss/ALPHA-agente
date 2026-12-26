@@ -63,6 +63,14 @@ da para probarla, pero no deja usar por aquí las voces de su biblioteca: para
 esas hace falta un plan de pago. Si la voz profesional falla (sin saldo, sin
 internet), LIV lo dice con el motivo y habla con la voz que había antes.
 Para quitarla: botón "voz", "quitar voz profesional".
+UNA VOZ A TU GUSTO. Si ninguna de la lista te convence, ElevenLabs deja
+diseñar una nueva describiéndola con palabras (Voice Design): en su web,
+Voices, My Voices, Add a new voice, Voice Design. Escribe cómo la quieres
+(idioma y acento en la primera frase; luego edad, timbre, ritmo y carácter),
+genera las tres propuestas y guarda la que te guste. Gasta créditos según
+las letras del texto de prueba y ocupa un hueco de voz de tu plan. Luego, en
+LIV, botón "voz", "buscar voces nuevas": sale la primera de la lista, como
+"diseñada por ti". Vale también para la conversación fluida.
 
 LA CONVERSACIÓN FLUIDA (OPCIONAL, DE PAGO). Es el tercer modo del botón "voz":
 "fluida · se puede interrumpir". En los otros dos, LIV escucha, piensa y

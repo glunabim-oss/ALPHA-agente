@@ -138,6 +138,7 @@ def _pide(metodo: str, ruta: str, clave: str, cuerpo: dict | None = None, plazo:
 # ───── Las voces y el modelo ──────────────────────────────────────────────
 
 GENERO = {"female": "mujer", "male": "hombre", "neutral": "neutra"}
+DISENADA = "generated"           # la categoria de las voces hechas con Voice Design, a partir de una descripcion
 
 
 def _espanola(voz: dict) -> bool:
@@ -156,15 +157,19 @@ def _vale(voz: dict) -> int:
         puntos += 50
     if str(etiquetas.get("gender") or "").lower() == "female":
         puntos += 20
-    if str(voz.get("category") or "") not in ("", "premade"):
-        puntos += 5                                # las que la persona ha anadido o creado
+    categoria = str(voz.get("category") or "")
+    if categoria == DISENADA:
+        puntos += 100                              # la que la persona ha disenado a su gusto, la primera
+    elif categoria not in ("", "premade"):
+        puntos += 5                                # las que la persona ha anadido o clonado
     return puntos
 
 
 def _resumida(voz: dict) -> dict:
     etiquetas = voz.get("labels") or {}
     genero = GENERO.get(str(etiquetas.get("gender") or "").lower(), "")
-    partes = [genero, "en español" if _espanola(voz) else "",
+    partes = ["diseñada por ti" if str(voz.get("category") or "") == DISENADA else "",
+              genero, "en español" if _espanola(voz) else "",
               str(etiquetas.get("accent") or ""), str(etiquetas.get("descriptive") or etiquetas.get("description") or "")]
     return {"id": str(voz.get("voice_id") or ""), "nombre": str(voz.get("name") or "sin nombre")[:60],
             "detalle": " · ".join(p for p in partes if p)[:80]}

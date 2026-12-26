@@ -726,6 +726,15 @@ function vozPro(caja){
     }catch(e){fallo(e)}
     finally{prueba.disabled=false;if(!viva&&!ocupada)pon('reposo')}
   };
+  // Una voz recién diseñada o añadida en ElevenLabs: se vuelve a pedir la lista sin cerrar LIV.
+  const nuevas=document.createElement('button');
+  nuevas.type='button';nuevas.textContent='buscar voces nuevas';
+  nuevas.onclick=async()=>{
+    nuevas.disabled=true;
+    try{vocesPro=(await dame('voz_voces')).voces;llena(vocesPro)}
+    catch(e){fallo(e)}
+    finally{nuevas.disabled=false}
+  };
   const quita=document.createElement('button');
   quita.type='button';quita.textContent='quitar voz profesional';
   quita.onclick=async()=>{
@@ -738,7 +747,7 @@ function vozPro(caja){
   consumoVoz().then(c=>{
     cuenta.textContent=c?'Llevas gastados '+consumoDicho(c)+'.':'No puedo ver lo que llevas gastado: '+consumoFallo;
   });
-  caja.append(lista,prueba,quita,cuenta);
+  caja.append(lista,prueba,nuevas,quita,cuenta);
 }
 
 // ───── La voz de LIV ─────────────────────
