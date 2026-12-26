@@ -73,6 +73,8 @@ function rotulo(nombre){
 }
 const LARGA=320, MUCHA=600;
 const oyeNivel=v=>{LivCara.voz(v);LivTablero.micro(v)};
+// Lo que LIV va diciendo, entero hasta aquí: por si su figura lo acompaña con un gesto (un saludo, un «no lo sé»).
+const acompana=texto=>{if(typeof LivCara.dice==='function')LivCara.dice(String(texto||'').slice(0,120))};
 function pon(nombre){
   etapa=nombre;
   LivCara.estado(CARA[nombre]||'espera');
@@ -94,6 +96,7 @@ function di(texto,clase='dice'){
   while(hilo.childElementCount>80)hilo.firstElementChild.remove();
   hilo.scrollTop=hilo.scrollHeight;
   if(clase==='pides')LivTablero.orden(texto);
+  if(clase==='dice')acompana(texto);
   return p;
 }
 function aviso(msg='',fijo=false,botones=[]){
@@ -937,6 +940,7 @@ function pasa(ev){
     case 'texto':
       if(!parrafo)parrafo=di('','dice');
       parrafo.textContent+=ev.d;
+      acompana(parrafo.textContent);
       // Una respuesta que no cabe entera bajo ella es para leerla: se hace a un lado y deja sitio.
       // Y si es de verdad larga, la letra baja a tamaño de lectura.
       if(parrafo.textContent.length>LARGA||parrafo.offsetHeight>$('hablado').clientHeight-48)document.body.classList.add('lee');

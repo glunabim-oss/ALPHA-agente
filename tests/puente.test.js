@@ -59,7 +59,7 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   // Lo que la página trae oculto, oculto; y lo que el guion crea con id, encontrable.
   for(const [,id] of html.matchAll(/<[^>]*\bid="([^"]+)"[^>]*\bhidden\b[^>]*>/g))ids[id].hidden=true;
   const busca=(en,id)=>{for(const k of en.children){if(typeof k==='string')continue;if(k.id===id)return k;const d=busca(k,id);if(d)return d}return null};
-  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[], tablero=[], escenas=[];
+  const llamadas=[], cara=[], relojes=[], dichoSistema=[], teclas=[], tablero=[], escenas=[], acompanado=[];
   let manos=null;
   const todas={estado:()=>({...ESTADO,...estado}),pulso:()=>({llamada:false,avisos:[]}),calla:()=>({}),
     voz_consumo:()=>CONSUMO,fluida_apunta:()=>({apuntado:true}),fluida_dicho:()=>({apuntado:true}),tablero:()=>PANELES,...rutas};
@@ -71,7 +71,9 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
     URL:{createObjectURL:()=>'blob:x',revokeObjectURL(){}},
     setTimeout,clearTimeout,
     setInterval:(fn,ms)=>{relojes.push([fn,ms]);return relojes.length},clearInterval(){},
-    LivCara:{estado:f=>cara.push(['estado',f]),voz:v=>cara.push(['voz',v]),lecturas:f=>cara.push(['lecturas',f])},
+    // La cara, fingida. Lo que LIV va diciendo se apunta aparte (`acompanado`): es para su figura de cuerpo entero.
+    LivCara:{estado:f=>cara.push(['estado',f]),voz:v=>cara.push(['voz',v]),lecturas:f=>cara.push(['lecturas',f]),
+             dice:t=>acompanado.push(t)},
     // Los paneles, fingidos: se apunta todo lo que el puente les manda, y se guardan las manos que les presta.
     LivTablero:new Proxy({},{get:(_,cual)=>cual==='visible'?()=>caja.panelesVistos!==false
       :cual==='arranca'?m=>{manos=m}:(...datos)=>{tablero.push([cual,...datos])}}),
@@ -111,7 +113,7 @@ async function abre(rutas={},{llave='#llave',estado={},prepara=()=>{}}={}){
   const lineas=()=>ids.hablado.children.map(k=>[[k.className,...k.nombres].join(' ').trim(),k.textContent]);
   const escribe=async t=>{ids.dicho.value=t;await ids.barra.onsubmit({preventDefault(){}})};
   const tecla=key=>{for(const [tipo,fn] of teclas)if(tipo==='keydown')fn({key})};
-  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,tablero,escenas,manos:()=>manos,
+  return {ids,llamadas,cara,relojes,lineas,escribe,caja,dichoSistema,tecla,tablero,escenas,acompanado,manos:()=>manos,
           escena:cual=>escenas.filter(c=>c[0]===cual).map(c=>c[1]===undefined?undefined:JSON.parse(JSON.stringify(c[1]))),
           // Lo que el puente manda a un panel. Pasado por JSON: nace en otro mundo (el de la VM) y no se compararia bien.
           panel:cual=>tablero.filter(c=>c[0]===cual).map(c=>c[1]===undefined?undefined:JSON.parse(JSON.stringify(c[1]))),
@@ -222,6 +224,28 @@ test('Un turno escrito: se ve lo pedido, lo hecho y lo dicho, y suena cada frase
   assert.equal(v.ids.gasto.textContent,'1,51');
   assert.deepEqual(v.ver(),{etapa:'reposo',ocupada:false,viva:false,cerrada:false});
   assert.equal(v.ids.dicho.value,'');
+});
+
+test('Lo que LIV va diciendo se le cuenta a la cara según llega, y solo lo que dice ella',async()=>{
+  const turno=()=>[{t:'accion',ve:'recordar · Se llama Alberto.',ok:true,sale:false},
+                   {t:'texto',d:'Encantada, '},{t:'texto',d:'Alberto.'},{t:'voz',n:1},{t:'texto',d:' Dime.'},{t:'voz',n:2},FIN];
+  const v=await abre({turno,voz:()=>wav()});
+  await v.escribe('me llamo Alberto');
+  // Cada párrafo empieza de cero y crece: quien lo acompañe con un gesto sabe así que es la misma frase.
+  assert.deepEqual(v.acompanado,['','Encantada, ','Encantada, Alberto.','Encantada, Alberto. Dime.']);
+  assert.ok(!v.acompanado.includes('me llamo Alberto'),'lo que pides tú no es cosa suya');
+  // Una cara que no sepa de esto (la de antes) no estorba: el turno sale igual.
+  const w=await abre({turno,voz:()=>wav()},{prepara:c=>{delete c.LivCara.dice}});
+  await w.escribe('me llamo Alberto');
+  assert.deepEqual(w.lineas().at(-1),['dice','Encantada, Alberto. Dime.']);
+  assert.deepEqual(w.ver(),{etapa:'reposo',ocupada:false,viva:false,cerrada:false});
+});
+
+test('Lo que LIV va diciendo se le cuenta a la cara recortado: con el principio basta',async()=>{
+  const largo='Hola. '+'Esto es muy largo. '.repeat(40);
+  const v=await abre({turno:()=>[{t:'texto',d:largo},FIN]});
+  await v.escribe('cuéntame');
+  assert.equal(v.acompanado.at(-1),largo.slice(0,120));
 });
 
 test('Una acción que falla se ve como fallo, con su motivo',async()=>{

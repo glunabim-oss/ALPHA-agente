@@ -11,7 +11,14 @@
    suena, ya suavizado.
 
    La cabeza gira con WebGL. Sin WebGL se queda de frente y lo demas sigue igual.
-   El retrato es una cara generada, no la de ninguna persona ni personaje. */
+   El retrato es una cara generada, no la de ninguna persona ni personaje.
+
+   Si el equipo puede, LIV se ve de cuerpo entero: ui/cuerpo.js pinta su figura en tres dimensiones
+   encima del retrato y se lo dice aqui (LivCara.cuerpo(motor)). Desde ese momento el retrato deja de
+   pintarse, lo que llega de fuera se le pasa a ella y lo que se pregunta (la boca, la cabeza) lo
+   contesta ella. Hacia fuera no cambia nada: todos siguen hablando con LivCara. Si su figura se va
+   (LivCara.cuerpo(null)), sigue el retrato, que no ha dejado de estar al tanto. LivCara.dice(texto)
+   le cuenta lo que va diciendo, por si lo acompana con un gesto; el retrato no hace nada con ello. */
 const LivCara = (() => {
 const lienzo = document.getElementById('nucleo'), pincel = lienzo.getContext('2d');
 
@@ -250,10 +257,14 @@ function mirada(g){
 /* Atiende un poco a donde esta el raton: es lo que mas presencia da por menos. Se mide
    desde ella, que esta a un lado de la ventana: con el raton en lo que dice, mira hacia alli. */
 const mira = {x:0, y:0, hx:0, hy:0};
+let cuerpo = null;                      // su figura de cuerpo entero (ui/cuerpo.js), cuando esta lista: entonces pinta ella
 addEventListener('mousemove', e => {
-  const r = lienzo.getBoundingClientRect(), tope = v => Math.max(-1, Math.min(1, v));
-  mira.hx = tope((e.clientX - (r.left + r.width/2))/innerWidth*1.2);
-  mira.hy = tope((e.clientY - (r.top + r.height*.4))/innerHeight*1.6);
+  const tope = v => Math.max(-1, Math.min(1, v));
+  let x, y;                             // donde tiene la cara en la ventana
+  if(cuerpo && cuerpo.rostro){ const c = cuerpo.rostro(); x = c.x; y = c.y; }
+  else { const r = lienzo.getBoundingClientRect(); x = r.left + r.width/2; y = r.top + r.height*.4; }
+  mira.hx = tope((e.clientX - x)/innerWidth*1.2);
+  mira.hy = tope((e.clientY - y)/innerHeight*1.6);
 });
 
 const lista_lecturas = document.getElementById('lecturas');   // solo se lee con la ventana estrecha
@@ -494,6 +505,8 @@ function pintar(){
   ritmo = dt / .016; t += dt;
   suave += (fuerza - suave)*hacia(.16);
   mira.x += (mira.hx - mira.x)*hacia(.05); mira.y += (mira.hy - mira.y)*hacia(.05);
+  // Con su figura delante, el retrato no se pinta: aqui solo se lleva la cuenta de la voz y del raton.
+  if(cuerpo){ cuerpo.mira(mira.x, mira.y); return; }
   if(!lista) return;
 
   const W = lienzo.width, H = lienzo.height, c = W/2;
@@ -521,15 +534,26 @@ function pintar(){
 }
 pintar();
 
+// Lo que ha de saber hacer su figura para ocupar el sitio del retrato.
+const DEL_CUERPO = ['estado', 'voz', 'mira', 'atiende', 'clava', 'cabeza', 'boca'];
 return Object.freeze({
-  estado(nueva){ fase = nueva; },
-  gira(){ return !!gl && relieve_listo; },
-  cabeza(){ return {giro:cabeza.giro, cabeceo:cabeza.cabeceo, ladeo:cabeza.ladeo, ojos:cabeza.ojos, grados:cabeza.giro*GIRO*57.3}; },
-  clava(p){ clavada = p || null; },
-  atiende(giro, cabeceo, segundos){ atiende = {giro, cabeceo}; atiende_hasta = t + segundos; },
-  voz(nivel){ fuerza = Math.max(0, Math.min(1, +nivel || 0)); },
+  estado(nueva){ fase = nueva; if(cuerpo) cuerpo.estado(nueva); },
+  gira(){ return !!cuerpo || (!!gl && relieve_listo); },
+  cabeza(){ return cuerpo ? cuerpo.cabeza() : {giro:cabeza.giro, cabeceo:cabeza.cabeceo, ladeo:cabeza.ladeo, ojos:cabeza.ojos, grados:cabeza.giro*GIRO*57.3}; },
+  clava(p){ clavada = p || null; if(cuerpo) cuerpo.clava(clavada); },
+  atiende(giro, cabeceo, segundos){ atiende = {giro, cabeceo}; atiende_hasta = t + segundos; if(cuerpo) cuerpo.atiende(giro, cabeceo, segundos); },
+  voz(nivel){ fuerza = Math.max(0, Math.min(1, +nivel || 0)); if(cuerpo) cuerpo.voz(fuerza); },
   nivel(){ return suave; },
-  boca(){ return boca; },                 // cuanto abre ahora, de 0 a 1
+  boca(){ return cuerpo ? cuerpo.boca() : boca; },      // cuanto abre ahora, de 0 a 1
+  dice(texto){ if(cuerpo && typeof cuerpo.dice === 'function') cuerpo.dice(texto); },
+  // Su figura de cuerpo entero ocupa el sitio del retrato (o, con null, lo deja). Dice si se la ha aceptado.
+  cuerpo(motor){
+    if(!motor){ cuerpo = null; return true; }
+    if(DEL_CUERPO.some(n => typeof motor[n] !== 'function')) return false;
+    cuerpo = motor;
+    motor.estado(fase); motor.voz(fuerza); motor.mira(mira.x, mira.y); motor.clava(clavada);
+    return true;
+  },
   lecturas(filas){
     if(!lista_lecturas) return;
     lista_lecturas.replaceChildren(...(filas || []).filter(f => f.t !== 'equipo').map(f => {

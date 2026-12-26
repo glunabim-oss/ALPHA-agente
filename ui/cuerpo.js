@@ -33,8 +33,10 @@ const RECORTADO = /pelo|pestanas/, TELA = /chaqueta|pantalon|botas/, PINTADO = /
 const ENCUADRES = ['rostro', 'medio', 'entero'], RECUERDO = 'liv-encuadre';
 const ESPERA = 25000;                   // ms: lo mas que se espera al modelo; si tarda mas, se queda el retrato
 const DENSIDAD = 2, PUNTOS = 2.4e6;     // puntos del lienzo por punto de pantalla, como mucho; y puntos en total
+const LENTISIMA = 58, AGUANTE = 8;      // ms entre cuadros (menos de 17 por segundo) que ya no valen, y los segundos seguidos que se aguantan asi
 const ANGULO = 22;                      // grados que abarca la camara de arriba abajo: un objetivo largo, que no deforma
 const VIAJE = .95;                      // segundos que tarda la camara de un encuadre a otro
+const FRASE_VALE = 20000;               // ms: lo que se guarda una frase que aun no ha empezado a decir
 // Quien pide menos movimiento en su sistema: ni vaivenes ni gestos por su cuenta, y la camara no viaja: cambia.
 const CALMA = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -124,11 +126,12 @@ function imagen(ruta){
 const sin_prefijo = n => String(n || '').replace(/^mixamorig:?/, '');
 
 /* ---------- lo que hay cuando esta lista ---------- */
-let T = null, pintor = null, escena = null, camara = null, animador = null, reposo = null, postura = null;
+let T = null, pintor = null, escena = null, camara = null, animador = null, reposo = null, postura = null, punto = null;
 let huesos = {}, cadera = null, cadera0 = null, con_formas = [];
 let medidas = null;                     // el suelo, la cadera, los ojos y la coronilla: de ahi salen los encuadres
 let viva = false, rendida = false, a_mano = false, pide = 0;
-let fase = 'espera', fuerza = 0, mira = {x: 0, y: 0}, pendiente = null;
+let fase = 'espera', fuerza = 0, mira = {x: 0, y: 0};
+let frase = {texto: '', servida: true, llego: 0};      // lo que va diciendo: por si su principio pide un gesto
 let elegido = 'rostro', toma = 'rostro', toma_vista = 0;
 const vista = {arriba: 0, alto: 1}, viaje = {de: null, a: null, t: 1};
 let fija = null;                        // una camara puesta a mano (para retratarla de lado): {desde, hacia}
@@ -141,7 +144,7 @@ function encuadre(nombre){
   const {suelo, cadera: c, tope, m} = medidas;
   if(nombre === 'entero') return {arriba: tope + .07*m, alto: tope - suelo + .20*m};
   if(nombre === 'medio') return {arriba: tope + .07*m, alto: tope - c + .13*m};
-  return {arriba: tope + .05*m, alto: .43*m};
+  return {arriba: tope + .03*m, alto: .37*m};
 }
 function lee_toma(){                    // lo que diga la hoja de estilos; si no dice nada, el rostro
   const lente = lienzo.closest ? lienzo.closest('.lente') : null;
@@ -186,7 +189,11 @@ function mide(){
 }
 
 function avanza(dt){
-  if(pendiente && fase === 'habla'){ animador.dice(pendiente); pendiente = null; }
+  // El gesto que pida la frase, al empezar a decirla y una sola vez (si se quedo sin decir, ya no viene a cuento).
+  if(!frase.servida && fase === 'habla'){
+    frase.servida = true;
+    if(performance.now() - frase.llego < FRASE_VALE) animador.dice(frase.texto);
+  }
   const pose = animador.paso(dt, {fase, voz: fuerza, mira, encuadre: lejania()});
   for(const n in pose.giros){ const h = huesos[n]; if(h) h.quaternion.fromArray(pose.giros[n]); }
   cadera.position.set(cadera0.x + pose.cadera[0], cadera0.y + pose.cadera[1], cadera0.z + pose.cadera[2]);
@@ -196,8 +203,8 @@ function avanza(dt){
 const pinta = () => pintor.render(escena, camara);
 
 /* Un cuadro. Como el retrato: en espera, a 30 por segundo; al atender, a 60; y si el equipo no da, a 30
-   siempre. Con la ventana oculta no se pinta. Si ni a 30 llega, primero se pinta con menos puntos y, si
-   tampoco, se le deja el sitio al retrato. */
+   siempre. Con la ventana oculta no se pinta. Si ni a 30 llega, y no es cosa de un momento (el equipo
+   ocupado en otra cosa), primero se pinta con menos puntos y, si tampoco, se le deja el sitio al retrato. */
 function cuadro(){
   pide = requestAnimationFrame(cuadro);
   if(!viva || a_mano) return;
@@ -213,20 +220,20 @@ function cuadro(){
     if(dicha !== toma) encuadra(dicha);
   }
   if(!cambia && ahora - antes < (lenta || (fase === 'espera' && viaje.t >= 1) ? 31 : 15)) return;
-  const dt = Math.min(.05, Math.max(0, (ahora - antes)/1000)); antes = ahora;
+  const pasado = Math.max(0, (ahora - antes)/1000), dt = Math.min(.05, pasado); antes = ahora;
   avanza(dt);
   pinta();
   cuesta += (performance.now() - ahora - cuesta)*.05;
   if(visto < 90) return;                                   // los primeros cuadros no cuentan: se esta montando todo
   if(!lenta && (cuesta > 13 || tarda > 26)){ lenta = true; visto = 0; mal = 0; return; }
-  if(lenta && tarda > 58){
-    mal += dt;
-    if(mal > 2.5){
+  if(lenta && tarda > LENTISIMA){
+    mal += Math.min(.25, pasado);                          // segundos seguidos sin llegar ni a esos cuadros
+    if(mal > (densidad > 1 ? 3 : AGUANTE)){
       mal = 0; visto = 0; tarda = 34;
       if(densidad > 1){ densidad = 1; ancho = 0; }          // con menos puntos
       else rinde();                                         // ni asi: el retrato de siempre
     }
-  } else mal = Math.max(0, mal - dt);
+  } else mal = Math.max(0, mal - pasado);
 }
 
 /* ---------- ocupar el sitio del retrato, y dejarlo ---------- */
@@ -236,11 +243,16 @@ const motor = Object.freeze({
   mira(x, y){ mira.x = +x || 0; mira.y = +y || 0; },
   atiende(giro, cabeceo, segundos){ animador.atiende(giro, cabeceo, segundos); },
   clava(p){ animador.clava(p || null); },
-  dice(texto){ pendiente = String(texto || '').slice(0, 200) || null; },      // lo que va a decir: el gesto, al empezar a hablar
+  // Lo que va diciendo. Llega a trozos (la misma frase, cada vez mas larga): cuenta su principio, y una vez.
+  dice(texto){
+    texto = String(texto || '').slice(0, 120);
+    if(texto && frase.texto && texto.startsWith(frase.texto)){ frase.texto = texto; return; }      // sigue la misma
+    frase = {texto, servida: !texto, llego: performance.now()};
+  },
   cabeza: () => animador.cabeza(),
   boca: () => animador.boca(),
   rostro(){                             // donde tiene la cara en la ventana: desde ahi se mide a donde atiende
-    const r = lienzo.getBoundingClientRect(), p = new T.Vector3(medidas.x, medidas.ojos, medidas.z).project(camara);
+    const r = lienzo.getBoundingClientRect(), p = punto.set(medidas.x, medidas.ojos, medidas.z).project(camara);
     return {x: r.left + (p.x + 1)/2*r.width, y: r.top + (1 - p.y)/2*r.height};
   },
 });
@@ -278,19 +290,16 @@ function suelta(){
 }
 
 /* ---------- el encuadre que elige la persona ---------- */
-function elige(nombre, de_fuera){
+function elige(nombre){
   if(!ENCUADRES.includes(nombre)) return elegido;
-  const cambia = nombre !== elegido;
   elegido = nombre;
   try{ localStorage.setItem(RECUERDO, nombre); }catch(e){}                  // sin sitio donde recordarlo, vale hasta cerrar
   if(selector) for(const b of selector.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.encuadre === nombre));
   if(viva) document.body.dataset.encuadre = nombre;
-  toma_vista = 0;
-  // Quien lleve la cuenta de lo que la persona prefiere (ui/puente.js) se entera por aqui.
-  if(cambia && !de_fuera && typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('liv-encuadre', {detail: nombre}));
+  toma_vista = 0;                       // que la camara se entere ya
   return elegido;
 }
-try{ elige(localStorage.getItem(RECUERDO) || 'rostro', true); }catch(e){ elige('rostro', true); }
+try{ elige(localStorage.getItem(RECUERDO) || 'rostro'); }catch(e){ elige('rostro'); }
 if(selector) selector.addEventListener('click', e => {
   const b = e.target && e.target.closest ? e.target.closest('button') : null;
   if(b && b.dataset.encuadre) elige(b.dataset.encuadre);
@@ -352,10 +361,14 @@ async function arranca(){
     crea_animador(Math.random);
     if(!animador) throw new Error('no se como mover este esqueleto');
     const sitio = n => huesos[n] ? huesos[n].getWorldPosition(new T.Vector3()) : null;
-    const caja = new T.Box3().setFromObject(gltf.scene), pc = sitio('Hips'), ojo = sitio('LeftEye') || sitio('Head'), otro = sitio('RightEye') || ojo;
+    // La caja que ocupa, medida punto por punto y con su esqueleto: vale venga como venga el modelo (en metros
+    // o en centimetros, con el armazon a escala). De ella salen el suelo y la coronilla.
+    const caja = new T.Box3().setFromObject(gltf.scene, true), pc = sitio('Hips'), ojo = sitio('LeftEye') || sitio('Head'), otro = sitio('RightEye') || ojo;
+    if(!(caja.max.y > caja.min.y)) throw new Error('sin malla');
     const ojos = (ojo.y + otro.y)/2;
     medidas = {suelo: caja.min.y, tope: caja.max.y, cadera: pc.y, ojos, x: (ojo.x + otro.x)/2, z: (ojo.z + otro.z)/2, m: (ojos - caja.min.y)/1.414};
     camara = new T.PerspectiveCamera(ANGULO, 1, .05*medidas.m, 60*medidas.m);
+    punto = new T.Vector3();
 
     // Todo montado antes de ensenarla: los programas de la grafica, hechos sin parar la ventana, y un primer cuadro.
     mide();
@@ -378,7 +391,7 @@ arranca();
 
 return Object.freeze({
   lista: () => viva,
-  encuadre(nombre){ return nombre === undefined ? elegido : elige(nombre, true); },
+  encuadre(nombre){ return nombre === undefined ? elegido : elige(nombre); },
   ENCUADRES: Object.freeze(ENCUADRES.slice()),
   // Para las pruebas, y para retratarla cuadro a cuadro: el reloj lo lleva quien llama.
   _: {
