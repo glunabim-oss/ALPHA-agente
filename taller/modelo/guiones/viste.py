@@ -103,6 +103,10 @@ sastre.de_frente(R, [P_bo], [P_cu.caras(), P_pe.caras(), P_ch.caras(), P_pa.cara
 sube = piel.blando(traje.BAJO - 0.012, traje.BAJO + 0.008, P_pa.co[:, 2])
 eje_y = float(np.median(P_pa.co[P_pa.co[:, 2] > traje.BAJO, 1])) if (P_pa.co[:, 2] > traje.BAJO).any() else 0.0
 P_pa.co[:, 0] *= 1 - 0.07 * sube; P_pa.co[:, 1] = eje_y + (P_pa.co[:, 1] - eje_y) * (1 - 0.07 * sube)
+for aro in sastre.aros(P_pa.tv, len(P_pa.co)):
+    if P_pa.co[aro, 2].mean() < 0.5: P_pa.co = sastre.remata(P_pa.co, aro, (0, 0, 1))                  # los bajos del pantalon
+for aro in sastre.aros(P_ch.tv, len(P_ch.co)):
+    if len(aro) < 40 and abs(P_ch.co[aro, 0].mean()) > 0.2: P_ch.co = sastre.remata(P_ch.co, aro, alcance=0.035)                  # y los punos
 print('despues de ajustar:'); compara('ajuste-1', figura() + [P_pe.caras(), P_ch.caras(), P_pa.caras()], figura(True) + [P_pe.caras(), P_ch.caras(), P_pa.caras()])
 # el cuello, aparte y con la forma de la hoja de cabeza; la chaqueta se corta por su costura y se cose a ella
 ob_cuello = cuello.construye(esq, material('cuello', (0.15, 0.22, 0.35))); P_cl = sastre.Prenda(ob_cuello, esq)
@@ -113,11 +117,11 @@ if HASTA == 'ajuste':
 
 # ---- 6) la pintura: la propia hoja, proyectada ----
 partes = {'cuerpo': P_cu.caras(), 'pelo': P_pe.caras(), 'chaqueta': P_ch.caras(), 'pantalon': P_pa.caras(), 'botas': P_bo.caras(), 'cuello': P_cl.caras()}
-hoja = proyecta.Hoja(R, partes)
+hoja = proyecta.Hoja(R, partes, brazos=[P_ch.caras((bi + bd) > 0.5)])
 def uv_de(P):
     co, nor, tv, tl, tp, uv = piel.malla(P.obj)
     return uv[tl]
-for P, nombre, N, mas in ((P_ch, 'chaqueta', 2048, {}), (P_pa, 'pantalon', 2048, {}), (P_bo, 'botas', 1024, dict(sin_piel=False))):
+for P, nombre, N, mas in ((P_ch, 'chaqueta', 2048, {}), (P_pa, 'pantalon', 2048, dict(por_dentro=True)), (P_bo, 'botas', 1024, dict(sin_piel=False, por_dentro=True))):
     tex, parte = proyecta.pinta(hoja, P.co, P.tv, uv_de(P), N, **mas)
     piel.guarda(tex, os.path.join(MODELO, 'liv-%s.jpg' % nombre), 90)
     if nombre == 'chaqueta': tex_ch = tex

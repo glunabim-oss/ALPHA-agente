@@ -47,6 +47,38 @@ def campo(m_modelo, m_hoja, de_prenda, tope, sigmas=(56, 28, 14, 7), donde=None,
         U = fia * (num / np.maximum(den[..., None], 1e-6)) + (1 - fia) * U
     return U, (float(np.abs(d[vale]).mean()) if vale.any() else 0.0, float(vale.mean()) if len(vale) else 0.0)
 
+def aros(tv, n):
+    """Los bordes abiertos de una malla (n vertices, triangulos tv): cada uno, sus vertices en orden."""
+    e = np.sort(np.concatenate([tv[:, [0, 1]], tv[:, [1, 2]], tv[:, [2, 0]]]), 1); u, veces = np.unique(e, axis=0, return_counts=True)
+    vecinos = {}
+    for a, b in u[veces == 1]: vecinos.setdefault(int(a), []).append(int(b)); vecinos.setdefault(int(b), []).append(int(a))
+    visto, sale = set(), []
+    for s in vecinos:
+        if s in visto: continue
+        aro = [s]; visto.add(s)
+        while True:
+            sigue = [x for x in vecinos[aro[-1]] if x not in visto]
+            if not sigue: break
+            aro.append(sigue[0]); visto.add(sigue[0])
+        sale.append(np.array(aro))
+    return sale
+
+
+def remata(co, aro, eje=None, alcance=0.05, vueltas=3):
+    """Deja un bajo o un puno como cortado con tijera: en un plano (perpendicular a `eje`, si se da; si no, el que mejor le
+       va) y sin picos en el contorno. Lo que hay por encima lo acompana, cada vez menos, hasta `alcance` metros."""
+    c = co[aro]; m = c.mean(0)
+    n = np.asarray(eje, float) if eje is not None else np.linalg.svd(c - m)[2][2]
+    n = n / np.linalg.norm(n); alto = np.median((c - m) @ n); r = c - m; plano = r - np.outer(r @ n, n)
+    largo = np.linalg.norm(plano, axis=1).mean(); liso = plano.copy()
+    for _ in range(vueltas): liso = 0.5 * liso + 0.25 * (np.roll(liso, 1, 0) + np.roll(liso, -1, 0))
+    liso *= largo / np.linalg.norm(liso, axis=1).mean(); nuevo = m + liso + alto * n; mueve = nuevo - c
+    d = np.linalg.norm(co[:, None] - c[None], axis=2) if len(co) * len(c) < 4e6 else np.stack([np.linalg.norm(co - q, axis=1) for q in c], 1)
+    k = np.clip(1 - d.min(1) / alcance, 0, 1); k = k * k * (3 - 2 * k); w = 1 / np.maximum(d, 1e-5) ** 4
+    sale = co + (w @ mueve) / w.sum(1, keepdims=True) * k[:, None]; sale[aro] = nuevo
+    return sale
+
+
 class Prenda:
     """Una malla con sus vertices en la postura de la hoja; al guardar, vuelven a la postura de reposo."""
     def __init__(self, obj, esq, mueve=None):

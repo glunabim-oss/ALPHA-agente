@@ -17,14 +17,39 @@ def piel_de(img):
     lab = cv2.cvtColor(img, cv2.COLOR_RGB2LAB).astype(np.float32)
     return (lab[..., 1] - 128) + 0.12 * (lab[..., 0] * 100 / 255) > 7
 
+def no_es_tela(img, m, ancho=9):
+    """El halo claro con que la hoja recorta la figura y el fondo que se cuela entre el tacon y la suela: junto al borde de
+       la figura, lo que es gris y claro. El cuero es azul, y sus brillos caen lejos del borde."""
+    lab = cv2.cvtColor(img, cv2.COLOR_RGB2LAB).astype(np.float32); L, b = lab[..., 0] * 100 / 255, lab[..., 2] - 128
+    claro = (L > 50) & (b > -17) | (L > 66) | (L > 26) & (b > -7)
+    borde = m & (cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5) < ancho)
+    semilla = claro & (borde | ~m)                                         # y lo que sigue a eso sin salir de lo claro
+    n, marcas = cv2.connectedComponents((claro & (cv2.distanceTransform(m.astype(np.uint8), cv2.DIST_L2, 5) < 2.2 * ancho)).astype(np.uint8), connectivity=8)
+    toca = np.zeros(n, bool); toca[np.unique(marcas[semilla])] = True; toca[0] = False
+    return cv2.dilate(toca[marcas].astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+
 def sin_motas(m, menor):
     """La mascara sin sus trozos sueltos de menos de `menor` pixeles."""
     n, marcas, datos, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), 8)
     grandes = np.zeros(n, bool); grandes[1:] = datos[1:, cv2.CC_STAT_AREA] >= menor
     return grandes[marcas]
 
+def tras_el_brazo(color, vale, liso=7):
+    """Lo que la manga y la mano tapan en la vista de lado: en cada fila, de la tela que se ve a un lado a la que se ve al
+       otro (cada prenda con lo suyo: el bajo de la chaqueta es casi horizontal)."""
+    alto, ancho = vale.shape; sale = np.zeros((alto, ancho, 3), np.float32); hay = np.zeros((alto, 1, 1), np.float32); x = np.arange(ancho)
+    suave = cv2.blur((color * vale[..., None]).astype(np.float32), (9, 3)) / np.maximum(cv2.blur(vale.astype(np.float32), (9, 3)), 1e-3)[..., None]
+    for f in range(alto):
+        col = np.where(vale[f])[0]
+        if len(col) < 4: continue
+        hay[f] = 1
+        for k in range(3): sale[f, :, k] = np.interp(x, col, suave[f, col, k])
+    peso = cv2.GaussianBlur(np.repeat(hay, ancho, 1), (0, 0), sigmaX=1, sigmaY=liso)
+    return cv2.GaussianBlur(sale, (0, 0), sigmaX=4, sigmaY=liso) / np.maximum(peso.reshape(alto, ancho, 1), 1e-3)
+
+
 class Hoja:
-    def __init__(self, R, partes, vistas=VISTAS, pelo_desde=PELO_DESDE):
+    def __init__(self, R, partes, vistas=VISTAS, pelo_desde=PELO_DESDE, brazos=None):
         """partes: las mallas del modelo puestas como en la hoja, por nombre: {'cuerpo': (vertices, triangulos), ...}."""
         self.R = R; self.vistas = vistas
         self.color, self.campo, self.tapa, self.piel, self.pelo, self.fondo_de = {}, {}, {}, {}, {}, {}
@@ -32,7 +57,6 @@ class Hoja:
         for v in vistas:
             img = R.imagen(v); m = R.mascara(v)
             firme = cv2.erode(m.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)          # lejos del halo del borde
-            self.color[v] = ensancha(img.astype(np.float32) / 255, firme, 28)[0]
             figura = R.silueta(v, todo)
             self.campo[v] = sastre.campo(figura, m, figura, 22, sigmas=(28, 14, 7, 3.5))[0]
             fondo = (lambda c: c[:, 1]) if v == 'frente' else (lambda c: -c[:, 1]) if v == 'espalda' else (lambda c: c[:, 0])
@@ -55,6 +79,14 @@ class Hoja:
             # el pelo: por encima del cuello de la chaqueta, lo que no es piel ni chaqueta
             chaqueta = R.silueta(v, [partes['chaqueta']]) if 'chaqueta' in partes else np.zeros(m.shape, bool)
             pelo = m & ~es_piel & ~chaqueta & (R.z_de(v, filas) > pelo_desde[v])
+            halo = no_es_tela(img, m) & ~cv2.dilate(es_piel.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool) & ~pelo
+            self.color[v] = ensancha(img.astype(np.float32) / 255, firme & ~halo, 28)[0]
+            if v == 'lado':                                    # el hueco entre el tacon y la suela, que en el modelo va macizo: en sombra
+                hueco = halo & cv2.erode(m.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & (R.z_de(v, filas) < R.z_suelo + 0.06)
+                hueco = sin_motas(hueco, 40); suave = cv2.GaussianBlur(cv2.dilate(hueco.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32), (0, 0), 1.2)[..., None]
+                self.color[v] = self.color[v] * (1 - suave) + np.float32([0.035, 0.055, 0.095]) * suave
+                tapado = self.piel[v] > 0 if brazos is None else (self.piel[v] > 0) | R.silueta(v, brazos)
+                self.detras = tras_el_brazo(self.color[v], firme & ~halo & ~cv2.dilate(tapado.astype(np.uint8), np.ones((13, 13), np.uint8)).astype(bool))
             self.pelo[v] = cv2.GaussianBlur(pelo.astype(np.float32), (0, 0), 1.0)
 
     def mira(self, v, pos, normal, hecho):
@@ -67,9 +99,12 @@ class Hoja:
         else: de_cara = np.abs(normal[..., 0])
         fondo = self.fondo_de[v](pos.reshape(-1, 3)).reshape(N, N)
         if v == 'lado': fondo = -np.abs(fondo)                    # el lado izquierdo se pinta como el derecho, en espejo
-        cerca = muestrea(self.tapa[v], cf + 0.5)
+        # de lado, la manga y la mano caen sobre la cadera y el muslo: su contorno oscuro, unos pixeles mas alla, tampoco es de lo que hay detras
+        tapa = cv2.erode(self.tapa[v], np.ones((13, 13), np.uint8)) if v == 'lado' else self.tapa[v]
+        cerca = muestrea(tapa, cf + 0.5)
         se_ve = (fondo < cerca + 0.015) if v != 'lado' else (fondo < cerca + 0.02)
         color = muestrea(self.color[v], cf + 0.5)
+        if v == 'lado': self.color_detras = muestrea(self.detras, cf + 0.5)
         return color, np.clip(de_cara, 0, 1), se_ve & hecho, muestrea(self.piel[v], cf + 0.5), muestrea(self.pelo[v], cf + 0.5)
 
 def por_la_malla(co, tv, tuv, N, color, fia, vueltas=500):
@@ -93,9 +128,10 @@ def por_la_malla(co, tv, tuv, N, color, fia, vueltas=500):
     relleno = piel.extiende(co.astype(np.float32), sastre.normales(co, tv).astype(np.float32), tv, tuv, N, extra=col.astype(np.float32))[3]
     return relleno, float(sabe.mean())
 
-def pinta(hoja, co, tv, tuv, N, sin_piel=True, usa_lado=True, potencia=3.0):
+def pinta(hoja, co, tv, tuv, N, sin_piel=True, usa_lado=True, potencia=3.0, por_dentro=False):
     """La textura (N,N,3) de una prenda. co, tv: la malla puesta como en la hoja; tuv: su sitio en la textura, por triangulo.
-       sin_piel: no coger color donde la hoja ensena piel (la mano sobre el muslo, el cuello sobre el cuello de la chaqueta)."""
+       sin_piel: no coger color donde la hoja ensena piel (la mano sobre el muslo, el cuello sobre el cuello de la chaqueta).
+       por_dentro: la cara de dentro (de las piernas, de las botas), que ninguna vista ensena, se pinta como la de fuera."""
     pos, normal, hecho, _ = piel.extiende(co.astype(np.float32), sastre.normales(co, tv).astype(np.float32), tv, tuv, N)
     suma = np.zeros((N, N, 3), np.float32); pesos = np.zeros((N, N), np.float32)
     for v in hoja.vistas:
@@ -103,7 +139,14 @@ def pinta(hoja, co, tv, tuv, N, sin_piel=True, usa_lado=True, potencia=3.0):
         color, de_cara, se_ve, es_piel, _ = hoja.mira(v, pos, normal, hecho)
         w = de_cara ** potencia * se_ve
         if sin_piel: w = w * (es_piel < 0.1)
-        if v == 'lado': w = w * 0.9
+        if v == 'lado':
+            w = w * 0.9
+            fuera = normal[..., 0] * np.sign(pos[..., 0])                      # hacia fuera del cuerpo (1) o hacia dentro (-1)
+            if por_dentro: w = np.maximum(w, 0.5 * np.clip(-fuera, 0, 1) ** potencia * hecho * (pos[..., 2] < 0.86) * ((es_piel < 0.1) if sin_piel else 1))
+            if sin_piel:                                        # y lo que tapan la manga y la mano, como la tela de alrededor
+                w = piel.blando(0, 1, cv2.GaussianBlur(w.astype(np.float32), (0, 0), 2.0) / np.maximum(cv2.GaussianBlur((np.abs(normal[..., 0]) ** potencia * hecho).astype(np.float32), (0, 0), 2.0), 1e-3) / 0.5) * w
+                w2 = 0.5 * (np.clip(fuera, 0, 1) + (np.clip(-fuera, 0, 1) if por_dentro else 0)) ** potencia * hecho * (pos[..., 2] < 1.33); w2 = np.maximum(w2 - w, 0) * (w < 0.5 * w2 + 1e-6)
+                suma += hoja.color_detras * w2[..., None]; pesos += w2
         suma += color * w[..., None]; pesos += w
     color = suma / np.maximum(pesos, 1e-6)[..., None]
     fia = np.clip((pesos - 0.01) / 0.04, 0, 1) * hecho                      # de fiar: alguna vista lo ve sin mucho escorzo

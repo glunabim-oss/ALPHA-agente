@@ -191,12 +191,12 @@ def repasa(tex, hoja, C, P, tuv, liso=0.02):
     """La parte alta de la chaqueta, con la hoja de cabeza, donde el cuero y las costuras se ven en grande: su detalle, con
        el tono de la hoja de cuerpo entero (que es la que manda). Devuelve la textura y el tono (cuanto hay que multiplicar
        lo que se coja de la hoja de cabeza)."""
-    import cv2, piel, sastre
+    import cv2, piel, proyecta, sastre
     N = tex.shape[0]; pos, normal, hecho, _ = piel.extiende(P.co.astype(np.float32), sastre.normales(P.co, P.tv).astype(np.float32), P.tv, tuv, N)
     ojo = hecho & (pos[..., 2] > 1.30); p = pos[ojo]; n = normal[ojo]; suma = np.zeros((len(p), 3)); pesos = np.zeros(len(p))
     for v, cara in (('frente', -n[:, 1]), ('espalda', n[:, 1]), ('lado', np.abs(n[:, 0]) * 0.9)):
         ropa = (C.clases[v].argmax(-1) == 4).astype(np.uint8) if C.clases[v].ndim == 3 else (C.clases[v] == 4).astype(np.uint8)
-        ropa = cv2.morphologyEx(ropa, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)); d = cv2.distanceTransform(ropa, cv2.DIST_L2, 5)
+        ropa = cv2.morphologyEx(ropa, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)); ropa[proyecta.no_es_tela(C.img[v], C.m[v].astype(bool), 40)] = 0; d = cv2.distanceTransform(ropa, cv2.DIST_L2, 5)
         d[-6:] = 0; xy = (C.a_hoja(v, p) + alinea(hoja, C, v)(p)).astype(np.float32) + 0.5
         w = np.clip(cara, 0, 1) ** 2 * suave(8, 55, muestrea(d.astype(np.float32), xy)); dentro = (xy[:, 0] > 2) & (xy[:, 1] > 2) & (xy[:, 0] < d.shape[1] - 2) & (xy[:, 1] < d.shape[0] - 2)
         w = w * dentro; suma += muestrea(C.img[v].astype(np.float32) / 255, xy) * w[:, None]; pesos += w
